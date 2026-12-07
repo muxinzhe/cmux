@@ -45,8 +45,12 @@ extension RemoteSessionCoordinator {
             "size=\(bootstrapState.binarySize.map(String.init) ?? "unknown")"
         )
         if forceExplicitOverrideInstall || !hadExistingBinary {
-            let localBinary = try buildLocalDaemonBinary(goOS: platform.goOS, goArch: platform.goArch, version: version)
-            try uploadRemoteDaemonBinaryLocked(localBinary: localBinary, location: remoteLocation)
+            try installRemoteDaemonLocked(
+                platform: platform,
+                version: version,
+                location: remoteLocation,
+                forceExplicitOverrideInstall: forceExplicitOverrideInstall
+            )
             installedThisAttempt = true
         }
 
@@ -68,8 +72,12 @@ extension RemoteSessionCoordinator {
                 )
             }
             try? removeRemoteDaemonInstallLocked(remotePath: remotePath)
-            let localBinary = try buildLocalDaemonBinary(goOS: platform.goOS, goArch: platform.goArch, version: version)
-            try uploadRemoteDaemonBinaryLocked(localBinary: localBinary, location: remoteLocation)
+            try installRemoteDaemonLocked(
+                platform: platform,
+                version: version,
+                location: remoteLocation,
+                forceExplicitOverrideInstall: forceExplicitOverrideInstall
+            )
             installedThisAttempt = true
             do {
                 hello = try helloRemoteDaemonLocked(remotePath: remotePath)
@@ -95,8 +103,12 @@ extension RemoteSessionCoordinator {
                 NSLocalizedDescriptionKey: "remote daemon missing required capabilities: \(missingCapabilities.joined(separator: ","))",
             ]), diagnostic: diagnostic)
             try? removeRemoteDaemonInstallLocked(remotePath: remotePath)
-            let localBinary = try buildLocalDaemonBinary(goOS: platform.goOS, goArch: platform.goArch, version: version)
-            try uploadRemoteDaemonBinaryLocked(localBinary: localBinary, location: remoteLocation)
+            try installRemoteDaemonLocked(
+                platform: platform,
+                version: version,
+                location: remoteLocation,
+                forceExplicitOverrideInstall: forceExplicitOverrideInstall
+            )
             installedThisAttempt = true
             do {
                 hello = try helloRemoteDaemonLocked(remotePath: remotePath)

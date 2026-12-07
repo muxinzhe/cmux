@@ -217,6 +217,23 @@ extension AppDelegate {
                     items.append(parent)
                 }
                 items.append(.separator())
+                if ManagedRemoteConnectionsPolicy.isEnabled {
+                    let sshItem = NSMenuItem(
+                        title: String(
+                            localized: "menu.newWorkspace.connectSSHHost",
+                            defaultValue: "Connect SSH Host…"
+                        ),
+                        action: #selector(presentSSHHostPickerMenuItem(_:)),
+                        keyEquivalent: ""
+                    )
+                    sshItem.target = self
+                    sshItem.representedObject = context.windowId as NSUUID
+                    sshItem.image = NSImage(
+                        systemSymbolName: "network",
+                        accessibilityDescription: nil
+                    )
+                    items.append(sshItem)
+                }
                 let actionsItem = NSMenuItem(
                     title: Self.actionsAndLaunchersMenuTitle,
                     action: #selector(presentActionsAndLaunchersMenuItem(_:)),

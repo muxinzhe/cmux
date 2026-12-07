@@ -62,9 +62,10 @@ extension SessionRemoteWorkspaceSnapshot {
         if let configuration = tuiSSHConfiguration(agentSocketPath: agentSocketPath) { return configuration }
         if let configuration = legacyTmuxSSHConfiguration(agentSocketPath: agentSocketPath) { return configuration }
         if skipDaemonBootstrap != true, (terminalTransport ?? .ssh) == .ssh,
-           preserveAfterTerminalExit == true {
-            // Preserve the old descriptor for recovery, but never resume its daemon
-            // or start a replacement workload under a different session owner.
+           preserveAfterTerminalExit == true,
+           WorkspaceRemoteConfiguration.normalizedPersistentDaemonSlot(persistentDaemonSlot) == nil {
+            // Preserve legacy non-slot descriptors for recovery without starting
+            // a replacement workload under a different session owner.
             var configuration = WorkspaceRemoteConfiguration(destination: normalizedDestination,
                 port: normalizedPort, identityFile: identityFile, sshOptions: sshOptions,
                 localProxyPort: nil, relayPort: nil, relayID: nil, relayToken: nil,
