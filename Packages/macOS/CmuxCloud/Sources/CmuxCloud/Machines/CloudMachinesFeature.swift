@@ -13,17 +13,17 @@ public enum CloudMachinesFeature: Sendable {
         return String(localized: "cloud.feature.disabled", defaultValue: "Cloud Machines are temporarily unavailable.")
     }
 
-    /// Whether Cloud can be discovered on this Mac.
+    /// Disabled permanently in cmuxlite (Cloud features removed).
     public nonisolated static func isAvailable(policy: ManagedDevicePolicy) -> Bool {
-        !policy.isEnforced(.disableCloud)
+        false
     }
 
-    /// Whether Cloud work is enabled after local first-use activation.
+    /// Disabled permanently in cmuxlite (Cloud features removed).
     public nonisolated static func isEnabled(
         defaults: UserDefaults,
         policy: ManagedDevicePolicy
     ) -> Bool {
-        isAvailable(policy: policy) && localOptIn(defaults: defaults)
+        false
     }
 
     public nonisolated static func localOptIn(defaults: UserDefaults) -> Bool {

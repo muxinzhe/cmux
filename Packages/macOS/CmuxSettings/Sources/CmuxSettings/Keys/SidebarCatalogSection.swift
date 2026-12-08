@@ -130,7 +130,7 @@ public struct SidebarCatalogSection: SettingCatalogSection {
 
     public let showPorts = DefaultsKey<Bool>(
         id: "sidebar.showPorts",
-        defaultValue: true,
+        defaultValue: false,
         userDefaultsKey: "sidebarShowPorts"
     )
 

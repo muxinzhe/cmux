@@ -352,26 +352,16 @@ final class WindowDecorationsController {
                 ) ?? anchorView
                 appDelegate.toggleNotificationsPopover(animated: true, anchorView: resolvedAnchorView)
             case .newTab:
-                _ = appDelegate.performNewWorkspaceAction(
-                    tabManager: context.tabManager,
-                    debugSource: "titlebar.minimalSidebarControl",
-                    localOnly: true
-                )
-            case .newWorkspaceMenu:
-                if let anchorView {
-                    _ = appDelegate.showNewWorkspaceContextMenu(
-                        anchorView: anchorView,
-                        debugSource: "titlebar.minimalSidebarControl.newWorkspaceMenu"
-                    )
-                } else if let contentView = window.contentView {
-                    // Window-monitor path: no control view exists yet, so drop
-                    // the menu where the click landed.
-                    _ = appDelegate.showNewWorkspaceContextMenu(
-                        anchorView: contentView,
-                        at: contentView.convert(locationInWindow, from: nil),
-                        debugSource: "titlebar.minimalSidebarControl.newWorkspaceMenu"
-                    )
+                let popUpPoint: NSPoint? = anchorView.map { view in
+                    let localPoint = view.convert(locationInWindow, from: nil)
+                    return NSPoint(x: localPoint.x, y: view.bounds.maxY + 2)
                 }
+                _ = appDelegate.showNewWorkspacePickerMenu(
+                    anchorView: anchorView,
+                    at: popUpPoint,
+                    preferredWindow: appDelegate.resolvedWindow(for: context),
+                    tabManager: context.tabManager
+                )
             case .focusHistoryBack:
                 guard context.tabManager.canNavigateBack else { return }
                 context.tabManager.navigateBack()

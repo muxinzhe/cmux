@@ -3088,10 +3088,9 @@ class TabManager: ObservableObject {
             )
         } else {
             let workspaceWarns = shouldConfirmWorkspaceClose(requiresConfirmation: true, source: .tabClose)
-                || hasActiveProcess
             showsBatchConfirmation = workspaceWarns || alwaysConfirm
             dontAskAgain = Self.workspaceCloseDontAskAgain(
-                ordinary: hasActiveProcess ? [.workspace, .safety] : .workspace,
+                ordinary: .workspace,
                 ordinaryWarns: workspaceWarns,
                 alwaysConfirm: alwaysConfirm
             )
@@ -3386,15 +3385,14 @@ class TabManager: ObservableObject {
         let needsCloseConfirmation = workspaceNeedsConfirmClose(workspace)
             || windowDockNeedsConfirmation
         let alwaysConfirm = CloseTabWarningStore(defaults: closeTabWarningDefaults).alwaysConfirmsWorkspaceClose
-        let warnsWithoutAlwaysConfirm = needsCloseConfirmation
-            || shouldConfirmWorkspaceClose(
-                requiresConfirmation: needsCloseConfirmation,
-                source: source
-            )
+        let warnsWithoutAlwaysConfirm = shouldConfirmWorkspaceClose(
+            requiresConfirmation: needsCloseConfirmation,
+            source: source
+        )
         let showsCloseConfirmation = requiresConfirmation
             && (warnsWithoutAlwaysConfirm || alwaysConfirm)
         let dontAskAgain = Self.workspaceCloseDontAskAgain(
-            ordinary: needsCloseConfirmation ? [.workspace, .safety] : .workspace,
+            ordinary: .workspace,
             ordinaryWarns: warnsWithoutAlwaysConfirm,
             alwaysConfirm: alwaysConfirm
         )

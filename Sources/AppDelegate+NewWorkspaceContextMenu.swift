@@ -1,5 +1,6 @@
-import CmuxCloud
 import AppKit
+import CMUXAgentLaunch
+import CmuxCloud
 import Foundation
 
 // MARK: - New-workspace plus-button context menu
@@ -84,7 +85,6 @@ extension AppDelegate {
                       case .builtIn(let builtIn) = menuAction.action.action else { return true }
                 return Self.isBuiltInActionAvailableInNewWorkspaceMenu(builtIn, isAuthenticated: isAuthenticated)
             },
-            agentChatAction: resolvedBuiltInNewAgentChatAction(cmuxConfigStore: cmuxConfigStore),
             templateNames: savedLayoutNames(),
             loadedActions: cmuxConfigStore.loadedActions,
             newWorkspaceActionID: cmuxConfigStore.newWorkspaceActionID,
@@ -111,7 +111,7 @@ extension AppDelegate {
         case .newCloudWorkspace, .newCloudMachine, .cloudVM:
             return CloudMachinesFeature.isEnabled
                 && (isAuthenticated ?? (AppDelegate.shared?.auth?.accountFlow.isAuthenticated == true))
-        case .newBrowser, .newAgentChat:
+        case .newBrowser:
             return BrowserAvailabilitySettings.isEnabled()
         case .newSimulator:
             return CmuxFeatureFlags.shared.isSimulatorEnabled
@@ -125,40 +125,6 @@ extension AppDelegate {
 
     private func savedLayoutNames() -> [String] {
         ((try? SavedLayoutStore().list()) ?? []).map(\.name)
-    }
-
-    private func resolvedBuiltInNewAgentChatAction(
-        cmuxConfigStore: CmuxConfigStore
-    ) -> CmuxResolvedConfigAction? {
-        // Agent chat opens a browser surface; hide it when browser surfaces
-        // are disabled, matching the command palette's browserDisabled gate.
-        guard CmuxFeatureFlags.shared.isAgentChatUIEnabled else { return nil }
-        guard BrowserAvailabilitySettings.isEnabled() else { return nil }
-        let actionID = CmuxSurfaceTabBarBuiltInAction.newAgentChat.configID
-        let action = cmuxConfigStore.resolvedAction(id: actionID)
-            ?? .builtIn(.newAgentChat)
-        guard shouldAppendBuiltInNewAgentChatMenuItem(
-            action,
-            actionID: actionID,
-            cmuxConfigStore: cmuxConfigStore
-        ) else {
-            return nil
-        }
-        return action
-    }
-
-    private func shouldAppendBuiltInNewAgentChatMenuItem(
-        _ action: CmuxResolvedConfigAction,
-        actionID: String,
-        cmuxConfigStore: CmuxConfigStore
-    ) -> Bool {
-        if action.newWorkspaceMenu == false { return false }
-        let configuredActionIDs = Set(cmuxConfigStore.newWorkspaceContextMenuItems.compactMap { item -> String? in
-            guard case .action(let menuAction) = item else { return nil }
-            return menuAction.action.id
-        })
-        if configuredActionIDs.contains(actionID) { return false }
-        return true
     }
 
     @objc func performNewWorkspaceContextMenuItem(_ sender: NSMenuItem) {
@@ -182,5 +148,33 @@ extension AppDelegate {
             NSSound.beep()
             return
         }
+    }
+
+    nonisolated static func feedWorkstreamTitle(for event: WorkstreamEvent) -> String? {
+        switch event.hookEventName {
+        case .preCompact, .postCompact:
+            return String(localized: "feed.lifecycle.compaction.title", defaultValue: "Compaction")
+        case .subagentStart, .subagentStop:
+            return String(localized: "feed.lifecycle.subagent.title", defaultValue: "Subagent")
+        default:
+            return nil
+        }
+    }
+
+    @discardableResult
+    func executeConfiguredCmuxAction(
+        id actionID: String,
+        tabManager: TabManager,
+        preferredWindow: NSWindow? = nil
+    ) -> Bool {
+        guard let context = mainWindowContext(for: tabManager),
+              let action = context.cmuxConfigStore?.resolvedAction(id: actionID) else {
+            return false
+        }
+        return executeConfiguredCmuxAction(
+            action,
+            context: context,
+            preferredWindow: preferredWindow
+        )
     }
 }

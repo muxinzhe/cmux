@@ -211,6 +211,7 @@ private struct SidebarImmediateObservationState: Equatable {
     let taskStatusOverride: WorkspaceTaskStatusOverride?
     let statusHidden: Bool
     let checklist: [WorkspaceChecklistItem]
+    let focusedPanelId: UUID?
 }
 
 private struct SidebarObservationState: Equatable {
@@ -273,10 +274,11 @@ extension Workspace {
         // Todo state is row-affecting (status pill, checklist progress) but
         // lives in its own sub-model, so fold its publishers in here the same
         // way the workspace's own @Published fields are.
-        let todoFields = Publishers.CombineLatest3(
+        let todoFields = Publishers.CombineLatest4(
             todoState.$statusOverride,
             todoState.$statusHidden,
-            todoState.$checklist
+            todoState.$checklist,
+            focusedPanelIdPublisher
         )
 
         let immediateFields = workspaceFields
@@ -294,7 +296,8 @@ extension Workspace {
                     panelPrompts: conversationFields.3,
                     taskStatusOverride: todoFields.0,
                     statusHidden: todoFields.1,
-                    checklist: todoFields.2
+                    checklist: todoFields.2,
+                    focusedPanelId: todoFields.3
                 )
             }
             .removeDuplicates()

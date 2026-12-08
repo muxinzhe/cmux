@@ -86,12 +86,8 @@ public struct RemoteDaemonGitHubReleaseTarget: Equatable, Sendable {
         return raw
     }
 
-    /// Resolves the remote GitHub Release download target for a platform and
-    /// daemon version.
-    ///
-    /// Prefers a pinned entry from the app's embedded manifest when available.
-    /// Otherwise resolves against the configured GitHub repository
-    /// (`CMUX_REMOTE_DAEMON_GITHUB_REPO`, defaulting to `muxinzhe/cmux`).
+    /// Resolves the primary remote GitHub Release download target for a platform
+    /// and daemon version.
     ///
     /// - Parameters:
     ///   - manifest: Optional embedded app manifest.
@@ -99,8 +95,8 @@ public struct RemoteDaemonGitHubReleaseTarget: Equatable, Sendable {
     ///   - goOS: Normalized target `GOOS` (e.g. `linux`, `darwin`).
     ///   - goArch: Normalized target `GOARCH` (e.g. `amd64`, `arm64`).
     ///   - environment: Environment dictionary for overrides.
-    /// - Returns: A validated download target, or `nil` when remote download is
-    ///   disabled or cannot form a valid allowlisted URL.
+    /// - Returns: The highest-priority validated download target, or `nil` when
+    ///   remote download is disabled or cannot form a valid allowlisted URL.
     public static func resolve(
         manifest: WorkspaceRemoteDaemonManifest?,
         version: String,
@@ -108,8 +104,39 @@ public struct RemoteDaemonGitHubReleaseTarget: Equatable, Sendable {
         goArch: String,
         environment: [String: String] = ProcessInfo.processInfo.environment
     ) -> RemoteDaemonGitHubReleaseTarget? {
+        resolveCandidates(
+            manifest: manifest,
+            version: version,
+            goOS: goOS,
+            goArch: goArch,
+            environment: environment
+        ).first
+    }
+
+    /// Resolves ordered GitHub Release download candidates for a platform and
+    /// daemon version.
+    ///
+    /// Prefers a pinned entry from the app's embedded manifest when available.
+    /// Otherwise resolves against the configured GitHub repository
+    /// (`CMUX_REMOTE_DAEMON_GITHUB_REPO`, defaulting to `muxinzhe/cmux`),
+    /// trying the versioned release tag first and then `releases/latest`.
+    ///
+    /// - Parameters:
+    ///   - manifest: Optional embedded app manifest.
+    ///   - version: Desired `cmuxd-remote` version string.
+    ///   - goOS: Normalized target `GOOS` (e.g. `linux`, `darwin`).
+    ///   - goArch: Normalized target `GOARCH` (e.g. `amd64`, `arm64`).
+    ///   - environment: Environment dictionary for overrides.
+    /// - Returns: Ordered, deduplicated allowlisted download targets.
+    public static func resolveCandidates(
+        manifest: WorkspaceRemoteDaemonManifest?,
+        version: String,
+        goOS: String,
+        goArch: String,
+        environment: [String: String] = ProcessInfo.processInfo.environment
+    ) -> [RemoteDaemonGitHubReleaseTarget] {
         guard environment["CMUX_REMOTE_DAEMON_DISABLE_REMOTE_GITHUB_DOWNLOAD"] != "1" else {
-            return nil
+            return []
         }
 
         if let manifest,
@@ -118,46 +145,88 @@ public struct RemoteDaemonGitHubReleaseTarget: Equatable, Sendable {
            let downloadURL = URL(string: entry.downloadURL),
            isAllowedDownloadURL(downloadURL) {
             let sha = entry.sha256.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            guard sha.count == 64, sha.allSatisfy(\.isHexDigit) else { return nil }
+            guard sha.count == 64, sha.allSatisfy(\.isHexDigit) else { return [] }
             let checksumsURL = URL(string: manifest.checksumsURL).flatMap {
                 isAllowedDownloadURL($0) ? $0 : nil
             }
-            return RemoteDaemonGitHubReleaseTarget(
-                assetName: entry.assetName,
-                downloadURL: downloadURL,
-                checksumsURL: checksumsURL,
-                expectedSHA256: sha
-            )
+            return [
+                RemoteDaemonGitHubReleaseTarget(
+                    assetName: entry.assetName,
+                    downloadURL: downloadURL,
+                    checksumsURL: checksumsURL,
+                    expectedSHA256: sha
+                ),
+            ]
         }
 
         let repo = normalizedRepositorySlug(environment["CMUX_REMOTE_DAEMON_GITHUB_REPO"])
             ?? defaultGitHubRepository
         let assetName = "cmuxd-remote-\(goOS)-\(goArch)"
         let trimmedVersion = version.trimmingCharacters(in: .whitespacesAndNewlines)
-        let isDevVersion = trimmedVersion.isEmpty
-            || trimmedVersion == "dev"
-            || trimmedVersion.contains("-dev-")
+        let releaseVersion: String = {
+            if let range = trimmedVersion.range(of: "-dev-") {
+                return String(trimmedVersion[..<range.lowerBound])
+            }
+            return trimmedVersion
+        }()
+        let isUnversionedDev = releaseVersion.isEmpty || releaseVersion == "dev"
 
-        let basePath: String
-        if isDevVersion {
-            basePath = "https://github.com/\(repo)/releases/latest/download"
+        var candidates: [RemoteDaemonGitHubReleaseTarget] = []
+        func appendCandidate(basePath: String) {
+            guard let downloadURL = URL(string: "\(basePath)/\(assetName)"),
+                  let checksumsURL = URL(string: "\(basePath)/cmuxd-remote-checksums.txt"),
+                  isAllowedDownloadURL(downloadURL),
+                  isAllowedDownloadURL(checksumsURL) else {
+                return
+            }
+            let target = RemoteDaemonGitHubReleaseTarget(
+                assetName: assetName,
+                downloadURL: downloadURL,
+                checksumsURL: checksumsURL,
+                expectedSHA256: nil
+            )
+            if !candidates.contains(target) {
+                candidates.append(target)
+            }
+        }
+
+        if !isUnversionedDev {
+            let tag = releaseVersion.hasPrefix("v") ? releaseVersion : "v\(releaseVersion)"
+            appendCandidate(basePath: "https://github.com/\(repo)/releases/download/\(tag)")
         } else {
-            let tag = trimmedVersion.hasPrefix("v") ? trimmedVersion : "v\(trimmedVersion)"
-            basePath = "https://github.com/\(repo)/releases/download/\(tag)"
+            appendCandidate(basePath: "https://github.com/\(repo)/releases/latest/download")
         }
 
-        guard let downloadURL = URL(string: "\(basePath)/\(assetName)"),
-              let checksumsURL = URL(string: "\(basePath)/cmuxd-remote-checksums.txt"),
-              isAllowedDownloadURL(downloadURL),
-              isAllowedDownloadURL(checksumsURL) else {
-            return nil
-        }
+        return candidates
+    }
 
-        return RemoteDaemonGitHubReleaseTarget(
-            assetName: assetName,
-            downloadURL: downloadURL,
-            checksumsURL: checksumsURL,
-            expectedSHA256: nil
-        )
+    /// Parses a `sha256sum`-style checksums file and returns the lowercase
+    /// 64-character SHA-256 hex digest for `assetName`, if present and valid.
+    ///
+    /// - Parameters:
+    ///   - checksumsText: Contents of `cmuxd-remote-checksums.txt`.
+    ///   - assetName: Expected release asset filename.
+    /// - Returns: Validated lowercase 64-char hex digest, or `nil`.
+    public static func parseSHA256FromChecksums(
+        _ checksumsText: String,
+        assetName: String
+    ) -> String? {
+        for rawLine in checksumsText.split(whereSeparator: \.isNewline) {
+            let parts = rawLine.split(whereSeparator: \.isWhitespace)
+            guard parts.count >= 2 else { continue }
+            let digest = String(parts[0]).lowercased()
+            guard digest.count == 64, digest.allSatisfy(\.isHexDigit) else { continue }
+            var name = String(parts[1])
+            if name.hasPrefix("*") {
+                name.removeFirst()
+            }
+            if let slash = name.lastIndex(of: "/") {
+                name = String(name[name.index(after: slash)...])
+            }
+            if name == assetName {
+                return digest
+            }
+        }
+        return nil
     }
 }

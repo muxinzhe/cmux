@@ -92,6 +92,51 @@ extension RemoteSessionCoordinator {
                 )
             }
         }
+        let expectedClientVersion: String = {
+            if let raw = buildInfo.appVersion()?.trimmingCharacters(in: .whitespacesAndNewlines),
+               !raw.isEmpty {
+                return raw
+            }
+            if let range = version.range(of: "-dev-") {
+                let base = String(version[..<range.lowerBound])
+                if !base.isEmpty { return base }
+            }
+            return version
+        }()
+        let daemonVersionMatches: (DaemonHello) -> Bool = { candidate in
+            #if DEBUG
+            let allowsDevelopmentFingerprint = true
+            #else
+            let allowsDevelopmentFingerprint = false
+            #endif
+            return SSHPTYDaemonCompatibility(
+                clientVersion: expectedClientVersion,
+                allowsDevelopmentFingerprint: allowsDevelopmentFingerprint
+            ).matches(candidate.version)
+        }
+        if !daemonVersionMatches(hello), !installedThisAttempt {
+            debugLog(
+                "remote.bootstrap.versionMismatch remotePath=\(remotePath) " +
+                "expected=\(version) actual=\(hello.version)"
+            )
+            try? removeRemoteDaemonInstallLocked(remotePath: remotePath)
+            try installRemoteDaemonLocked(
+                platform: platform,
+                version: version,
+                location: remoteLocation,
+                forceExplicitOverrideInstall: forceExplicitOverrideInstall
+            )
+            installedThisAttempt = true
+            hello = try helloRemoteDaemonLocked(remotePath: remotePath)
+        }
+        if !daemonVersionMatches(hello) {
+            let versionError = NSError(domain: "cmux.remote.daemon", code: 44, userInfo: [
+                NSLocalizedDescriptionKey: "remote daemon version mismatch: expected \(version), got \(hello.version)",
+            ])
+            try? removeRemoteDaemonInstallLocked(remotePath: remotePath)
+            throw versionError
+        }
+
         var missingCapabilities = Self.missingRequiredCapabilities(requiredCapabilities, in: hello.capabilities)
         if !missingCapabilities.isEmpty, !installedThisAttempt {
             debugLog(

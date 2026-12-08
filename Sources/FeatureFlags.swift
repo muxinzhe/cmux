@@ -31,9 +31,8 @@ final class CmuxFeatureFlags {
     static let shared = CmuxFeatureFlags(publishesOffMainSnapshot: true)
 
     private static let mobileConnectButtonDefault = false
-    private static let sidebarAccountButtonDefault = true
+    private static let sidebarAccountButtonDefault = false
 
-    private static let agentChatUIDefault = false
     #if DEBUG
     private nonisolated static let mobileWorkspaceChangesDefault = true
     #else
@@ -285,21 +284,6 @@ final class CmuxFeatureFlags {
         defaultWhenUnavailable: CmuxFeatureFlags.sidebarAccountButtonDefault
     )
 
-    // FLAG(key: agent-chat-ui-enabled-release, owner: lawrencecchen,
-    //      reviewBy: 2026-11-16, defaultWhenUnavailable: false)
-    // Shows the Agent Chat entrypoints: the new-workspace dropdown item,
-    // command-palette command, surface-tab-bar button, and shared action
-    // executor. Hidden by default until the sidecar UX is ready to ship.
-    static let agentChatUIFlag = CmuxFeatureFlagDefinition(
-        key: "agent-chat-ui-enabled-release",
-        title: String(localized: "featureFlags.agentChat.title", defaultValue: "Agent Chat UI"),
-        flagDescription: String(
-            localized: "featureFlags.agentChat.description",
-            defaultValue: "Shows Agent Chat entrypoints in the new-workspace dropdown, command palette, and surface tab bar."
-        ),
-        defaultWhenUnavailable: CmuxFeatureFlags.agentChatUIDefault
-    )
-
     // FLAG(key: sidebar-workspace-agent-spinner-experiment, owner: lawrencecchen,
     //      reviewBy: 2026-11-16, defaultWhenUnavailable: false)
     // Shows the coding-agent activity spinner in workspace rows. Hidden
@@ -355,7 +339,6 @@ final class CmuxFeatureFlags {
         [
             CmuxFeatureFlags.mobileConnectButtonFlag,
             CmuxFeatureFlags.sidebarAccountButtonFlag,
-            CmuxFeatureFlags.agentChatUIFlag,
             CmuxFeatureFlags.sidebarWorkspaceAgentSpinnerFlag,
             CmuxFeatureFlags.computerUseUXFlag,
             CmuxFeatureFlags.simulatorFlag,
@@ -375,10 +358,6 @@ final class CmuxFeatureFlags {
 
     var isMobileConnectButtonEnabled: Bool {
         effectiveValue(for: Self.mobileConnectButtonFlag)
-    }
-
-    var isAgentChatUIEnabled: Bool {
-        effectiveValue(for: Self.agentChatUIFlag)
     }
 
     var isSidebarAccountButtonEnabled: Bool {

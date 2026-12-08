@@ -160,7 +160,7 @@ dev_setup__sanitize_bundle() {
 
 TAG_SLUG="$(dev_setup__sanitize_path "$TAG")"
 TAG_ID="$(dev_setup__sanitize_bundle "$TAG")"
-BUNDLE_ID="com.cmuxterm.app.debug.${TAG_ID}"
+BUNDLE_ID="com.cmuxlite.app.debug.${TAG_ID}"
 SOCKET_PATH="/tmp/cmux-debug-${TAG_SLUG}.sock"
 
 # --- enable the iOS pairing host (must precede the macOS launch) -------------

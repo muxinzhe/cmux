@@ -104,7 +104,7 @@ final class SSHHostPickerViewModel {
             )
             return false
         }
-        guard tabManager.openPersistentSSHWorkspace(destination: trimmed, reuseExisting: true) != nil else {
+        guard tabManager.openPersistentSSHWorkspace(destination: trimmed, reuseExisting: false) != nil else {
             errorMessage = String(
                 localized: "sshHostPicker.error.launchFailed",
                 defaultValue: "Could not start the SSH workspace for this host."

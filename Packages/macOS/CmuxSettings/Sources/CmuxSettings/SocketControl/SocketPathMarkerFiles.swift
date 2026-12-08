@@ -2,13 +2,13 @@ public import Foundation
 
 public enum SocketPathMarkerFiles {
     /// The stable release bundle identifier used for machine-wide discovery.
-    public static let stableBundleIdentifier = "com.cmuxterm.app"
+    public static let stableBundleIdentifier = "com.cmuxlite.app"
     public static let stableMarkerFileName = "last-socket-path"
     public static let stableTmpPath = "/tmp/cmux-last-socket-path"
-    public static let nightlyBundleIdentifier = "com.cmuxterm.app.nightly"
-    public static let rcBundleIdentifier = "com.cmuxterm.app.rc"
-    public static let stagingBundleIdentifier = "com.cmuxterm.app.staging"
-    public static let defaultBaseDebugBundleIdentifier = "com.cmuxterm.app.debug"
+    public static let nightlyBundleIdentifier = "com.cmuxlite.app.nightly"
+    public static let rcBundleIdentifier = "com.cmuxlite.app.rc"
+    public static let stagingBundleIdentifier = "com.cmuxlite.app.staging"
+    public static let defaultBaseDebugBundleIdentifier = "com.cmuxlite.app.debug"
     public static let defaultDebugSocketPath = "/tmp/cmux-debug.sock"
     public static let defaultNightlySocketPath = "/tmp/cmux-nightly.sock"
     public static let defaultRCSocketPath = "/tmp/cmux-rc.sock"

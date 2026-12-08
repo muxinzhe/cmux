@@ -3,7 +3,6 @@ import Foundation
 
 enum CmuxSurfaceTabBarBuiltInAction: String, Codable, Sendable, CaseIterable, Hashable {
     case newWorkspace = "cmux.newWorkspace"
-    case newAgentChat = "cmux.newAgentChat"
     case cloudVM = "cmux.cloudvm"
     case newCloudWorkspace = "cmux.newCloudWorkspace"
     case newCloudMachine = "cmux.newCloudMachine"
@@ -21,8 +20,6 @@ enum CmuxSurfaceTabBarBuiltInAction: String, Codable, Sendable, CaseIterable, Ha
         switch configID {
         case "cmux.newWorkspace", "newWorkspace":
             self = .newWorkspace
-        case "cmux.newAgentChat", "cmux.agentChat", "newAgentChat", "new-agent-chat", "agentChat":
-            self = .newAgentChat
         case "cmux.cloudvm", "cmux.cloudVM", "cloudVM", "cloudvm",
              "cmux.newCloudVM", "cmux.newCloudVm", "newCloudVM", "newCloudVm",
              "cmux.startCloudVM", "cmux.startCloudVm", "startCloudVM", "startCloudVm":
@@ -63,8 +60,6 @@ enum CmuxSurfaceTabBarBuiltInAction: String, Codable, Sendable, CaseIterable, Ha
         switch self {
         case .newWorkspace:
             return (String(localized: "command.newWorkspace.title", defaultValue: "New Workspace"), ["create", "new", "workspace"])
-        case .newAgentChat:
-            return (String(localized: "command.newAgentChat.title", defaultValue: "New agent chat"), ["create", "new", "agent", "chat", "browser", "codex", "claude"])
         case .cloudVM:
             return (String(localized: "command.cloudVM.title", defaultValue: "Open Base"), ["base", "cloud", "vm", "virtual", "machine", "remote"])
         case .newCloudWorkspace:
@@ -99,8 +94,6 @@ enum CmuxSurfaceTabBarBuiltInAction: String, Codable, Sendable, CaseIterable, Ha
         switch self {
         case .newWorkspace:
             return "plus.square"
-        case .newAgentChat:
-            return "message"
         case .cloudVM:
             return "cloud"
         case .newCloudWorkspace:
@@ -130,7 +123,7 @@ enum CmuxSurfaceTabBarBuiltInAction: String, Codable, Sendable, CaseIterable, Ha
 
     var bonsplitAction: BonsplitConfiguration.SplitActionButton.Action? {
         switch self {
-        case .newWorkspace, .newAgentChat, .cloudVM, .newCloudWorkspace, .newCloudMachine, .mobileConnect, .newSimulator,
+        case .newWorkspace, .cloudVM, .newCloudWorkspace, .newCloudMachine, .mobileConnect, .newSimulator,
              .copyWorkingDirectory, .copyProjectRoot, .copyScreen:
             return nil
         case .newTerminal:
@@ -160,7 +153,7 @@ extension CmuxSurfaceTabBarBuiltInAction {
         case .newBrowser: return .openBrowser
         case .splitRight: return .splitRight
         case .splitDown: return .splitDown
-        case .newAgentChat, .cloudVM, .mobileConnect, .newSimulator,
+        case .cloudVM, .mobileConnect, .newSimulator,
              .copyWorkingDirectory, .copyProjectRoot, .copyScreen: return nil
         }
     }

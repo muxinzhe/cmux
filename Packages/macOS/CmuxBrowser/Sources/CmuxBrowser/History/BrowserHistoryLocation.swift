@@ -25,6 +25,15 @@ public struct BrowserHistoryLocation: Sendable {
     /// so every dev build of the same lane reuses one history file, while
     /// production identifiers pass through unchanged.
     public static func normalizedNamespace(bundleIdentifier: String) -> String {
+        if bundleIdentifier.hasPrefix("com.cmuxlite.app.debug.") {
+            return "com.cmuxlite.app.debug"
+        }
+        if bundleIdentifier.hasPrefix("com.cmuxlite.app.rc.") {
+            return "com.cmuxlite.app.rc"
+        }
+        if bundleIdentifier.hasPrefix("com.cmuxlite.app.staging.") {
+            return "com.cmuxlite.app.staging"
+        }
         if bundleIdentifier.hasPrefix("com.cmuxterm.app.debug.") {
             return "com.cmuxterm.app.debug"
         }

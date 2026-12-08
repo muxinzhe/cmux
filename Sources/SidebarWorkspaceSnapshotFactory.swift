@@ -11,6 +11,8 @@ import Foundation
 @MainActor
 struct SidebarWorkspaceSnapshotFactory {
     private static let legacyVMWebSocketDescription = "VM WebSocket PTY"
+    static let hiddenSidebarRemoteStatusKeys: Set<String> = ["remote.error"]
+    static let hiddenSidebarRemoteLogSources: Set<String> = ["remote", "remote-daemon", "remote-proxy"]
 
     let workspace: Workspace
     let settings: SidebarTabItemSettingsSnapshot
@@ -160,6 +162,9 @@ struct SidebarWorkspaceSnapshotFactory {
                 orderedPanelIds: orderedPanelIds
             ))
             : nil
+        let visibleMetadataRows = statusEntries.rows.filter {
+            !Self.hiddenSidebarRemoteStatusKeys.contains($0.key)
+        }
         return SidebarWorkspaceSnapshotBuilder.Snapshot(
             presentationKey: presentationKey,
             title: workspace.title,
@@ -188,15 +193,20 @@ struct SidebarWorkspaceSnapshotFactory {
             metadataEntries: detailVisibility.showsMetadata
                 ? (detailVisibility.showsAgentUsage
                     ? SidebarAgentUsageFormatter().decorate(
-                        statusEntries.rows,
+                        visibleMetadataRows,
                         usageByStatusKey: workspace.sidebarMetadata.agentUsageByStatusKey
                     )
-                    : statusEntries.rows)
+                    : visibleMetadataRows)
                 : [],
             metadataBlocks: detailVisibility.showsMetadata
                 ? workspace.sidebarMetadataBlocksInDisplayOrder()
                 : [],
-            latestLog: detailVisibility.showsLog ? workspace.logEntries.last : nil,
+            latestLog: detailVisibility.showsLog
+                ? workspace.logEntries.last(where: { entry in
+                    guard let source = entry.source else { return true }
+                    return !Self.hiddenSidebarRemoteLogSources.contains(source)
+                })
+                : nil,
             progress: detailVisibility.showsProgress ? workspace.progress : nil,
             activeCodingAgentCount: activeCodingAgentCount,
             compactGitBranchSummaryText: compactGitBranchSummaryText,
@@ -219,7 +229,8 @@ struct SidebarWorkspaceSnapshotFactory {
             taskStatusInput: taskStatusInput,
             deviceWorkspaceLabel: cloud?.deviceLabel,
             compactStatusGlyph: compactStatusGlyph,
-            hostTitleSuffix: hostTitleSuffix
+            hostTitleSuffix: hostTitleSuffix,
+            panels: panelItems(orderedPanelIds: orderedPanelIds)
         )
     }
 
@@ -517,6 +528,91 @@ struct SidebarWorkspaceSnapshotFactory {
                 url: $0.url,
                 status: $0.status,
                 isStale: $0.isStale
+            )
+        }
+    }
+
+    private func panelItems(
+        orderedPanelIds: [UUID]
+    ) -> [SidebarWorkspaceSnapshotBuilder.PanelItem] {
+        let isRemote = workspace.isRemoteWorkspace
+        let hostBadge: String = {
+            if isRemote {
+                return remoteWorkspaceSidebarText
+                    ?? workspace.remoteDisplayTarget
+                    ?? "SSH"
+            }
+            return String(localized: "sidebar.panel.localHostBadge", defaultValue: "Local Mac")
+        }()
+        let home = SidebarPathFormatter.homeDirectoryPath
+        let focusedPanelId = workspace.focusedPanelId
+
+        return orderedPanelIds.compactMap { panelId in
+            guard let panel = workspace.panels[panelId] else { return nil }
+            let isTerminal = panel.panelType == .terminal
+            let rawTitle = panel.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawDir = workspace.effectivePanelDirectory(panelId: panelId)
+            let shortDir: String? = rawDir.flatMap { dir in
+                let formatted = isRemote
+                    ? dir
+                    : SidebarPathFormatter.shortenedPath(dir, homeDirectoryPath: home)
+                return formatted.isEmpty ? nil : formatted
+            }
+            let dirLastSegment: String? = rawDir.flatMap { dir in
+                let trimmed = dir.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
+                guard !trimmed.isEmpty else { return nil }
+                return (trimmed as NSString).lastPathComponent
+            }
+            let branchText: String? = {
+                guard settings.showsGitBranch,
+                      let branchState = workspace.panelGitBranches[panelId] else {
+                    return nil
+                }
+                return "\(branchState.branch)\(branchState.isDirty ? "*" : "")"
+            }()
+
+            let title: String = {
+                if isTerminal {
+                    let isGenericShellTitle = rawTitle.isEmpty
+                        || ["zsh", "bash", "fish", "sh", "terminal", "-zsh", "-bash"].contains(rawTitle.lowercased())
+                    if isGenericShellTitle {
+                        if let branchText { return branchText }
+                        if let dirLastSegment { return dirLastSegment }
+                    }
+                    if !rawTitle.isEmpty { return rawTitle }
+                    return dirLastSegment ?? String(localized: "sidebar.panel.terminalFallback", defaultValue: "Terminal")
+                }
+                return rawTitle.isEmpty ? panel.panelType.rawValue.capitalized : rawTitle
+            }()
+
+            let subtitle: String? = {
+                var parts: [String] = []
+                if let branchText, branchText != title {
+                    parts.append(branchText)
+                }
+                if let shortDir, shortDir != title {
+                    parts.append(shortDir)
+                }
+                return parts.isEmpty ? nil : parts.joined(separator: " · ")
+            }()
+
+            let iconName: String = {
+                if isTerminal {
+                    return isRemote ? "server.rack" : "terminal"
+                }
+                return panel.displayIcon ?? "doc.text"
+            }()
+
+            let tooltipParts = [title, rawDir].compactMap { $0 }.filter { !$0.isEmpty }
+            return SidebarWorkspaceSnapshotBuilder.PanelItem(
+                id: panelId,
+                title: title,
+                subtitle: subtitle,
+                hostBadge: hostBadge,
+                iconName: iconName,
+                isFocused: panelId == focusedPanelId,
+                isRemote: isRemote,
+                tooltip: tooltipParts.joined(separator: "\n")
             )
         }
     }

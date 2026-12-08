@@ -11,10 +11,10 @@ struct CmuxCommand: AsyncParsableCommand {
     @Flag(name: .customLong("skill")) var skill = false
 
     static let configuration = CommandConfiguration(
-        commandName: "cmux",
+        commandName: "cmuxlite",
         abstract: String(
             localized: "cli.root.abstract",
-            defaultValue: "Control cmux via Unix socket."
+            defaultValue: "Control cmuxlite via Unix socket."
         ),
         subcommands: [
             CompleteCandidates.self,

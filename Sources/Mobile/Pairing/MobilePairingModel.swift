@@ -306,7 +306,7 @@ final class MobilePairingModel {
         default:
             let format = String(
                 localized: "mobile.pairing.target.dev",
-                defaultValue: "cmux DEV %@"
+                defaultValue: "cmuxlite DEV %@"
             )
             let tag = bundleIdentifier.split(separator: ".").last ?? ""
             return String(format: format, locale: .current, String(tag))

@@ -3678,8 +3678,10 @@ final class SocketClient {
         guard let expectedBundleIdentifier = CLIExecutableLocator
             .enclosingAppBundle()?
             .bundleIdentifier,
-            expectedBundleIdentifier.hasPrefix("com.cmuxterm.app.debug."),
-            expectedBundleIdentifier.count > "com.cmuxterm.app.debug.".count,
+            (expectedBundleIdentifier.hasPrefix("com.cmuxlite.app.debug.")
+                && expectedBundleIdentifier.count > "com.cmuxlite.app.debug.".count)
+                || (expectedBundleIdentifier.hasPrefix("com.cmuxterm.app.debug.")
+                    && expectedBundleIdentifier.count > "com.cmuxterm.app.debug.".count),
             SecCodeCheckValidity(
                 dynamicCode,
                 SecCSFlags(rawValue: UInt32(kSecCSStrictValidate)),
@@ -4916,8 +4918,10 @@ struct CMUXCLI {
         guard let bundleIdentifier = CLIExecutableLocator
             .enclosingAppBundle()?
             .bundleIdentifier,
-            bundleIdentifier.hasPrefix("com.cmuxterm.app.debug."),
-            bundleIdentifier.count > "com.cmuxterm.app.debug.".count else {
+            (bundleIdentifier.hasPrefix("com.cmuxlite.app.debug.")
+                && bundleIdentifier.count > "com.cmuxlite.app.debug.".count)
+                || (bundleIdentifier.hasPrefix("com.cmuxterm.app.debug.")
+                    && bundleIdentifier.count > "com.cmuxterm.app.debug.".count) else {
             return false
         }
         var requirement: SecRequirement?
@@ -10761,7 +10765,8 @@ struct CMUXCLI {
         if lowered.hasPrefix("debug:") || lowered.hasPrefix("dev:") {
             return true
         }
-        return value == "com.cmuxterm.app" || value.hasPrefix("com.cmuxterm.app.")
+        return value == "com.cmuxlite.app" || value.hasPrefix("com.cmuxlite.app.")
+            || value == "com.cmuxterm.app" || value.hasPrefix("com.cmuxterm.app.")
     }
 
     /// Sends a session transfer request (`session.import` / `session.export`)
@@ -14524,7 +14529,7 @@ struct CMUXCLI {
                 // into an unmanaged OpenSSH terminal.
                 "terminal_transport": effectiveTerminalTransport.rawValue,
                 "terminal_profile": sshOptions.terminalProfile.kind.rawValue,
-                "auto_connect": deferredRemoteReconnectCommandScript == nil,
+                "auto_connect": usesPersistentSSHRemoteDaemon || deferredRemoteReconnectCommandScript == nil,
             ]
             if let tmuxSessionName = sshOptions.terminalProfile.tmuxSessionName {
                 configureParams["terminal_tmux_session"] = tmuxSessionName
@@ -14532,7 +14537,7 @@ struct CMUXCLI {
             if let configuredInteractiveRemoteCommand {
                 configureParams["configured_remote_command"] = configuredInteractiveRemoteCommand
             }
-            if let configuredForegroundAuthToken {
+            if !usesPersistentSSHRemoteDaemon, let configuredForegroundAuthToken {
                 configureParams["foreground_auth_token"] = configuredForegroundAuthToken
             }
             if let port = sshOptions.port {

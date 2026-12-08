@@ -36,7 +36,6 @@ public struct CommandPaletteCloudCapabilityPolicy: Sendable {
              "palette.cloud.handoff":
             return .cloudOnly
         case "palette.newBrowserWorkspace",
-             "palette.newAgentChat",
              "palette.newSimulatorPane",
              "palette.openFolder",
              "palette.openFolderInVSCodeInline",
@@ -46,8 +45,7 @@ public struct CommandPaletteCloudCapabilityPolicy: Sendable {
              "palette.findInDirectory",
              "palette.vscodeServeWebStop",
              "palette.vscodeServeWebRestart",
-             "palette.terminalAttachTextBoxFile",
-             "palette.openTerminalChatView":
+             "palette.terminalAttachTextBoxFile":
             return .localOnly
         default:
             return .shared

@@ -274,4 +274,76 @@ struct WorkspaceRemoteDaemonRecoveryTests {
             "Recovery must reset the suspended connection fingerprint"
         )
     }
+
+    @Test("Sidebar workspace snapshot hides verbose SSH error rows and logs while keeping status and copy support")
+    func sidebarSnapshotHidesVerboseRemoteErrorClutter() {
+        let target = "dev@example.com"
+        let workspace = Workspace()
+        let config = WorkspaceRemoteConfiguration(
+            destination: target,
+            port: nil,
+            identityFile: nil,
+            sshOptions: [],
+            localProxyPort: nil,
+            relayPort: 64_056,
+            relayID: String(repeating: "c", count: 16),
+            relayToken: String(repeating: "d", count: 64),
+            localSocketPath: "/tmp/cmux-debug-test-sidebar-clutter.sock",
+            terminalStartupCommand: "ssh dev@example.com",
+            preserveAfterTerminalExit: true,
+            skipDaemonBootstrap: true
+        )
+        workspace.configureRemoteConnection(config, autoConnect: false)
+
+        workspace.logEntries.append(
+            SidebarLogEntry(
+                message: "Build succeeded",
+                level: .info,
+                source: "user",
+                timestamp: Date()
+            )
+        )
+        let failureDetail = "Remote daemon bootstrap failed: no remote daemon"
+        workspace.applyRemoteConnectionStateUpdate(.suspended, detail: failureDetail, target: target)
+        workspace.applyRemoteDaemonStatusUpdate(
+            WorkspaceRemoteDaemonStatus(state: .error, detail: failureDetail),
+            target: target
+        )
+
+        let defaults = UserDefaults(suiteName: "SidebarRemoteErrorClutter-\(UUID().uuidString)")!
+        let settings = SidebarTabItemSettingsSnapshot(defaults: defaults)
+        let snapshot = SidebarWorkspaceSnapshotFactory(
+            workspace: workspace,
+            settings: settings,
+            showsAgentActivity: false
+        ).makeSnapshot()
+
+        #expect(!snapshot.metadataEntries.contains { $0.key == "remote.error" })
+        #expect(snapshot.latestLog?.message == "Build succeeded")
+        #expect(snapshot.showsRemoteReconnectAffordance)
+        #expect(snapshot.copyableSidebarSSHError?.contains(failureDetail) == true)
+    }
+
+    @Test("Sidebar unread summary omits remote-host error notifications from workspace subtitle")
+    func sidebarUnreadSummaryOmitsRemoteHostErrorSubtitle() {
+        let store = TerminalNotificationStore.shared
+        let workspaceId = UUID()
+        store.replaceNotificationsForTesting([
+            TerminalNotification(
+                id: UUID(),
+                tabId: workspaceId,
+                surfaceId: nil,
+                correlationKey: "remote-host:example.com",
+                title: "SSH Reconnect Paused",
+                subtitle: "dev@example.com",
+                body: "Remote daemon bootstrap failed",
+                createdAt: Date(),
+                isRead: false
+            ),
+        ])
+        defer { store.replaceNotificationsForTesting([]) }
+
+        let summary = store.sidebarUnread.summary(forWorkspaceId: workspaceId)
+        #expect(summary.latestNotificationText == nil)
+    }
 }

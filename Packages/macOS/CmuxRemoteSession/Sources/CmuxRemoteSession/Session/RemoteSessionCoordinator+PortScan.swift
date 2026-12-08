@@ -408,10 +408,32 @@ extension RemoteSessionCoordinator {
         }
     }
 
-    private func excludedRemoteScanPorts() -> Set<Int> {
-        var excluded: Set<Int> = []
+    func registerActiveRelayPorts(overridePort: Int?) {
+        var ports: Set<Int> = []
+        if let relayPort = configuration.relayPort, relayPort > 0 {
+            ports.insert(relayPort)
+        }
+        if let overridePort, overridePort > 0 {
+            ports.insert(overridePort)
+        }
+        RemoteRelayPortRegistry.shared.register(
+            id: relayPortRegistrationID,
+            destination: configuration.destination,
+            sshPort: configuration.port,
+            relayPorts: ports
+        )
+    }
+
+    func excludedRemoteScanPorts() -> Set<Int> {
+        var excluded = RemoteRelayPortRegistry.shared.relayPorts(
+            forDestination: configuration.destination,
+            sshPort: configuration.port
+        )
         if let relayPort = configuration.relayPort, relayPort > 0 {
             excluded.insert(relayPort)
+        }
+        if let overridePort = reverseRelayPortOverride, overridePort > 0 {
+            excluded.insert(overridePort)
         }
         if let configuredPort = configuration.port, configuredPort > 0 {
             excluded.insert(configuredPort)

@@ -16,12 +16,9 @@ extension Workspace {
         requestedWorkingDirectory: String?,
         isRemoteStartup: Bool
     ) -> String? {
-        guard requestedWorkingDirectory?.isEmpty ?? true, !isRemoteStartup,
-              let tabManager = owningTabManager,
-              !tabManager.ghosttyWorkingDirectoryInheritance()[keyPath: kind] else {
-            return nil
-        }
-        return tabManager.defaultTerminalWorkingDirectory()
+        // Unified behavior: always inherit the currently focused terminal's
+        // working directory (falling back to ~ only when unavailable).
+        return nil
     }
 
     func resolveRemoteTerminalWorkingDirectory(

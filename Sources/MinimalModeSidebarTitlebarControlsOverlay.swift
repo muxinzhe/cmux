@@ -9,7 +9,7 @@ struct MinimalModeSidebarTitlebarControlsOverlay: View {
     let topPadding: CGFloat
     let onToggleSidebar: () -> Void
     let onToggleNotifications: (NSView?) -> Void
-    let onNewTab: () -> Void
+    let onNewTab: (NSView?) -> Void
     let onFocusHistoryBack: () -> Void
     let onFocusHistoryForward: () -> Void
 

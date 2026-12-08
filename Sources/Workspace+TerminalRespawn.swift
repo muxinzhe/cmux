@@ -43,9 +43,11 @@ extension Workspace {
         var respawnConfig = inheritedConfig ?? CmuxSurfaceConfigTemplate()
         respawnConfig.waitAfterCommand = waitAfterCommand ?? oldPanel.surface.debugWaitAfterCommand()
         inheritedConfig = respawnConfig
+        let isRemoteTerminal = oldPanel.surface.isRemoteTerminal || isRemoteWorkspace
         let requestedWorkingDirectory = resolvedTerminalStartupWorkingDirectory(
             requestedWorkingDirectory: workingDirectory,
-            sourcePanelId: panelId
+            sourcePanelId: panelId,
+            preserveExact: isRemoteTerminal
         )
         let selectedInPane = bonsplitController.selectedTab(inPane: paneId)?.id == tabId
         let paneWasFocused = bonsplitController.focusedPaneId == paneId
@@ -72,6 +74,12 @@ extension Workspace {
         var additionalEnvironment = startupEnvironmentMergingWorkspaceEnvironment(
             oldPanel.surface.respawnAdditionalEnvironment.filter { oldSeededWorkspaceEnvironment[$0.key] != $0.value }
         )
+        if isRemoteTerminal {
+            additionalEnvironment.removeValue(forKey: Self.remoteInitialWorkingDirectoryEnvironmentKey)
+            if let requestedWorkingDirectory {
+                additionalEnvironment[Self.remoteInitialWorkingDirectoryEnvironmentKey] = requestedWorkingDirectory
+            }
+        }
         let effectiveReplayFileURL = replayFileURL ?? SessionScrollbackReplayStore.replayFileURL(for: replayScrollback)
         for (key, value) in SessionScrollbackReplayStore.replayEnvironment(forFileURL: effectiveReplayFileURL) {
             additionalEnvironment[key] = value
@@ -115,7 +123,7 @@ extension Workspace {
                 workspaceId: id,
                 context: launchContext,
                 configTemplate: inheritedConfig,
-                workingDirectory: requestedWorkingDirectory,
+                workingDirectory: isRemoteTerminal ? nil : requestedWorkingDirectory,
                 portOrdinal: portOrdinal,
                 initialCommand: trimmedCommand,
                 tmuxStartCommand: replacementTmuxStartCommand,
@@ -123,7 +131,7 @@ extension Workspace {
                 additionalEnvironment: additionalEnvironment,
                 stableSurfaceId: oldPanel.stableSurfaceId,
                 focusPlacement: focusPlacement,
-                isRemoteTerminal: oldPanel.surface.isRemoteTerminal
+                isRemoteTerminal: isRemoteTerminal
             )
         }
         replacementPanel.adoptOwnedSessionScrollbackReplayArtifact(effectiveReplayFileURL)

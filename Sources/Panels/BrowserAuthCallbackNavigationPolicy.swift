@@ -202,7 +202,8 @@ struct BrowserAuthCallbackNavigationPolicy {
     /// schemes this build does not accept (those must be blocked, not opened).
     private static func isAuthCallbackShapedURL(_ url: URL) -> Bool {
         guard let scheme = url.scheme?.lowercased(),
-              scheme == "cmux" || scheme.hasPrefix("cmux-") else {
+              scheme == "cmuxlite" || scheme.hasPrefix("cmuxlite-")
+                  || scheme == "cmux" || scheme.hasPrefix("cmux-") else {
             return false
         }
         return AuthCallbackRouter(extraAllowedScheme: scheme).isAuthCallbackURL(url)

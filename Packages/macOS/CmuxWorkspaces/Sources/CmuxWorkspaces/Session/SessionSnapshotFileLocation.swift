@@ -11,7 +11,7 @@ public import Foundation
 public struct SessionSnapshotFileLocation: Sendable, Equatable {
     /// The stable channel's bundle identifier, also the fallback when the
     /// running bundle has none.
-    public static let stableBundleIdentifier = "com.cmuxterm.app"
+    public static let stableBundleIdentifier = "com.cmuxlite.app"
 
     /// Maps a release channel name to its bundle identifier.
     ///
@@ -29,7 +29,8 @@ public struct SessionSnapshotFileLocation: Sendable, Equatable {
     public static func bundleIdentifier(forChannel name: String) -> String? {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return nil }
-        if trimmed == stableBundleIdentifier || trimmed.hasPrefix(stableBundleIdentifier + ".") {
+        if trimmed == stableBundleIdentifier || trimmed.hasPrefix(stableBundleIdentifier + ".")
+            || trimmed == "com.cmuxterm.app" || trimmed.hasPrefix("com.cmuxterm.app.") {
             return trimmed
         }
         let lowered = trimmed.lowercased()

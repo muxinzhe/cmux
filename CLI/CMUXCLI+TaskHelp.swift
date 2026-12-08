@@ -144,11 +144,11 @@ extension CMUXCLI {
             }
             .joined(separator: "\n\n")
         return """
-        cmux - control cmux via Unix socket
+        cmuxlite - control cmuxlite via Unix socket
 
         Usage:
-          cmux <path>                Open a directory in a new workspace (launches cmux if needed)
-          cmux [global-options] <command> [options]
+          cmuxlite <path>            Open a directory in a new workspace (launches cmuxlite if needed)
+          cmuxlite [global-options] <command> [options]
 
         Targets:
           Commands that accept a window, workspace, pane, or surface take a UUID, a short ref (window:1/workspace:2/pane:3/surface:4), or an index.
@@ -159,17 +159,17 @@ extension CMUXCLI {
           --password takes precedence, then CMUX_SOCKET_PASSWORD, then the password saved in Settings.
 
         Agent Help:
-          cmux guide | cmux --skill
-          cmux cloud guide | cmux cloud --skill
-          Change cmux settings with `cmux docs settings` and `cmux settings path`; add Dock controls with `cmux docs dock`.
+          cmuxlite guide | cmuxlite --skill
+          cmuxlite cloud guide | cmuxlite cloud --skill
+          Change cmuxlite settings with `cmuxlite docs settings` and `cmuxlite settings path`; add Dock controls with `cmuxlite docs dock`.
           Before editing, back up any existing cmux.json file to a timestamped .bak copy.
           Use printed curl commands to fetch the latest docs/schema; prefer Ghostty config for terminal behavior Ghostty already supports.
           Ghostty config lives at ~/.config/ghostty/config (terminal transparency, blur, font, theme, keybinds, etc.).
-          `cmux reload-config` reloads BOTH Ghostty config and ~/.config/cmux/cmux.json, then refreshes terminals in place. No app restart needed.
+          `cmuxlite reload-config` reloads BOTH Ghostty config and ~/.config/cmux/cmux.json, then refreshes terminals in place. No app restart needed.
 
         \(String(localized: "cli.help.taskHelp.heading", defaultValue: "Task Help:"))
-          cmux help <\(Self.taskHelpTopicNames)>
-          \(String(localized: "cli.help.taskHelp.description", defaultValue: "Show one command group without connecting to the cmux socket."))
+          cmuxlite help <\(Self.taskHelpTopicNames)>
+          \(String(localized: "cli.help.taskHelp.description", defaultValue: "Show one command group without connecting to the cmuxlite socket."))
 
         Commands:
         \(commandGroups)

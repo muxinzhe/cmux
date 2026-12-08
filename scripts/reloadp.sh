@@ -27,9 +27,9 @@ own_release_app_path() {
 running_stable_other_than() {
   local own_path="${1:-}"
   local running
-  running="$(pgrep -fl "cmux\.app/Contents/MacOS/cmux( |$)" 2>/dev/null || true)"
+  running="$(pgrep -fl "cmuxlite\.app/Contents/MacOS/cmuxlite( |$)" 2>/dev/null || true)"
   if [[ -n "$own_path" ]]; then
-    running="$(printf '%s\n' "$running" | grep -vF "${own_path}/Contents/MacOS/cmux" || true)"
+    running="$(printf '%s\n' "$running" | grep -vF "${own_path}/Contents/MacOS/cmuxlite" || true)"
   fi
   printf '%s' "$running" | sed '/^$/d'
 }
@@ -38,7 +38,7 @@ refuse_if_stable_running() {
   local other
   other="$(running_stable_other_than "${1:-}")"
   if [[ -n "$other" && "${CMUX_ALLOW_REPLACING_RUNNING_CMUX:-}" != "1" ]]; then
-    echo "error: the user's cmux (stable bundle id com.cmuxterm.app) is running:" >&2
+    echo "error: the user's cmuxlite (stable bundle id com.cmuxlite.app) is running:" >&2
     echo "$other" | sed 's/^/  /' >&2
     echo "A Release build shares that id and would replace it. Use ./scripts/reload.sh --tag <slug>," >&2
     echo "or have the user quit cmux first (CMUX_ALLOW_REPLACING_RUNNING_CMUX=1 overrides)." >&2
@@ -62,7 +62,7 @@ fi
 xcodebuild -project cmux.xcodeproj -scheme cmux -configuration Release -destination 'platform=macOS' build
 APP_PATH="$OWN_APP_PATH"
 if [[ ! -d "${APP_PATH}" ]]; then
-  echo "cmux.app not found at ${APP_PATH}" >&2
+  echo "cmuxlite.app not found at ${APP_PATH}" >&2
   exit 1
 fi
 
@@ -70,14 +70,14 @@ echo "Release app:"
 echo "  ${APP_PATH}"
 refuse_if_stable_running "$APP_PATH"
 
-pkill -f "${APP_PATH}/Contents/MacOS/cmux" || true
+pkill -f "${APP_PATH}/Contents/MacOS/cmuxlite" || true
 sleep 0.2
 
 # Dev shells (including CI/Codex) often force-disable paging by exporting these.
 # Don't leak that into cmux, otherwise `git diff` won't page even with PAGER=less.
 env -u GIT_PAGER -u GH_PAGER open -g ${OPEN_ENV_ARGS[@]+"${OPEN_ENV_ARGS[@]}"} "$APP_PATH"
 
-APP_PROCESS_PATH="${APP_PATH}/Contents/MacOS/cmux"
+APP_PROCESS_PATH="${APP_PATH}/Contents/MacOS/cmuxlite"
 ATTEMPT=0
 MAX_ATTEMPTS=20
 while [[ "$ATTEMPT" -lt "$MAX_ATTEMPTS" ]]; do

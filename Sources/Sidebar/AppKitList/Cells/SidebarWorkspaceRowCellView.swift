@@ -56,6 +56,8 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
     private var branchLines: [SidebarRowIconTextLine] = []
     private var pullRequestRows: [SidebarRowPullRequestLine] = []
     private var portButtons: [SidebarRowLinkButton] = []
+    private let panelsToggleButton = NSButton()
+    private let panelsSection = SidebarWorkspaceRowPanelsSection()
     private let checklistSection = SidebarRowChecklistSection()
     /// Presents the legacy SwiftUI `SidebarWorkspaceStatusPopover` from the
     /// manual status glyph (min width 200, max height 400, below the glyph).
@@ -365,6 +367,16 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         contentContainer.addSubview(progressView)
         branchIconView.imageScaling = .scaleProportionallyDown
         contentContainer.addSubview(branchIconView)
+        panelsToggleButton.isBordered = false
+        panelsToggleButton.bezelStyle = .inline
+        panelsToggleButton.title = ""
+        panelsToggleButton.imagePosition = .imageOnly
+        panelsToggleButton.imageScaling = .scaleProportionallyDown
+        panelsToggleButton.target = self
+        panelsToggleButton.action = #selector(didClickPanelsToggle)
+        panelsToggleButton.isHidden = true
+        contentContainer.addSubview(panelsToggleButton)
+        contentContainer.addSubview(panelsSection)
         contentContainer.addSubview(checklistSection)
         statusPopoverPresenter.minWidth = 200
         statusPopoverPresenter.maxHeight = 400
@@ -394,6 +406,7 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         isPointerHovering = false
         closeButton.setAccessibilityElement(false)
         closeButton.concealImmediately()
+        panelsSection.resetForReuse()
         hintPill.resetForReuse()
     }
 
@@ -724,6 +737,7 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         configureLogAndProgress(model: model, palette: palette)
         configureBranchDirectory(model: model, palette: palette)
         configurePullRequestsAndPorts(model: model, palette: palette)
+        configurePanelsSection(model: model, palette: palette)
         if let actions {
             checklistSection.configure(model: model, palette: palette, actions: actions)
         }
@@ -1015,6 +1029,16 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
     }
 
     private func configureBranchDirectory(model: SidebarWorkspaceRowModel, palette: SidebarRowPalette) {
+        // Directory/branch info is now surfaced in the clickable Orca-style
+        // child panel cards below the workspace header; hide the legacy
+        // second-line directory text when panels are present.
+        if !model.snapshot.panels.isEmpty {
+            branchIconView.isHidden = true
+            for line in branchLines {
+                line.isHidden = true
+            }
+            return
+        }
         let snapshot = model.snapshot
         let settings = model.settings
         let showsSection = settings.visibleAuxiliaryDetails.showsBranchDirectory
@@ -1108,6 +1132,38 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
     }
 
     // MARK: Interaction
+
+    private func configurePanelsSection(model: SidebarWorkspaceRowModel, palette: SidebarRowPalette) {
+        let panels = model.snapshot.panels
+        let hasPanels = !panels.isEmpty && !model.settings.hidesAllDetails
+        panelsToggleButton.isHidden = !hasPanels
+        if hasPanels {
+            let symbolName = model.isPanelsExpanded ? "chevron.down" : "chevron.right"
+            panelsToggleButton.image = RenderableSystemSymbol.configuredAppKitImage(
+                systemName: symbolName,
+                pointSize: model.scaled(9.5),
+                weight: .semibold
+            )
+            panelsToggleButton.contentTintColor = palette.secondary(0.55)
+            panelsToggleButton.toolTip = model.isPanelsExpanded
+                ? String(localized: "sidebar.panels.collapse.tooltip", defaultValue: "Collapse windows")
+                : String(localized: "sidebar.panels.expand.tooltip", defaultValue: "Expand windows")
+        }
+        panelsSection.configure(
+            panels: panels,
+            isWorkspaceActive: model.isActive,
+            isExpanded: hasPanels && model.isPanelsExpanded,
+            model: model,
+            palette: palette,
+            onSelectPanel: { [weak self] panelId in
+                self?.actions?.onSelectPanel(panelId)
+            }
+        )
+    }
+
+    @objc private func didClickPanelsToggle() {
+        actions?.onTogglePanelsExpansion()
+    }
 
     @objc private func didClickReconnect() {
         actions?.commands.reconnectRemoteConnection()
@@ -1335,8 +1391,16 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         // Trailing slot
         let closeHit = max(16, 16 * model.fontScale)
         let closeWidth = max(16, closeHit)
+        let toggleWidth: CGFloat = panelsToggleButton.isHidden ? 0 : max(16, 16 * model.fontScale)
         let trailingSlotActive = !trailingBadge.isHidden || (trailingSpinner?.isHidden == false) || model.canCloseWorkspace
-        let titleMaxX = trailingSlotActive ? (trailing - closeWidth - titleRowSpacing) : trailing
+        var trailingReserved: CGFloat = 0
+        if trailingSlotActive {
+            trailingReserved += closeWidth + titleRowSpacing
+        }
+        if toggleWidth > 0 {
+            trailingReserved += toggleWidth + 4
+        }
+        let titleMaxX = trailing - trailingReserved
         let titleWidth = max(10, titleMaxX - x)
         let renameField = renameSession?.field
         let titleHeight = renameField.map { ceil($0.intrinsicContentSize.height) }
@@ -1347,6 +1411,15 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
                 renameField.frame = frame
             } else {
                 titleView.frame = frame
+            }
+            if !panelsToggleButton.isHidden {
+                let toggleX = trailingSlotActive ? (trailing - closeWidth - 4 - toggleWidth) : (trailing - toggleWidth)
+                panelsToggleButton.frame = NSRect(
+                    x: toggleX,
+                    y: firstLineCenter - closeHit / 2,
+                    width: toggleWidth,
+                    height: closeHit
+                )
             }
             if trailingSlotActive {
                 let slotX = trailing - closeWidth
@@ -1522,6 +1595,23 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
             }
         }
 
+        let headerBottomY = y
+
+        if !panelsSection.isHidden {
+            let panelsHeight = panelsSection.measuredHeight(
+                panels: model.snapshot.panels,
+                fontScale: model.fontScale,
+                magnificationPercent: model.globalFontMagnificationPercent
+            )
+            if panelsHeight > 0 {
+                y += 10
+                if apply {
+                    panelsSection.frame = NSRect(x: leading, y: y, width: contentWidth, height: panelsHeight)
+                }
+                y += panelsHeight
+            }
+        }
+
         y += 8
 
         if apply {
@@ -1532,8 +1622,9 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
             // only the content left the full-width highlight hiding the
             // nesting ("can't tell when a workspace is in a group").
             let bgX = outerPad + (model.isGrouped ? SidebarWorkspaceGroupingMetrics.memberIndent : 0)
-            backgroundView.frame = NSRect(x: bgX, y: 0, width: max(0, width - outerPad - bgX), height: y)
-            railView.frame = NSRect(x: bgX + 4 - 1, y: 5, width: 3, height: max(0, y - 10))
+            let bgHeight = panelsSection.isHidden ? y : (headerBottomY + 6)
+            backgroundView.frame = NSRect(x: bgX, y: 0, width: max(0, width - outerPad - bgX), height: bgHeight)
+            railView.frame = NSRect(x: bgX + 4 - 1, y: 5, width: 3, height: max(0, bgHeight - 10))
             railView.layer?.cornerRadius = 1.5
             let indicatorBounds = NSRect(x: 0, y: 0, width: width, height: y)
             topDropIndicator.position(in: indicatorBounds, at: model.isFirstRow ? 0 : -(model.rowSpacing / 2))

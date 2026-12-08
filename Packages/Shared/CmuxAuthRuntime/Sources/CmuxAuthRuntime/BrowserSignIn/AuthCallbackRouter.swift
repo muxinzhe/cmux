@@ -8,7 +8,10 @@ public import Foundation
 /// reads the process environment itself. A pure value; construct it once at the
 /// composition root and inject it.
 public struct AuthCallbackRouter: Sendable {
-    private static let builtInSchemes: Set<String> = ["cmux", "cmux-nightly", "cmux-rc", "cmux-dev"]
+    private static let builtInSchemes: Set<String> = [
+        "cmuxlite", "cmuxlite-nightly", "cmuxlite-rc", "cmuxlite-dev",
+        "cmux", "cmux-nightly", "cmux-rc", "cmux-dev",
+    ]
     private let extraAllowedScheme: String?
 
     /// Creates a router.

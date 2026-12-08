@@ -28,7 +28,6 @@ struct NewWorkspaceMenuModel: Equatable {
 
     static func build(
         newWorkspaceContextMenuItems: [CmuxResolvedConfigContextMenuItem],
-        agentChatAction: CmuxResolvedConfigAction?,
         templateNames: [String],
         loadedActions: [CmuxResolvedConfigAction],
         newWorkspaceActionID: String?,
@@ -69,21 +68,6 @@ struct NewWorkspaceMenuModel: Equatable {
                     pendingCreateSeparator = false
                 }
             }
-        }
-
-        if let agentChatAction {
-            createRows.append(.action(
-                CmuxResolvedConfigMenuAction(
-                    id: agentChatAction.id,
-                    title: agentChatAction.title,
-                    icon: agentChatAction.icon,
-                    iconSourcePath: agentChatAction.iconSourcePath,
-                    tooltip: agentChatAction.tooltip,
-                    action: agentChatAction
-                ),
-                deletable: deletable(agentChatAction),
-                isDefault: agentChatAction.id == newWorkspaceActionID
-            ))
         }
 
         let defaultLayout = NewWorkspaceDefaultLayoutMenuModel.build(

@@ -11,10 +11,33 @@ nonisolated private let remoteRelayLogger = Logger(subsystem: "com.cmuxterm.app"
 // and falls back to a coordinator-owned standalone `ssh -N -R` transport.
 // Standalone stderr capture caps and restart cadence (2s) are pinned behavior.
 extension RemoteSessionCoordinator {
+    var effectiveRelayPort: Int? {
+        if let override = reverseRelayPortOverride, override > 0 {
+            return override
+        }
+        return configuration.relayPort
+    }
+
+    private func rotateReverseRelayPortAfterBindingConflictLocked(conflictingPort: Int) -> Int? {
+        guard reverseRelayPortRotationAttempts < 16 else { return nil }
+        reverseRelayPortRotationAttempts += 1
+        var nextPort = Int.random(in: 49_152...65_000)
+        if nextPort == conflictingPort {
+            nextPort = conflictingPort < 65_000 ? conflictingPort + 1 : 49_152
+        }
+        reverseRelayPortOverride = nextPort
+        registerActiveRelayPorts(overridePort: nextPort)
+        debugLog(
+            "remote.relay.portRotated from=\(conflictingPort) to=\(nextPort) " +
+            "attempt=\(reverseRelayPortRotationAttempts) \(debugConfigSummary())"
+        )
+        return nextPort
+    }
+
     func startReverseRelayLocked(remotePath: String) {
         guard !isStopping else { return }
         guard daemonReady else { return }
-        guard let relayPort = configuration.relayPort, relayPort > 0,
+        guard let relayPort = effectiveRelayPort, relayPort > 0,
               let relayID = configuration.relayID?.trimmingCharacters(in: .whitespacesAndNewlines),
               !relayID.isEmpty,
               let relayToken = configuration.relayToken?.trimmingCharacters(in: .whitespacesAndNewlines),
@@ -114,6 +137,10 @@ extension RemoteSessionCoordinator {
                     relayPort: relayPort,
                     resolvedControlPath: controlPath
                 ) {
+                    return
+                }
+                if rotateReverseRelayPortAfterBindingConflictLocked(conflictingPort: relayPort) != nil {
+                    scheduleReverseRelayRestartLocked(remotePath: remotePath, delay: 0.2)
                     return
                 }
                 publishReverseRelayFailureLocked(
@@ -422,7 +449,7 @@ extension RemoteSessionCoordinator {
             debugLog("remote.relay.cleanup.skipped reason=vm-baked relayPort=\(configuration.relayPort.map(String.init) ?? "nil")")
             return true
         }
-        guard let relayPort = configuration.relayPort, relayPort > 0 else {
+        guard let relayPort = effectiveRelayPort, relayPort > 0 else {
             guard case .persistentSlot = cleanupScope,
                   let daemonRemotePath,
                   let script = Self.remotePersistentDaemonStopScript(

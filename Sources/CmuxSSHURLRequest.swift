@@ -22,7 +22,10 @@ enum CmuxSSHURLParseError: Error, Equatable {
 struct CmuxSSHURLRequest: Equatable {
     static let maxDestinationLength = 256
     static let maxTitleLength = 160
-    static let supportedSchemes: Set<String> = ["cmux", "cmux-nightly", "cmux-rc", "cmux-dev"]
+    static let supportedSchemes: Set<String> = [
+        "cmuxlite", "cmuxlite-nightly", "cmuxlite-rc", "cmuxlite-dev",
+        "cmux", "cmux-nightly", "cmux-rc", "cmux-dev",
+    ]
     static var activeSupportedSchemes: Set<String> {
         [AuthEnvironment.callbackScheme.lowercased()]
     }
@@ -57,7 +60,7 @@ struct CmuxSSHURLRequest: Equatable {
     }
 
     func cliPreview(socketPath: String?) -> String {
-        var parts = ["cmux"]
+        var parts = ["cmuxlite"]
         if let socketPath, !socketPath.isEmpty {
             parts += ["--socket", socketPath]
         }

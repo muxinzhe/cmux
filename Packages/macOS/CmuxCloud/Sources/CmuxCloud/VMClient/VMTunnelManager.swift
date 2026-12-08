@@ -518,7 +518,7 @@ public struct VMTunnelManager: Sendable {
         if id.contains("nightly") { return "nightly" }
         if id.contains("staging") { return "staging" }
         if id.hasSuffix(".rc") { return "rc" }
-        if id == "com.cmuxterm.app" { return "stable" }
+        if id == "com.cmuxlite.app" || id == "com.cmuxterm.app" { return "stable" }
         return "dev"
     }
 }

@@ -106,8 +106,8 @@ extension WorkspaceRemoteConfiguration {
     /// by the legacy `workspace.remote.configure` flow, which the CLI still uses
     /// when the SSH session has no TTY. It keeps that lifecycle so its relay and
     /// terminal startup command are not dropped.
+    /// cmux-tui is removed in cmuxlite; all SSH connections use cmuxd-remote.
     var routesThroughSSHTui: Bool {
-        transport == .ssh && terminalTransport == .ssh && !skipDaemonBootstrap &&
-            relayPort == nil && daemonWebSocketEndpoint == nil
+        false
     }
 }

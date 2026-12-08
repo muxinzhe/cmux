@@ -265,6 +265,7 @@ func titlebarControlPressedScale(isPressed _: Bool) -> CGFloat {
 
 final class TitlebarControlsViewModel: ObservableObject {
     weak var notificationsAnchorView: NSView?
+    weak var newTabAnchorView: NSView?
 }
 
 @MainActor
@@ -602,7 +603,7 @@ enum TitlebarShortcutHintActionSlot: Int, CaseIterable {
         case .showNotifications:
             return .showNotifications
         case .newTab:
-            return .newTab
+            return nil
         case .focusHistoryBack:
             return .focusHistoryBack
         case .focusHistoryForward:
@@ -1179,16 +1180,30 @@ struct TitlebarControlsView: View {
             .background(NotificationsAnchorView { viewModel.notificationsAnchorView = $0 })
             .safeHelp(KeyboardShortcutSettings.Action.showNotifications.tooltip(String(localized: "titlebar.notifications.tooltip", defaultValue: "Show notifications")))
 
-            TitlebarNewWorkspaceSplitButton(
+            TitlebarControlButton(
                 config: config,
                 foregroundColor: foregroundColor,
-                onNewTab: {
+                accessibilityIdentifier: "titlebarControl.newTab",
+                accessibilityLabel: String(localized: "titlebar.newWorkspace.accessibilityLabel", defaultValue: "New Workspace"),
+                action: {
                     #if DEBUG
                     cmuxDebugLog("titlebar.newTab")
                     #endif
                     onNewTab()
+                },
+                rightClickAction: { anchorView, event in
+                    _ = AppDelegate.shared?.showNewWorkspaceContextMenu(anchorView: anchorView, event: event)
                 }
-            )
+            ) {
+                iconLabel(
+                    systemName: "plus",
+                    config: config,
+                    foregroundColor: foregroundColor,
+                    iconGeometryKeyPrefix: "titlebarControl_newTabIcon"
+                )
+            }
+            .background(TitlebarControlAnchorView { viewModel.newTabAnchorView = $0 })
+            .safeHelp(KeyboardShortcutSettings.Action.newTab.tooltip(String(localized: "titlebar.newWorkspace.tooltip", defaultValue: "New workspace")))
 
             TitlebarControlButton(
                 config: config,
@@ -1547,7 +1562,7 @@ struct HiddenTitlebarSidebarControlsView: View {
     let layoutModel: TitlebarControlsLayoutModel
     let onToggleSidebar: () -> Void
     let onToggleNotifications: (NSView?) -> Void
-    let onNewTab: () -> Void
+    let onNewTab: (NSView?) -> Void
     let onFocusHistoryBack: () -> Void
     let onFocusHistoryForward: () -> Void
     @StateObject private var viewModel = TitlebarControlsViewModel()
@@ -1600,7 +1615,9 @@ struct HiddenTitlebarSidebarControlsView: View {
                 onToggleNotifications: { [viewModel] in
                     onToggleNotifications(viewModel.notificationsAnchorView)
                 },
-                onNewTab: onNewTab,
+                onNewTab: { [viewModel] in
+                    onNewTab(viewModel.newTabAnchorView)
+                },
                 onFocusHistoryBack: onFocusHistoryBack,
                 onFocusHistoryForward: onFocusHistoryForward,
                 visibilityMode: .alwaysVisible
@@ -1631,12 +1648,7 @@ struct HiddenTitlebarSidebarControlsView: View {
                 case .showNotifications:
                     onToggleNotifications(anchorView)
                 case .newTab:
-                    onNewTab()
-                case .newWorkspaceMenu:
-                    _ = AppDelegate.shared?.showNewWorkspaceContextMenu(
-                        anchorView: anchorView,
-                        debugSource: "titlebar.minimalSidebar.newWorkspaceMenu"
-                    )
+                    onNewTab(anchorView)
                 case .focusHistoryBack:
                     let availability = focusHistoryNavigationAvailability(
                         preferredWindow: hostWindowForFocusHistoryNavigation
@@ -1995,13 +2007,13 @@ final class TitlebarControlsAccessoryViewController: NSTitlebarAccessoryViewCont
             guard prepareOriginatingAction() != nil else { return }
             _ = AppDelegate.shared?.toggleNotificationsPopover(animated: true, anchorView: containerView)
         }
-        let newTab = {
+        let newTab = { [weak containerView, weak viewModel] in
             guard let appDelegate = AppDelegate.shared,
                   let context = prepareOriginatingAction() else { return }
-            _ = appDelegate.performNewWorkspaceAction(
-                tabManager: context.tabManager,
-                debugSource: "titlebar.accessoryNewWorkspace",
-                localOnly: true
+            _ = appDelegate.showNewWorkspacePickerMenu(
+                anchorView: viewModel?.newTabAnchorView ?? containerView,
+                preferredWindow: appDelegate.resolvedWindow(for: context),
+                tabManager: context.tabManager
             )
         }
         let focusHistoryBack = {
@@ -2436,23 +2448,10 @@ final class UpdateTitlebarAccessoryController {
 
     private func prewarmTitlebarSymbols() {
         let iconSizes = TitlebarControlsStyle.allCases.map { $0.config.iconSize }
-        let dropdownSizes = TitlebarControlsStyle.allCases.map {
-            TitlebarNewWorkspaceSplitButtonMetrics.dropdownIconSize(config: $0.config)
-        }
         RenderableSystemSymbol.prewarmAppKitImages(
-            systemNames: ["bell", "arrow.left", "arrow.right"],
+            systemNames: ["bell", "plus", "arrow.left", "arrow.right"],
             pointSizes: iconSizes,
             weight: .regular
-        )
-        RenderableSystemSymbol.prewarmAppKitImages(
-            systemNames: ["plus"],
-            pointSizes: iconSizes,
-            weight: .medium
-        )
-        RenderableSystemSymbol.prewarmAppKitImages(
-            systemNames: ["chevron.down"],
-            pointSizes: dropdownSizes,
-            weight: .bold
         )
         RenderableSystemSymbol.prewarmAppKitImages(
             systemNames: ["arrow.down.to.line"],

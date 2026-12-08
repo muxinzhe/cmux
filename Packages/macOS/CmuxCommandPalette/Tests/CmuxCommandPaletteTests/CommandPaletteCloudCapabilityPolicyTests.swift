@@ -38,9 +38,6 @@ struct CommandPaletteCloudCapabilityPolicyTests {
         #expect(
             policy.capability(for: "palette.terminalOpenDirectory.finder") == .localOnly
         )
-        #expect(
-            policy.capability(for: "palette.openTerminalChatView") == .localOnly
-        )
     }
 
     /// The audited sets stay explicit so a new palette action cannot silently drift.
@@ -57,7 +54,6 @@ struct CommandPaletteCloudCapabilityPolicyTests {
         ]
         let localOnly = [
             "palette.newBrowserWorkspace",
-            "palette.newAgentChat",
             "palette.newSimulatorPane",
             "palette.openFolder",
             "palette.openFolderInVSCodeInline",
@@ -68,7 +64,6 @@ struct CommandPaletteCloudCapabilityPolicyTests {
             "palette.vscodeServeWebStop",
             "palette.vscodeServeWebRestart",
             "palette.terminalAttachTextBoxFile",
-            "palette.openTerminalChatView",
             "palette.terminalOpenDirectory.finder",
         ]
 
@@ -129,18 +124,6 @@ struct CommandPaletteCloudCapabilityPolicyTests {
         )
         #expect(policy.allows(commandId: "palette.cloud.restore", context: localContext))
         #expect(policy.allows(commandId: "palette.cloud.restore", context: cloudContext))
-        #expect(
-            !policy.allows(
-                commandId: "palette.openTerminalChatView",
-                context: cloudContext
-            )
-        )
-        #expect(
-            policy.allows(
-                commandId: "palette.openTerminalChatView",
-                context: localContext
-            )
-        )
 
         cloudContext.setBool(CommandPaletteContextKeys.cloudVMCapabilitiesKnown, true)
         cloudContext.setBool(CommandPaletteContextKeys.cloudVMSupportsFork, false)

@@ -2078,11 +2078,11 @@ struct ContentView: View {
                     anchorView: fullscreenControlsViewModel.notificationsAnchorView
                 )
             },
-            onNewTab: {
-                AppDelegate.shared?.performNewWorkspaceAction(
-                    tabManager: tabManager,
-                    debugSource: "titlebar.fullscreenNewWorkspace",
-                    localOnly: true
+            onNewTab: { [fullscreenControlsViewModel] in
+                _ = AppDelegate.shared?.showNewWorkspacePickerMenu(
+                    anchorView: fullscreenControlsViewModel.newTabAnchorView,
+                    preferredWindow: observedWindow,
+                    tabManager: tabManager
                 )
             },
             onFocusHistoryBack: {
@@ -7733,7 +7733,6 @@ struct ContentView: View {
                 when: { !$0.bool(CommandPaletteContextKeys.browserDisabled) }
             )
         )
-        contributions.append(contentsOf: Self.commandPaletteNewAgentChatContributions())
         contributions.append(
             contentsOf: Self.commandPaletteAgentLauncherContributions(
                 availableProviders: commandPaletteAgentLauncherAvailability ?? []
@@ -9061,7 +9060,6 @@ struct ContentView: View {
                 }
             }
         }
-        registerAgentChatCommandPaletteHandler(&registry)
         registerAgentLauncherCommandPaletteHandlers(&registry)
         registry.register(commandId: "palette.openFolder") {
             // Defer so the command palette dismisses before the modal sheet appears.
@@ -11500,6 +11498,7 @@ struct VerticalTabsSidebar: View, Equatable {
     // behind the snapshot boundary (they receive a Bool/Int + closures).
     @State private var expandedChecklistWorkspaceIds: Set<UUID> = []
     @State private var expandedMetadataWorkspaceIds: Set<UUID> = []
+    @State private var collapsedPanelWorkspaceIds: Set<UUID> = []
     @State private var expandedMarkdownWorkspaceIds: Set<UUID> = []
     @State private var checklistAddFieldActivationTokens: [UUID: Int] = [:]
     /// AppKit-table tap-to-edit sessions (workspace id → checklist item id).
@@ -11812,7 +11811,13 @@ struct VerticalTabsSidebar: View, Equatable {
                     anchorView: anchorView
                 )
             },
-            onNewTab: onNewTab,
+            onNewTab: { anchorView in
+                _ = AppDelegate.shared?.showNewWorkspacePickerMenu(
+                    anchorView: anchorView,
+                    preferredWindow: observedWindow,
+                    tabManager: tabManager
+                )
+            },
             onFocusHistoryBack: {
                 if !tabManager.navigateBack() {
                     NSSound.beep()
@@ -12854,6 +12859,7 @@ struct VerticalTabsSidebar: View, Equatable {
             todoControlsEnabled: WorkspaceTodoFeature.isEnabled,
             isMetadataExpanded: expandedMetadataWorkspaceIds.contains(tab.id),
             isMarkdownExpanded: expandedMarkdownWorkspaceIds.contains(tab.id),
+            isPanelsExpanded: !collapsedPanelWorkspaceIds.contains(tab.id),
             displayAccessibility: environment.displayAccessibility
         )
         let commands = SidebarWorkspaceRowCommands(
@@ -12928,6 +12934,17 @@ struct VerticalTabsSidebar: View, Equatable {
                 } else {
                     expandedMarkdownWorkspaceIds.insert(tabId)
                 }
+            },
+            onTogglePanelsExpansion: { [tabId = tab.id] in
+                if collapsedPanelWorkspaceIds.contains(tabId) {
+                    collapsedPanelWorkspaceIds.remove(tabId)
+                } else {
+                    collapsedPanelWorkspaceIds.insert(tabId)
+                }
+            },
+            onSelectPanel: { [tab, commands] panelId in
+                commands.updateSelection(modifiers: [])
+                tab.focusPanel(panelId)
             },
             onConsumeChecklistAddFieldActivation: { [tabId = tab.id] in
                 checklistAddFieldActivationTokens[tabId] = nil

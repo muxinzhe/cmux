@@ -1104,7 +1104,7 @@ final class ShortcutHintModifierPolicyTests: XCTestCase {
             [
                 .toggleSidebar,
                 .showNotifications,
-                .newTab,
+                nil,
                 .focusHistoryBack,
                 .focusHistoryForward,
             ]

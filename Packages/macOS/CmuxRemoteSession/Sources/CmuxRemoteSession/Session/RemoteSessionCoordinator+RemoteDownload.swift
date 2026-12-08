@@ -8,35 +8,56 @@ internal import Foundation
 // cannot reach GitHub or lacks curl/wget.
 extension RemoteSessionCoordinator {
     static let remoteDirectDownloadTimeout: TimeInterval = 90
+    private static let remoteDirectDownloadExitStatusKey = "cmuxRemoteDirectDownloadExitStatus"
 
     /// Installs `cmuxd-remote` on the remote host.
     ///
     /// When no explicit local binary override is forced, attempts a direct
     /// HTTPS download from GitHub Releases on the remote host first (verified by
-    /// SHA-256 before atomic promotion). If the remote host cannot reach GitHub
-    /// or lacks download/hash tooling, transparently falls back to acquiring the
-    /// binary locally and uploading it over SSH stdin.
+    /// SHA-256 before atomic promotion), trying primary and upstream fallback
+    /// candidates when a release lacks assets. If the remote host cannot reach
+    /// GitHub or lacks download/hash tooling, transparently falls back to
+    /// downloading the SHA-256-verified release binary on the local Mac (using
+    /// the shared cache) and uploading it over SSH stdin, and finally to the
+    /// manifest/dev-override `buildLocalDaemonBinary` path.
     func installRemoteDaemonLocked(
         platform: RemotePlatform,
         version: String,
         location: RemoteDaemonInstallLocation,
         forceExplicitOverrideInstall: Bool
     ) throws {
-        if !forceExplicitOverrideInstall,
-           let target = RemoteDaemonGitHubReleaseTarget.resolve(
-               manifest: buildInfo.embeddedDaemonManifest(),
-               version: version,
-               goOS: platform.goOS,
-               goArch: platform.goArch
-           ) {
-            do {
-                try downloadRemoteDaemonDirectlyLocked(target: target, location: location)
+        let candidates: [RemoteDaemonGitHubReleaseTarget] = forceExplicitOverrideInstall
+            ? []
+            : RemoteDaemonGitHubReleaseTarget.resolveCandidates(
+                manifest: buildInfo.embeddedDaemonManifest(),
+                version: version,
+                goOS: platform.goOS,
+                goArch: platform.goArch
+            )
+
+        if !candidates.isEmpty {
+            for target in candidates {
+                do {
+                    try downloadRemoteDaemonDirectlyLocked(target: target, location: location)
+                    return
+                } catch {
+                    debugLog(
+                        "remote.bootstrap.directDownload.fallback url=\(target.downloadURL.absoluteString) " +
+                        "error=\(error.localizedDescription)"
+                    )
+                    if !Self.shouldTryNextRemoteDownloadCandidate(after: error) {
+                        break
+                    }
+                }
+            }
+
+            if let localBinary = downloadVerifiedLocalDaemonFromGitHubReleaseLocked(
+                candidates: candidates,
+                platform: platform,
+                version: version
+            ) {
+                try uploadRemoteDaemonBinaryLocked(localBinary: localBinary, location: location)
                 return
-            } catch {
-                debugLog(
-                    "remote.bootstrap.directDownload.fallback url=\(target.downloadURL.absoluteString) " +
-                    "error=\(error.localizedDescription)"
-                )
             }
         }
 
@@ -46,6 +67,97 @@ extension RemoteSessionCoordinator {
             version: version
         )
         try uploadRemoteDaemonBinaryLocked(localBinary: localBinary, location: location)
+    }
+
+    static func shouldTryNextRemoteDownloadCandidate(after error: any Error) -> Bool {
+        let nsError = error as NSError
+        guard let exitStatus = nsError.userInfo[remoteDirectDownloadExitStatusKey] as? Int32 else {
+            return true
+        }
+        // curl 22 = HTTP 4xx/5xx (e.g. 404 Not Found), wget 8 = server error response,
+        // script 74 = empty download / missing asset in checksums / checksum mismatch.
+        // Any other status (DNS/connect/timeout/TLS/missing curl+wget/missing sha256)
+        // means the remote host itself cannot complete direct GitHub downloads, so
+        // stop trying remote candidates and fall back to Mac-side download + upload.
+        return exitStatus == 22 || exitStatus == 8 || exitStatus == 74
+    }
+
+    private func downloadVerifiedLocalDaemonFromGitHubReleaseLocked(
+        candidates: [RemoteDaemonGitHubReleaseTarget],
+        platform: RemotePlatform,
+        version: String
+    ) -> URL? {
+        for target in candidates {
+            guard RemoteDaemonGitHubReleaseTarget.isAllowedDownloadURL(target.downloadURL) else {
+                continue
+            }
+            let expectedSHA: String
+            if let pinned = target.expectedSHA256?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+               pinned.count == 64, pinned.allSatisfy(\.isHexDigit) {
+                expectedSHA = pinned
+            } else if let checksumsURL = target.checksumsURL,
+                      RemoteDaemonGitHubReleaseTarget.isAllowedDownloadURL(checksumsURL),
+                      let checksumsText = Self.fetchChecksumsText(from: checksumsURL, version: version),
+                      let parsed = RemoteDaemonGitHubReleaseTarget.parseSHA256FromChecksums(
+                          checksumsText,
+                          assetName: target.assetName
+                      ) {
+                expectedSHA = parsed
+            } else {
+                debugLog("remote.localGitHubDownload.checksumsUnavailable url=\(target.checksumsURL?.absoluteString ?? "nil")")
+                continue
+            }
+
+            let entry = WorkspaceRemoteDaemonManifest.Entry(
+                goOS: platform.goOS,
+                goArch: platform.goArch,
+                assetName: target.assetName,
+                downloadURL: target.downloadURL.absoluteString,
+                sha256: expectedSHA
+            )
+            do {
+                if let cached = try manifestRepository.validatedCachedBinary(entry: entry, version: version) {
+                    debugLog("remote.localGitHubDownload.cached path=\(cached.path)")
+                    return cached
+                }
+                let download = try manifestRepository.downloadBinary(entry: entry, version: version)
+                debugLog("remote.localGitHubDownload.downloaded url=\(target.downloadURL.absoluteString) path=\(download.binaryURL.path)")
+                return download.binaryURL
+            } catch {
+                debugLog(
+                    "remote.localGitHubDownload.failed url=\(target.downloadURL.absoluteString) " +
+                    "error=\(error.localizedDescription)"
+                )
+            }
+        }
+        return nil
+    }
+
+    private static func fetchChecksumsText(from url: URL, version: String) -> String? {
+        var request = URLRequest(url: url)
+        request.timeoutInterval = 20
+        request.setValue("cmux/\(version)", forHTTPHeaderField: "User-Agent")
+
+        let session = URLSession(configuration: .ephemeral)
+        let semaphore = DispatchSemaphore(value: 0)
+        nonisolated(unsafe) var resultText: String?
+        session.dataTask(with: request) { data, response, error in
+            defer { semaphore.signal() }
+            guard error == nil,
+                  let http = response as? HTTPURLResponse,
+                  (200..<300).contains(http.statusCode),
+                  let data,
+                  !data.isEmpty,
+                  let text = String(data: data, encoding: .utf8) else {
+                return
+            }
+            resultText = text
+        }.resume()
+
+        let waited = semaphore.wait(timeout: .now() + 25)
+        session.finishTasksAndInvalidate()
+        guard waited == .success else { return nil }
+        return resultText
     }
 
     func downloadRemoteDaemonDirectlyLocked(
@@ -73,6 +185,7 @@ extension RemoteSessionCoordinator {
                 ?? "ssh exited \(result.status)"
             throw NSError(domain: "cmux.remote.daemon", code: 35, userInfo: [
                 NSLocalizedDescriptionKey: "direct remote daemon download failed: \(detail)",
+                Self.remoteDirectDownloadExitStatusKey: result.status,
             ])
         }
         debugLog("remote.directDownload.ready remote=\(location.absolutePath)")

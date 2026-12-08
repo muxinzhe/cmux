@@ -2236,6 +2236,12 @@ _cmux_terminal_history_precmd() {
 # the git and PR watchers stop with the shell.
 _cmux_exit_if_terminal_gone() {
     [[ -n "${TTY:-}" && ! -t 0 ]] || return 0
+    # Powerlevel10k instant prompt temporarily redirects stdin/stdout/stderr
+    # before its own precmd hook restores them. Only exit when the controlling
+    # TTY itself is actually gone (opening $TTY fails), not just redirected.
+    if [[ -t 1 || -t 2 ]] || (: <"$TTY") 2>/dev/null; then
+        return 0
+    fi
     builtin setopt no_check_jobs no_check_running_jobs 2>/dev/null
     builtin exit 129
 }

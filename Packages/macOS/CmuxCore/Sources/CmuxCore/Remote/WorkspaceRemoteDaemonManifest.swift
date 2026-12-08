@@ -18,6 +18,28 @@ public struct WorkspaceRemoteDaemonManifest: Decodable, Equatable, Sendable {
         public let downloadURL: String
         /// Hex SHA-256 of the asset.
         public let sha256: String
+
+        /// Creates a release manifest entry.
+        ///
+        /// - Parameters:
+        ///   - goOS: Target GOOS (e.g. `linux`, `darwin`).
+        ///   - goArch: Target GOARCH (e.g. `amd64`, `arm64`).
+        ///   - assetName: Release asset filename.
+        ///   - downloadURL: Direct HTTPS download URL for the asset.
+        ///   - sha256: Hex SHA-256 of the asset.
+        public init(
+            goOS: String,
+            goArch: String,
+            assetName: String,
+            downloadURL: String,
+            sha256: String
+        ) {
+            self.goOS = goOS
+            self.goArch = goArch
+            self.assetName = assetName
+            self.downloadURL = downloadURL
+            self.sha256 = sha256
+        }
     }
 
     /// Manifest schema version.

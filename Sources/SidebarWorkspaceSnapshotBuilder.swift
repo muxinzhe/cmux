@@ -44,6 +44,17 @@ struct SidebarWorkspaceSnapshotBuilder {
         let isStale: Bool
     }
 
+    struct PanelItem: Identifiable, Equatable {
+        let id: UUID
+        let title: String
+        let subtitle: String?
+        let hostBadge: String
+        let iconName: String
+        let isFocused: Bool
+        let isRemote: Bool
+        let tooltip: String
+    }
+
     struct Snapshot: Equatable {
         let presentationKey: PresentationKey
         let title: String
@@ -101,6 +112,8 @@ struct SidebarWorkspaceSnapshotBuilder {
 
         /// Remote host named after the title when another workspace shares it (beta), else nil.
         var hostTitleSuffix: String? = nil
+        /// Panels (terminals / views) inside this workspace shown as clickable child cards.
+        var panels: [PanelItem] = []
 
         /// The title as the row shows it. Renaming and other title affordances keep using `title`.
         var displayTitle: String {

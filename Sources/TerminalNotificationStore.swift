@@ -651,7 +651,15 @@ final class TerminalNotificationStore: ObservableObject {
         forTabId tabId: UUID
     ) -> SidebarWorkspaceUnreadSummary? {
         let count = unreadCount(forTabId: tabId)
-        let latestNotification = indexes.latestByTabId[tabId]
+        let latestNotification: TerminalNotification? = {
+            guard let candidate = indexes.latestByTabId[tabId] else { return nil }
+            if candidate.correlationKey?.hasPrefix("remote-host:") != true {
+                return candidate
+            }
+            return notifications.first {
+                $0.tabId == tabId && $0.correlationKey?.hasPrefix("remote-host:") != true
+            }
+        }()
         let latestText: String? = latestNotification.flatMap { notification in
             let text = notification.body.isEmpty ? notification.title : notification.body
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)

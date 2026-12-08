@@ -101,7 +101,13 @@ enum StartupBreadcrumbLog {
             return true
         }
         let bundleIdentifier = Bundle.main.bundleIdentifier ?? ""
-        return bundleIdentifier == "com.cmuxterm.app.nightly"
+        return bundleIdentifier == "com.cmuxlite.app.nightly"
+            || bundleIdentifier.hasPrefix("com.cmuxlite.app.nightly.")
+            || bundleIdentifier == "com.cmuxlite.app.rc"
+            || bundleIdentifier.hasPrefix("com.cmuxlite.app.rc.")
+            || bundleIdentifier == "com.cmuxlite.app.debug"
+            || bundleIdentifier.hasPrefix("com.cmuxlite.app.debug.")
+            || bundleIdentifier == "com.cmuxterm.app.nightly"
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.nightly.")
             || bundleIdentifier == "com.cmuxterm.app.rc"
             || bundleIdentifier.hasPrefix("com.cmuxterm.app.rc.")

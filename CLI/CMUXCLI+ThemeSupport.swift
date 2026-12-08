@@ -217,13 +217,13 @@ extension CMUXCLI {
         case "cmux.sock":
             return Self.cmuxThemeOverrideBundleIdentifier
         case "cmux-debug.sock":
-            return "com.cmuxterm.app.debug"
+            return "com.cmuxlite.app.debug"
         case "cmux-nightly.sock":
-            return "com.cmuxterm.app.nightly"
+            return "com.cmuxlite.app.nightly"
         case "cmux-rc.sock":
-            return "com.cmuxterm.app.rc"
+            return "com.cmuxlite.app.rc"
         case "cmux-staging.sock":
-            return "com.cmuxterm.app.staging"
+            return "com.cmuxlite.app.staging"
         default:
             break
         }
@@ -233,16 +233,16 @@ extension CMUXCLI {
         }
 
         if let slug = themeReloadSocketSlug(name, prefix: "cmux-debug-", suffix: ".sock") {
-            return "com.cmuxterm.app.debug.\(slug)"
+            return "com.cmuxlite.app.debug.\(slug)"
         }
         if let slug = themeReloadSocketSlug(name, prefix: "cmux-nightly-", suffix: ".sock") {
-            return "com.cmuxterm.app.nightly.\(slug)"
+            return "com.cmuxlite.app.nightly.\(slug)"
         }
         if let slug = themeReloadSocketSlug(name, prefix: "cmux-rc-", suffix: ".sock") {
-            return "com.cmuxterm.app.rc.\(slug)"
+            return "com.cmuxlite.app.rc.\(slug)"
         }
         if let slug = themeReloadSocketSlug(name, prefix: "cmux-staging-", suffix: ".sock") {
-            return "com.cmuxterm.app.staging.\(slug)"
+            return "com.cmuxlite.app.staging.\(slug)"
         }
         return nil
     }

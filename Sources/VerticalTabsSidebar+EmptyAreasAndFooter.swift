@@ -101,7 +101,7 @@ enum SidebarFooterPresentationPolicy {
         isProActive: Bool,
         isProStatusKnown: Bool = true
     ) -> Bool {
-        isProStatusKnown && !isProActive
+        false
     }
 }
 

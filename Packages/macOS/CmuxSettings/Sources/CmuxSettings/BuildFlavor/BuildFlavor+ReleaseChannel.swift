@@ -18,10 +18,12 @@ extension BuildFlavor {
     /// - Returns: The matching channel, or `nil`.
     public static func releaseChannel(normalizedBundleIdentifier: String?, bundleNames: [String]) -> BuildFlavor? {
         for channel in releaseChannels {
-            let identifier = "com.cmuxterm.app.\(channel.rawValue)"
-            if normalizedBundleIdentifier == identifier
-                || normalizedBundleIdentifier?.hasPrefix("\(identifier).") == true {
-                return channel
+            for prefix in ["com.cmuxlite.app", "com.cmuxterm.app"] {
+                let identifier = "\(prefix).\(channel.rawValue)"
+                if normalizedBundleIdentifier == identifier
+                    || normalizedBundleIdentifier?.hasPrefix("\(identifier).") == true {
+                    return channel
+                }
             }
         }
         for channel in releaseChannels {

@@ -69,6 +69,8 @@ struct SidebarWorkspaceRowModel: Equatable {
     /// apply pass.
     let isMetadataExpanded: Bool
     let isMarkdownExpanded: Bool
+    /// Whether this workspace's Orca-style child panel list is expanded.
+    var isPanelsExpanded: Bool = true
     /// macOS Display accessibility settings (Differentiate Without Color,
     /// Increase Contrast) the row paints with. Part of equality so a
     /// System Settings change repaints visible rows.
@@ -110,6 +112,8 @@ struct SidebarAppKitRowActions {
     let onToggleChecklistExpansion: () -> Void
     let onToggleMetadataExpansion: () -> Void
     let onToggleMarkdownExpansion: () -> Void
+    var onTogglePanelsExpansion: () -> Void = {}
+    var onSelectPanel: (UUID) -> Void = { _ in }
     let onConsumeChecklistAddFieldActivation: () -> Void
     let checklistSetItemState: (UUID, WorkspaceChecklistItem.State) -> Void
     let checklistRemoveItem: (UUID) -> Void

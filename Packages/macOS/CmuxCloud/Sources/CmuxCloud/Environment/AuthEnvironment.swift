@@ -110,20 +110,24 @@ public enum AuthEnvironment: Sendable {
             return overridden
         }
         if isDebugBuild {
-            // Untagged Debug builds register cmux-dev:// so they can coexist
+            // Untagged Debug builds register cmuxlite-dev:// so they can coexist
             // with the installed stable app. Tagged Debug builds use
-            // cmux-dev-<tag>://.
+            // cmuxlite-dev-<tag>://.
             if let tag = environment["CMUX_TAG"]?
                 .trimmingCharacters(in: .whitespacesAndNewlines),
                !tag.isEmpty,
                let schemeTag = sanitizedCallbackSchemeTag(tag) {
-                return "cmux-dev-\(schemeTag)"
+                return "cmuxlite-dev-\(schemeTag)"
             }
-            return "cmux-dev"
+            return "cmuxlite-dev"
         }
-        if bundleIdentifier == "com.cmuxterm.app.nightly" { return "cmux-nightly" }
-        if bundleIdentifier == "com.cmuxterm.app.rc" { return "cmux-rc" }
-        return "cmux"
+        if bundleIdentifier == "com.cmuxlite.app.nightly" || bundleIdentifier == "com.cmuxterm.app.nightly" {
+            return "cmuxlite-nightly"
+        }
+        if bundleIdentifier == "com.cmuxlite.app.rc" || bundleIdentifier == "com.cmuxterm.app.rc" {
+            return "cmuxlite-rc"
+        }
+        return "cmuxlite"
     }
 
     static func sanitizedCallbackSchemeTag(_ rawTag: String) -> String? {

@@ -834,7 +834,6 @@ enum MinimalModeSidebarControlActionSlot: Int, CaseIterable {
     case toggleSidebar
     case showNotifications
     case newTab
-    case newWorkspaceMenu
     case focusHistoryBack
     case focusHistoryForward
 
@@ -846,8 +845,6 @@ enum MinimalModeSidebarControlActionSlot: Int, CaseIterable {
             return "titlebarControl.showNotifications"
         case .newTab:
             return "titlebarControl.newTab"
-        case .newWorkspaceMenu:
-            return "titlebarControl.newWorkspaceMenu"
         case .focusHistoryBack:
             return "titlebarControl.focusHistoryBack"
         case .focusHistoryForward:
@@ -862,9 +859,7 @@ enum MinimalModeSidebarControlActionSlot: Int, CaseIterable {
         case .showNotifications:
             return String(localized: "titlebar.notifications.accessibilityLabel", defaultValue: "Notifications")
         case .newTab:
-            return String(localized: "titlebar.newWorkspace.accessibilityLabel", defaultValue: "New Workspace")
-        case .newWorkspaceMenu:
-            return String(localized: "titlebar.newWorkspace.menu.accessibilityLabel", defaultValue: "New Workspace Menu")
+            return String(localized: "menu.newWorkspace.connectSSHHost", defaultValue: "Connect SSH Host…")
         case .focusHistoryBack:
             return String(localized: "menu.history.focusBack", defaultValue: "Focus Back")
         case .focusHistoryForward:
@@ -880,8 +875,6 @@ enum MinimalModeSidebarControlActionSlot: Int, CaseIterable {
             return "showNotifications"
         case .newTab:
             return "newTab"
-        case .newWorkspaceMenu:
-            return "newWorkspaceMenu"
         case .focusHistoryBack:
             return "focusHistoryBack"
         case .focusHistoryForward:
@@ -891,7 +884,7 @@ enum MinimalModeSidebarControlActionSlot: Int, CaseIterable {
 
     var acceptsContextMenu: Bool {
         switch self {
-        case .toggleSidebar, .newTab, .newWorkspaceMenu, .focusHistoryBack, .focusHistoryForward:
+        case .toggleSidebar, .newTab, .focusHistoryBack, .focusHistoryForward:
             return true
         case .showNotifications:
             return false

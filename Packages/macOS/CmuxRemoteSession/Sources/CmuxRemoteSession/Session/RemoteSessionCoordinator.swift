@@ -72,6 +72,7 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
     let clock: any RemoteProxyRetryClock
     let reconnectPolicy = RemoteReconnectPolicy()
     let bootstrapRetryPolicy = RemoteBootstrapRetryPolicy()
+    let relayPortRegistrationID = UUID()
     // MARK: - Queue-confined state
     //
     // Every var below is confined to `queue` (see the isolation essay).
@@ -95,6 +96,11 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
     var controlMasterReapState = ControlMasterReapState()
     var reverseRelayProcess: (any RemoteReverseRelayProcess)?
     var reverseRelayControlMasterForwardSpec: String?
+    /// Runtime fallback relay port selected when the configured remote port is
+    /// already bound on the SSH host (for example by another cmux instance or
+    /// an orphaned ControlMaster).
+    var reverseRelayPortOverride: Int?
+    var reverseRelayPortRotationAttempts = 0
     /// True only after the reverse listener and its authenticated remote
     /// metadata are both installed.  The proxy/PTY bridge must not be
     /// advertised before this invariant holds: a ControlMaster recovery can
@@ -216,6 +222,11 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
         self.remotePastePolicy = remotePastePolicy
         self.clock = clock
         queue.setSpecific(key: queueKey, value: ())
+        registerActiveRelayPorts(overridePort: nil)
+    }
+
+    deinit {
+        RemoteRelayPortRegistry.shared.unregister(id: relayPortRegistrationID)
     }
 
     /// The capabilities advertised by the cmuxd-remote baked into the Freestyle snapshot
@@ -254,6 +265,7 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
     ///
     /// - Parameter cleanupScope: The ownership scope released by this stop.
     public func stop(cleanupScope: RemoteRelayCleanupScope = .persistentSlot) {
+        RemoteRelayPortRegistry.shared.unregister(id: relayPortRegistrationID)
         if DispatchQueue.getSpecific(key: queueKey) != nil {
             _ = stopAllLocked(cleanupScope: cleanupScope)
             return

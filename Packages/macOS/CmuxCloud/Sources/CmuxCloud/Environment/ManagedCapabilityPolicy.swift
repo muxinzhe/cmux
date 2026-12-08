@@ -104,9 +104,9 @@ public enum ManagedFileTransferPolicy: Sendable {
 public enum ManagedCloudPolicy: Sendable {
     private static let policy = ManagedDevicePolicy()
 
-    /// Whether a profile forces `DisableCloud`.
+    /// Disabled permanently in cmuxlite (Cloud features removed).
     public static var isDisabled: Bool {
-        return policy.isEnforced(.disableCloud)
+        true
     }
 
     public static var isEnabled: Bool { !isDisabled }

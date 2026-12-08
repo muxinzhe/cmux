@@ -95,7 +95,6 @@ struct CloudFeatureFlagTests {
         let accessors: [(String, KeyPath<CmuxFeatureFlags, Bool>)] = [
             ("mobile-connect-button-enabled-release", \.isMobileConnectButtonEnabled),
             ("sidebar-account-button-enabled-release", \.isSidebarAccountButtonEnabled),
-            ("agent-chat-ui-enabled-release", \.isAgentChatUIEnabled),
             ("sidebar-workspace-agent-spinner-experiment", \.isSidebarWorkspaceAgentSpinnerEnabled),
             ("computer-use-ux-enabled-release", \.isComputerUseUXEnabled),
             ("workspace-todo-controls-enabled-release", \.isWorkspaceTodoControlsEnabled)

@@ -3075,6 +3075,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// Legacy Combine bridge for the remaining `$paneLayoutVersion`
     /// subscribers; same contract as `panelsPublisher`.
     let paneLayoutVersionPublisher = CurrentValueSubject<Int, Never>(0)
+    /// Publishes focused panel ID transitions so sidebar child panel cards
+    /// immediately update their active highlight.
+    let focusedPanelIdPublisher = CurrentValueSubject<UUID?, Never>(nil)
 
     /// Mapping from bonsplit TabID to our Panel instances
     var panels: [UUID: any Panel] {
@@ -4747,7 +4750,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     ) -> Bool {
         switch action {
         case .mobileConnect: return CmuxFeatureFlags.shared.isMobileConnectButtonEnabled
-        case .newAgentChat: return CmuxFeatureFlags.shared.isAgentChatUIEnabled
         case .newSimulator: return CmuxFeatureFlags.shared.isSimulatorEnabled
         case .newBrowser:
             return BrowserAvailabilitySettings.offersBrowserAffordance(
@@ -8849,13 +8851,23 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         sourcePanelId: UUID?,
         preserveExact: Bool = false
     ) -> String? {
-        RemoteTerminalWorkingDirectoryResolver.resolve(
+        let effectiveSourcePanelId = sourcePanelId ?? focusedPanelId
+        let resolvedPanelDirectory: String? = {
+            if preserveExact {
+                return effectiveSourcePanelId.flatMap { panelDirectories[$0] }
+                    ?? focusedPanelId.flatMap { panelDirectories[$0] }
+                    ?? trustedRemoteCurrentDirectory
+            }
+            return effectiveSourcePanelId.flatMap { panelDirectories[$0] }
+                ?? effectiveSourcePanelId.flatMap { liveForegroundProcessWorkingDirectory(panelId: $0) }
+        }()
+        return RemoteTerminalWorkingDirectoryResolver.resolve(
             requested: requestedWorkingDirectory, preserveExact: preserveExact,
-            rescued: sourcePanelId.flatMap { resumedAgentPaneWorkingDirectoryRescue(panelId: $0) },
-            panelDirectory: sourcePanelId.flatMap { panelDirectories[$0] },
-            requestedPanelDirectory: sourcePanelId.flatMap { terminalPanel(for: $0)?.requestedWorkingDirectory },
-            remoteInitialDirectory: preserveExact && sourcePanelId.map(isRemoteTerminalSurface) == true
-                ? sourcePanelId.flatMap { terminalPanel(for: $0)?.surface.startupEnvironmentValue(Self.remoteInitialWorkingDirectoryEnvironmentKey) } : nil,
+            rescued: effectiveSourcePanelId.flatMap { resumedAgentPaneWorkingDirectoryRescue(panelId: $0) },
+            panelDirectory: resolvedPanelDirectory,
+            requestedPanelDirectory: effectiveSourcePanelId.flatMap { terminalPanel(for: $0)?.requestedWorkingDirectory },
+            remoteInitialDirectory: preserveExact && effectiveSourcePanelId.map(isRemoteTerminalSurface) == true
+                ? effectiveSourcePanelId.flatMap { terminalPanel(for: $0)?.surface.startupEnvironmentValue(Self.remoteInitialWorkingDirectoryEnvironmentKey) } : nil,
             currentDirectory: preserveExact ? nil : currentDirectory
         )
     }
@@ -9632,7 +9644,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         restoredSurfaceId: UUID? = nil,
         restoredStableSurfaceId: UUID? = nil,
         terminalFontSizeCreationPolicy: TerminalFontSizeCreationPolicy = .inherit,
-        inheritWorkingDirectoryFallback: Bool = false,
+        inheritWorkingDirectoryFallback: Bool = true,
         workingDirectoryFallbackSourcePanelId: UUID? = nil,
         allowTextBoxFocusDefault: Bool = true,
         inheritStartupWork: Bool = true
@@ -9683,7 +9695,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         restoredSurfaceId: UUID? = nil,
         restoredStableSurfaceId: UUID? = nil,
         terminalFontSizeCreationPolicy: TerminalFontSizeCreationPolicy = .inherit,
-        inheritWorkingDirectoryFallback: Bool = false,
+        inheritWorkingDirectoryFallback: Bool = true,
         workingDirectoryFallbackSourcePanelId: UUID? = nil,
         allowTextBoxFocusDefault: Bool = true,
         inheritStartupWork: Bool = true
@@ -9827,6 +9839,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
         let fallbackSourcePanelId = workingDirectoryFallbackSourcePanelId
             ?? bonsplitController.selectedTab(inPane: paneId).map(\.id).flatMap(panelIdFromSurfaceId)
+            ?? focusedPanelId
         let ghosttyDefaultWorkingDirectory = inheritWorkingDirectoryFallback
             ? ghosttyDefaultWorkingDirectoryIfNotInheriting(\.tab, requestedWorkingDirectory: workingDirectory, isRemoteStartup: remoteStartupCommandForEnvironment != nil)
             : nil
@@ -12188,6 +12201,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         // pane's selected tab so focus and visibility never diverge.
         if layoutMode == .canvas {
             canvasModel.selectPanel(panelId)
+        }
+        if focusedPanelIdPublisher.value != panelId {
+            focusedPanelIdPublisher.send(panelId)
         }
         let currentlyFocusedPanelId = focusedPanelId
 
@@ -15432,7 +15448,6 @@ extension Workspace: BonsplitDelegate {
                     debugSource: "surfaceTabBar.newWorkspace",
                     localOnly: true
                 )
-            case .newAgentChat: performSurfaceTabBarNewAgentChatAction(presentingWindow: presentingWindow)
             case .cloudVM:
                 _ = AppDelegate.shared?.performCloudVMAction(tabManager: owningTabManager, preferredWindow: presentingWindow, debugSource: "surfaceTabBar.cloudVM")
             case .newCloudWorkspace:
@@ -15741,6 +15756,10 @@ extension Workspace: BonsplitDelegate {
             guard let self else { return }
             self.tmuxLayoutSnapshot = snapshot
             _ = self.surfaceList.registerGeometryChange()
+            let currentFocusedPanelId = self.focusedPanelId
+            if self.focusedPanelIdPublisher.value != currentFocusedPanelId {
+                self.focusedPanelIdPublisher.send(currentFocusedPanelId)
+            }
             let topologyChanged = self.surfaceList.lastGeometryChangeChangedMembership
             if topologyChanged { self.releaseProvisionalSplitPaneGeometryForRemovedSplits() }
             NotificationCenter.default.post(

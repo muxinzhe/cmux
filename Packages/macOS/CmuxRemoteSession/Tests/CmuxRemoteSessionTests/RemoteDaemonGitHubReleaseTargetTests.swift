@@ -88,4 +88,61 @@ struct RemoteDaemonGitHubReleaseTargetTests {
         )
         #expect(disabled == nil)
     }
+
+    @Test("resolves exact versioned tag within muxinzhe/cmux only without substituting latest")
+    func resolvesOrderedFallbackCandidates() {
+        let candidates = RemoteDaemonGitHubReleaseTarget.resolveCandidates(
+            manifest: nil,
+            version: "0.1.0",
+            goOS: "linux",
+            goArch: "amd64",
+            environment: [:]
+        )
+        #expect(candidates.map(\.downloadURL.absoluteString) == [
+            "https://github.com/muxinzhe/cmux/releases/download/v0.1.0/cmuxd-remote-linux-amd64",
+        ])
+
+        let devFingerprinted = RemoteDaemonGitHubReleaseTarget.resolveCandidates(
+            manifest: nil,
+            version: "0.1.0-dev-53d097a70da9",
+            goOS: "linux",
+            goArch: "amd64",
+            environment: [:]
+        )
+        #expect(devFingerprinted.map(\.downloadURL.absoluteString) == [
+            "https://github.com/muxinzhe/cmux/releases/download/v0.1.0/cmuxd-remote-linux-amd64",
+        ])
+
+        let explicit = RemoteDaemonGitHubReleaseTarget.resolveCandidates(
+            manifest: nil,
+            version: "0.1.0",
+            goOS: "linux",
+            goArch: "amd64",
+            environment: ["CMUX_REMOTE_DAEMON_GITHUB_REPO": "custom/repo"]
+        )
+        #expect(explicit.map(\.downloadURL.absoluteString) == [
+            "https://github.com/custom/repo/releases/download/v0.1.0/cmuxd-remote-linux-amd64",
+        ])
+    }
+
+    @Test("parses SHA-256 checksums files for target asset names")
+    func parsesChecksumsFile() {
+        let sha = "5bea09cef840b219b69fee7651f1a07b8cbf23a165971568653b79e7c640e329"
+        let text = """
+        627ef4f49b4611439dace65470e790b40494fa4365feb773b3e41cc667eb1dd3  cmuxd-remote-darwin-arm64
+        \(sha)  *./cmuxd-remote-linux-amd64
+        """
+        #expect(
+            RemoteDaemonGitHubReleaseTarget.parseSHA256FromChecksums(
+                text,
+                assetName: "cmuxd-remote-linux-amd64"
+            ) == sha
+        )
+        #expect(
+            RemoteDaemonGitHubReleaseTarget.parseSHA256FromChecksums(
+                text,
+                assetName: "cmuxd-remote-linux-arm64"
+            ) == nil
+        )
+    }
 }
