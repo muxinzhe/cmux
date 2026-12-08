@@ -1,0 +1,22 @@
+# Baseline allowlist for pre-existing Swift 6.0 compat debt (do not add new entries)
+bare-concurrent:CLI/CMUXCLI+ContinuationSupport.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxAuthRuntime/Sources/CmuxAuthRuntime/Coordinator/AccountDeletionClient.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxAuthRuntime/Sources/CmuxAuthRuntime/Coordinator/EmailVerificationRecoveryClient.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Attachments/AttachmentMedia.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Store/HomeStore+Attachments.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Store/HomeStore+BlobCache.swift:@concurrent
+bare-concurrent:Packages/Shared/CmuxIrohTransport/Sources/CmuxIrohTransport/CmxIrohLibConnection.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxBrowser/Sources/CmuxBrowser/DesignMode/BrowserDesignModeScript.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxCloudTui/Sources/CmuxCloudTui/CloudTuiManualIOConnection.swift:@concurrent public func sendChecked(line: Data) async throws {
+bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/GitMetadataService+RepositoryDiscovery.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/GitMetadataService.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/Parsing/GitMetadataService+ConfigWatchPaths.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/Refs/GitMetadataService+ReferenceSnapshot.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxRemoteSession/Sources/CmuxRemoteSession/Connection/NativeSSHControlMasterReapAttempt.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxRemoteSession/Sources/CmuxRemoteSession/Connection/NativeSSHControlPathResolutionAttempt.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxSimulator/Sources/CmuxSimulatorWorker/Camera/SimulatorCameraPlayback.swift:@concurrent func playPlaceholder() async {
+bare-concurrent:Packages/macOS/CmuxSimulator/Sources/CmuxSimulatorWorker/Camera/SimulatorCameraPlayback.swift:@concurrent func playVideo(url: URL, loops: Bool) async {
+bare-concurrent:Sources/Panels/FilePreviewImageLoadResult.swift:@concurrent
+bare-concurrent:Sources/Panels/FilePreviewPDFLoadResult.swift:@concurrent
+bare-concurrent:Sources/Panels/FilePreviewPanel.swift:@concurrent
+unboxed-tasklocal:Sources/CmuxExtensionSidebarSelection+CustomSidebarName.swift:@TaskLocal static var value: URL?
