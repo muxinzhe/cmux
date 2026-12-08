@@ -21,7 +21,7 @@ public struct DarwinSystemMemorySnapshot: Equatable, Sendable {
         )
         let expectedCount = count
         let host = mach_host_self()
-        defer { mach_port_deallocate(mach_task_self_, host) }
+        defer { mach_port_deallocate(task_self_trap(), host) }
         let result = withUnsafeMutablePointer(to: &statistics) { pointer in
             pointer.withMemoryRebound(to: integer_t.self, capacity: Int(count)) {
                 host_statistics64(host, HOST_VM_INFO64, $0, &count)

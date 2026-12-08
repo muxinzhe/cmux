@@ -28,7 +28,7 @@ extension HomeStore {
         guard parts.count <= HomeAttachmentPolicy.maxParts else {
             throw HomeAttachmentError.tooManyParts(limit: HomeAttachmentPolicy.maxParts)
         }
-        let op = HomeOp.sendMessage(conversation: conversation, parts: parts.map(Self.normalizedPart), threadRoot: threadRoot)
+        let op = HomeOp.sendMessage(conversation: conversation, parts: parts.map { Self.normalizedPart($0) }, threadRoot: threadRoot)
         let intent = HomeIntent(key: key, op: op)
         guard log.append(intent) else { throw HomeRejection.invalid("duplicate intent") }
         log.setUploading(key, true)
@@ -41,7 +41,7 @@ extension HomeStore {
         guard log.entries.contains(where: { $0.intent.key == key }), var job = self.uploads[key] else {
             throw CancellationError()
         }
-        let filled = attached.parts.map(Self.normalizedPart)
+        let filled = attached.parts.map { Self.normalizedPart($0) }
         if !filled.isEmpty, filled.count <= HomeAttachmentPolicy.maxParts {
             let pictures = unique(attached.uploads).filter { picture in
                 (try? HomeAttachmentPolicy.check(mimeType: picture.ref.mimeType, byteCount: picture.ref.byteCount,

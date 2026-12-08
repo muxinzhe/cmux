@@ -30,7 +30,7 @@ final class MainWindowHitTestMutationMonitor {
 
     var isWalking: Bool { walkDepth > 0 }
 
-    init(report: @escaping @MainActor (Mutation) -> Void = MainWindowHitTestMutationMonitor.reportToSentry) {
+    init(report: @escaping @MainActor (Mutation) -> Void = { MainWindowHitTestMutationMonitor.reportToSentry($0) }) {
         self.report = report
     }
 

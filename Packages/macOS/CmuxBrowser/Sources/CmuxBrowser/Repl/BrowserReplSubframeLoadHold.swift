@@ -52,7 +52,7 @@ public final class BrowserReplSubframeLoadHold {
     }
 
     /// Runs `body` with `webView`'s child-frame loads held back.
-    public func holding<T>(_ webView: WKWebView, _ body: () async throws -> T) async rethrows -> T {
+    public func holding<T>(_ webView: WKWebView, _ body: @MainActor () async throws -> T) async rethrows -> T {
         let token = hold(webView)
         defer { release(token) }
         return try await body()

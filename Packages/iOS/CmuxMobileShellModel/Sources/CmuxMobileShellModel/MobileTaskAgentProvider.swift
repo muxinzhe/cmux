@@ -4,7 +4,7 @@ import Foundation
 ///
 /// Model catalogs are supplied at runtime by the selected Mac or cmux's
 /// backend. This type owns only provider detection and model-flag spelling.
-public nonisolated enum MobileTaskAgentProvider: String, CaseIterable, Sendable {
+public enum MobileTaskAgentProvider: String, CaseIterable, Sendable {
     /// Anthropic's Claude Code CLI.
     case claude
     /// OpenAI's Codex CLI.
@@ -329,7 +329,7 @@ public nonisolated enum MobileTaskAgentProvider: String, CaseIterable, Sendable 
 }
 
 /// One selectable model for a coding-agent provider.
-public nonisolated struct MobileTaskAgentModel: Codable, Equatable, Sendable, Identifiable {
+public struct MobileTaskAgentModel: Codable, Equatable, Sendable, Identifiable {
     private enum CodingKeys: String, CodingKey {
         case id
         case displayName
@@ -382,7 +382,7 @@ public nonisolated struct MobileTaskAgentModel: Codable, Equatable, Sendable, Id
 }
 
 /// One effort choice reported for one exact coding-agent model.
-public nonisolated struct MobileTaskAgentEffort: Codable, Equatable, Sendable, Identifiable {
+public struct MobileTaskAgentEffort: Codable, Equatable, Sendable, Identifiable {
     /// CLI value passed to the provider's effort or variant flag.
     public let id: String
     /// Product name displayed verbatim in the composer.

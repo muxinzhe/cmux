@@ -16,7 +16,7 @@ public import WebKit
 @MainActor
 extension WKWebView {
     /// Runs automated input whose focus navigation must stay in this web view.
-    public func withAutomationFocusContainment<T>(_ body: () async throws -> T) async rethrows -> T {
+    public func withAutomationFocusContainment<T>(_ body: @MainActor () async throws -> T) async rethrows -> T {
         automationFocusContainmentDepth += 1
         defer { automationFocusContainmentDepth -= 1 }
         return try await body()

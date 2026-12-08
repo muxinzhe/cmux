@@ -213,7 +213,7 @@ public struct PhonePushCrypto: Sendable {
 
 /// Separate application key material. Iroh signing keys are intentionally not
 /// reused for notification encryption.
-public struct PhonePushKeyMaterial: Sendable {
+public struct PhonePushKeyMaterial: @unchecked Sendable {
     public let installationID: String
     public let keyID: String
     public let privateKey: Curve25519.KeyAgreement.PrivateKey

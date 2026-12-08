@@ -54,7 +54,7 @@ public final class BrowserReplPointerOwner {
         sessionID: String,
         clock: C = ContinuousClock(),
         ending: () -> Void = {},
-        _ gesture: () async throws -> T
+        _ gesture: @MainActor () async throws -> T
     ) async throws -> T where C.Duration == Duration {
         try await waitForPointer(sessionID: sessionID, clock: clock)
         pressed(sessionID: sessionID)

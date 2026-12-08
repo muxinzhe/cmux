@@ -1,3 +1,4 @@
+import CmuxCloud
 import CmuxCore
 import CmuxFoundation
 import Foundation
@@ -76,9 +77,9 @@ final class SSHHostPickerViewModel {
         switch workspace.remoteControllerConnectionState {
         case .connected:
             return .connected
-        case .connecting:
+        case .connecting, .reconnecting:
             return .connecting
-        case .disconnected, .error:
+        case .disconnected, .error, .suspended:
             return .disconnected
         }
     }

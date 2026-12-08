@@ -122,8 +122,10 @@ struct ShortcutListStableLazyView: View {
 
         /// Compares only immutable row state so unchanged lazy rows stay mounted.
         nonisolated static func == (lhs: Self, rhs: Self) -> Bool {
-            lhs.entries.map(\.snapshot) == rhs.entries.map(\.snapshot)
-                && lhs.revision == rhs.revision
+            MainActor.assumeIsolated {
+                lhs.entries.map(\.snapshot) == rhs.entries.map(\.snapshot)
+                    && lhs.revision == rhs.revision
+            }
         }
 
         /// Renders the stable empty state and shortcut rows.

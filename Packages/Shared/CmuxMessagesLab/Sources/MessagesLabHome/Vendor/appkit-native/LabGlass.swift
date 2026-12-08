@@ -22,28 +22,34 @@ protocol LabGlassContainer: NSView {
     var spacing: CGFloat { get set }
 }
 
+#if compiler(>=6.2)
 @available(macOS 26, *)
 extension NSGlassEffectView: LabGlassSurface {}
 
 @available(macOS 26, *)
 extension NSGlassEffectContainerView: LabGlassContainer {}
+#endif
 
 /// Makes the glass views for the running macOS.
 @MainActor
 enum LabGlass {
     /// A regular-style glass surface (NSGlassEffectView on macOS 26 and newer).
     static func surface(frame: NSRect = .zero) -> any LabGlassSurface {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             let glass = NSGlassEffectView(frame: frame)
             glass.style = .regular
             return glass
         }
+        #endif
         return LegacyGlassView(frame: frame)
     }
 
     /// A glass container (NSGlassEffectContainerView on macOS 26 and newer).
     static func container() -> any LabGlassContainer {
+        #if compiler(>=6.2)
         if #available(macOS 26, *) { return NSGlassEffectContainerView() }
+        #endif
         return LegacyGlassContainerView()
     }
 }

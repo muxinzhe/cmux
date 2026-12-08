@@ -1,7 +1,7 @@
 public import Foundation
 
 /// Last picker choices for one paired Mac, independent of saved task drafts.
-public nonisolated struct MobileTaskComposerPickerPreferences: Codable, Equatable, Sendable {
+public struct MobileTaskComposerPickerPreferences: Codable, Equatable, Sendable {
     /// The last template selected for this Mac.
     public var templateID: MobileTaskTemplate.ID
     /// Preserve the selected model's labels and efforts through a cold cache.

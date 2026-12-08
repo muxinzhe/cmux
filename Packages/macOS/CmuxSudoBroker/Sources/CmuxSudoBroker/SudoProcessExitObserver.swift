@@ -24,7 +24,7 @@ struct SudoProcessExitObserver: SudoProcessExitObserving, Sendable {
 
             // DispatchSource is the macOS process-exit bridge; it avoids a
             // polling loop and is cancelled when the consuming task ends.
-            let source = DispatchSource.makeProcessSource(
+            nonisolated(unsafe) let source = DispatchSource.makeProcessSource(
                 identifier: identity.processIdentifier,
                 eventMask: .exit,
                 queue: .global(qos: .utility)

@@ -22,7 +22,7 @@ public struct BrowserReplBoundedWindow {
     public func run<T>(
         begin: () -> Void,
         end: @escaping @MainActor () -> Void,
-        _ body: () async throws -> T
+        _ body: @MainActor () async throws -> T
     ) async rethrows -> T {
         let closer = Closer(end)
         begin()

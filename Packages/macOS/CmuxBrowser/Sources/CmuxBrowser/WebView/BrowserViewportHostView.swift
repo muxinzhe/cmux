@@ -221,8 +221,10 @@ public final class BrowserViewportHostView: NSView {
     }
 
     public nonisolated override func layout() {
-        super.layout()
-        applyRawWebViewGeometryIfSafe()
+        MainActor.assumeIsolated {
+            super.layout()
+            applyRawWebViewGeometryIfSafe()
+        }
     }
 
     private func applyRawWebViewGeometryIfSafe() {

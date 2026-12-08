@@ -8,12 +8,17 @@ public import WebKit
 /// `NSResponder` otherwise resolves that property to the window's shared
 /// manager, which lets commands from a closed web view remain in a different
 /// object's undo stack and later message a dangling target.
+private final class UncheckedUndoManagerBox: @unchecked Sendable {
+    let value = UndoManager()
+}
+
 open class CmuxUndoableWebView: WKWebView {
-    public let webContentUndoManager = UndoManager()
+    private nonisolated let webContentUndoManagerBox = UncheckedUndoManagerBox()
+    public var webContentUndoManager: UndoManager { webContentUndoManagerBox.value }
 
     // WebKit reads the responder's undo manager from framework callbacks; do
     // not make that Objective-C getter enter a Swift MainActor check.
-    open nonisolated override var undoManager: UndoManager? { webContentUndoManager }
+    open nonisolated override var undoManager: UndoManager? { webContentUndoManagerBox.value }
 
     /// Whether `event` is the keyboard-layout-aware Cmd+Z or Cmd+Shift+Z
     /// chord this view completes. The keyboard layout lookup lives in the

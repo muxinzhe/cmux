@@ -1,4 +1,5 @@
 import AppKit
+import CmuxCloud
 import Foundation
 
 @MainActor

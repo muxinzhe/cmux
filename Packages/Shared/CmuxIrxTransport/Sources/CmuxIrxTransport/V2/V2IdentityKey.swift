@@ -2,7 +2,7 @@ public import Foundation
 import CryptoKit
 
 /// A fresh Ed25519 key used both for this v2 IROH endpoint and backend proofs.
-public struct V2IdentityKey: Sendable {
+public struct V2IdentityKey: @unchecked Sendable {
     private let key: Curve25519.Signing.PrivateKey
 
     /// The public key in the backend's lower-case EndpointID representation.

@@ -14,5 +14,8 @@ public final class BrowserOffscreenRenderPanel: NSPanel {
 
     public nonisolated override var canBecomeKey: Bool { false }
     public nonisolated override var canBecomeMain: Bool { false }
-    public nonisolated override var isKeyWindow: Bool { reportsKeyWindowForAutomation || super.isKeyWindow }
+    public nonisolated override var isKeyWindow: Bool {
+        if reportsKeyWindowForAutomation { return true }
+        return MainActor.assumeIsolated { super.isKeyWindow }
+    }
 }

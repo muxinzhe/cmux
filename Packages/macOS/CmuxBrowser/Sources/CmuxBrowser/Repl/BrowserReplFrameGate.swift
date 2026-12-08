@@ -711,7 +711,7 @@ public final class BrowserReplFrameGate {
     /// which changes at once, before the new policy's rules compile and
     /// reach the gate). Its frames were judged and blanked under the old
     /// policy, so a narrowed one could block what it shows (`stale`).
-    public func capturing<T>(policyGeneration published: () -> Int?, _ capture: () async throws -> T) async throws -> T {
+    public func capturing<T>(policyGeneration published: () -> Int?, _ capture: @MainActor () async throws -> T) async throws -> T {
         let gateGeneration = policyGeneration
         let start = published()
         let value = try await capture()
@@ -898,7 +898,7 @@ public final class BrowserReplFrameGate {
         in webView: WKWebView,
         frames: @MainActor () async -> [BrowserReplFrame],
         checkFocusAfter: Bool,
-        _ input: () async throws -> T
+        _ input: @MainActor () async throws -> T
     ) async throws -> T {
         try checkTab(in: webView)
         guard isActive(in: webView) else { return try await input() }

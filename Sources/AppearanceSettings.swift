@@ -170,7 +170,7 @@ enum AppearanceSettings {
     static func effectiveColorScheme(
         for rawValue: String?,
         fallback: ColorScheme,
-        isApplicationFinishedLaunching: @MainActor () -> Bool = AppIconLaunchState.isApplicationFinishedLaunching,
+        isApplicationFinishedLaunching: @MainActor () -> Bool = { AppIconLaunchState.isApplicationFinishedLaunching() },
         effectivePrefersDark: @MainActor () -> Bool? = {
             guard let app = NSApp else { return nil }
             return app.effectiveAppearance.cmuxPrefersDark

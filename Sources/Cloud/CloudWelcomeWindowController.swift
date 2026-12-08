@@ -65,7 +65,7 @@ final class CloudWelcomeWindowController: NSObject, NSWindowDelegate {
                 )
             )
         },
-        performNextStep: @escaping @MainActor (CloudWelcomeNextStep, (@MainActor () -> Void)?) -> Void = CloudWelcomeWindowController.perform,
+        performNextStep: @escaping @MainActor (CloudWelcomeNextStep, (@MainActor () -> Void)?) -> Void = { CloudWelcomeWindowController.perform($0, onEnabled: $1) },
         analytics: ProductAnalytics = .app,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {

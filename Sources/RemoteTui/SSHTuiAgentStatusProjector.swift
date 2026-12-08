@@ -22,7 +22,7 @@ final class SSHTuiAgentStatusProjector {
     /// Workspaces holding a status entry this projector wrote.
     private var workspacesWithStatus: Set<UUID> = []
 
-    init(catalog: SurfaceCatalog, workspaceLookup: @escaping @MainActor (UUID) -> Workspace? = SSHTuiAgentStatusProjector.workspace(id:)) {
+    init(catalog: SurfaceCatalog, workspaceLookup: @escaping @MainActor (UUID) -> Workspace? = { SSHTuiAgentStatusProjector.workspace(id: $0) }) {
         self.catalog = catalog
         self.workspaceLookup = workspaceLookup
         observer = NotificationCenter.default.addObserver(

@@ -88,7 +88,9 @@ public final class SleepyModeSettingsStore {
             object: defaults,
             queue: .main
         ) { [weak self] _ in
-            self?.reloadFromDefaults()
+            MainActor.assumeIsolated {
+                self?.reloadFromDefaults()
+            }
         }
     }
 

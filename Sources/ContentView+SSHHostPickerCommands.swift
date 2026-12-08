@@ -1,4 +1,5 @@
 import AppKit
+import CmuxCloud
 import CmuxCommandPalette
 import Foundation
 

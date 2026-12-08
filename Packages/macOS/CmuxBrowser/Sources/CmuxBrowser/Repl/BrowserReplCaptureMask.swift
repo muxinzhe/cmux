@@ -187,8 +187,8 @@ public struct BrowserReplCaptureMask {
     ///     ``BlockedChildFrames/refuse`` that is always empty.
     public func run<T>(
         in webView: WKWebView,
-        frames: () async -> [WKFrameInfo?],
-        _ capture: (_ blockedChildFrames: [String: String]) async throws -> T
+        frames: @MainActor () async -> [WKFrameInfo?],
+        _ capture: @MainActor (_ blockedChildFrames: [String: String]) async throws -> T
     ) async throws -> T {
         guard !isEmpty || judge.isActive(webView) else { return try await capture([:]) }
         var marked: [WKFrameInfo?] = []
@@ -268,8 +268,8 @@ public struct BrowserReplCaptureMask {
     /// child frames (with ``BlockedChildFrames/refuse``, any refuses it).
     public func run<T>(
         in webView: WKWebView,
-        frames: () async -> [WKFrameInfo?],
-        _ capture: () async throws -> T
+        frames: @MainActor () async -> [WKFrameInfo?],
+        _ capture: @MainActor () async throws -> T
     ) async throws -> T {
         try await run(in: webView, frames: frames) { (_: [String: String]) in try await capture() }
     }

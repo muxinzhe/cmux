@@ -15,8 +15,10 @@ extension FieldChrome {
     /// Tints the field, "+" and emoji glass (macOS 26 system glass; the macOS 14 and 15
     /// visual-effect stand-in has no tint and keeps its material).
     func applyGlassTint(_ tint: NSColor?) {
+        #if compiler(>=6.2)
         guard #available(macOS 26, *) else { return }
         let surfaces: [any LabGlassSurface] = [field, plusGlass, emojiGlass]
         for case let glass as NSGlassEffectView in surfaces where glass.tintColor != tint { glass.tintColor = tint }
+        #endif
     }
 }

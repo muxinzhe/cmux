@@ -50,12 +50,16 @@ final class PaneHeaderView: NSView {
         pillBacking.wantsLayer = true
         addSubview(pillBacking)
         // HeaderBar's pill, as configured there.
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             pill.bezelStyle = .glass
             pill.borderShape = .capsule
         } else {
             pill.bezelStyle = .push
         }
+        #else
+        pill.bezelStyle = .push
+        #endif
         pill.controlSize = .large
         pill.imagePosition = .imageTrailing
         pill.image = NSImage(systemSymbolName: "chevron.right", accessibilityDescription: nil)?

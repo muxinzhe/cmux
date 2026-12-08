@@ -53,7 +53,7 @@ extension TerminalSurface {
                 Task { @MainActor in
                     callbackTarget.surface?.rendererFrameDidFail(token: token, status: status)
                 }
-            },
+            }
         ))
         surfaceConfig.userdata = callbackContext.toOpaque()
         surfaceConfig.renderer_event_cb = terminalRendererEventCallback

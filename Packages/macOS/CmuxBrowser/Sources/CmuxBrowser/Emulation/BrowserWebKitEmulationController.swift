@@ -122,7 +122,7 @@ public final class BrowserWebKitEmulationController {
             // A user script cannot be removed alone; keep every other one.
             let kept = controller.userScripts.filter { $0 !== previous }
             controller.removeAllUserScripts()
-            kept.forEach(controller.addUserScript)
+            for script in kept { controller.addUserScript(script) }
         }
         // Back at the defaults the script still runs once per document, so a
         // page loaded later gets the defaults rather than stale values held

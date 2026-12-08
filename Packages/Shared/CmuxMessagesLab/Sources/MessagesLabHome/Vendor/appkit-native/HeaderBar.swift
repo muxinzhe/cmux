@@ -58,12 +58,16 @@ final class HeaderBar: NSObject, NSToolbarDelegate {
         toolbar.showsBaselineSeparator = false
         toolbar.centeredItemIdentifiers = [Self.avatarID]
 
+        #if compiler(>=6.2)
         if #available(macOS 26, *) {
             pill.bezelStyle = .glass
             pill.borderShape = .capsule
         } else { // macOS 14 and 15 have no glass bezel
             pill.bezelStyle = .push
         }
+        #else
+        pill.bezelStyle = .push
+        #endif
         pill.controlSize = .large
         pill.imagePosition = .imageTrailing
         pill.image = HeaderBar.pillImageMode ? nil : HeaderBar.chevronImage()
@@ -92,7 +96,9 @@ final class HeaderBar: NSObject, NSToolbarDelegate {
         accessory.view = holder
         holder.onLayout = { [weak self] in self?.centerPill() }
         accessory.layoutAttribute = .bottom
+        #if compiler(>=6.2)
         if #available(macOS 26.1, *) { accessory.preferredScrollEdgeEffectStyle = .soft }
+        #endif
         applyTitle()
     }
 

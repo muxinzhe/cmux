@@ -261,11 +261,13 @@ public final class CmuxWebView: CmuxUndoableWebView {
             _ userContentController: WKUserContentController,
             didReceive message: WKScriptMessage
         ) {
-            guard let webView = message.webView as? CmuxWebView else {
-                return
-            }
-            CmuxWebView.schedulePasteAsPlainTextTargetUpdate(from: message.body) { [weak webView] canPaste in
-                webView?.updatePasteAsPlainTextTargetAvailable(canPaste)
+            MainActor.assumeIsolated {
+                guard let webView = message.webView as? CmuxWebView else {
+                    return
+                }
+                CmuxWebView.schedulePasteAsPlainTextTargetUpdate(from: message.body) { [weak webView] canPaste in
+                    webView?.updatePasteAsPlainTextTargetAvailable(canPaste)
+                }
             }
         }
     }
@@ -614,38 +616,40 @@ public final class CmuxWebView: CmuxUndoableWebView {
     }
 
     public nonisolated override func becomeFirstResponder() -> Bool {
-        if automationRenderFocusDepth > 0 {
-            return super.becomeFirstResponder()
-        }
-        guard allowsFirstResponderAcquisitionEffective else {
+        MainActor.assumeIsolated {
+            if automationRenderFocusDepth > 0 {
+                return super.becomeFirstResponder()
+            }
+            guard allowsFirstResponderAcquisitionEffective else {
+#if DEBUG
+                let eventType = NSApp.currentEvent.map { String(describing: $0.type) } ?? "nil"
+                CMUXDebugLog.logDebugEvent(
+                    "browser.focus.blockedBecome web=\(ObjectIdentifier(self)) " +
+                    "policy=\(allowsFirstResponderAcquisition ? 1 : 0) " +
+                    "pointerDepth=\(pointerFocusAllowanceDepth) eventType=\(eventType)"
+                )
+#endif
+                return false
+            }
+            let result = super.becomeFirstResponder()
+            if result {
+                let pointerInitiatedKey = Self.firstResponderPointerInitiatedUserInfoKey
+                NotificationCenter.default.post(
+                    name: Self.didBecomeFirstResponderNotification,
+                    object: self,
+                    userInfo: [pointerInitiatedKey: pointerFocusAllowanceDepth > 0]
+                )
+            }
 #if DEBUG
             let eventType = NSApp.currentEvent.map { String(describing: $0.type) } ?? "nil"
             CMUXDebugLog.logDebugEvent(
-                "browser.focus.blockedBecome web=\(ObjectIdentifier(self)) " +
+                "browser.focus.become web=\(ObjectIdentifier(self)) result=\(result ? 1 : 0) " +
                 "policy=\(allowsFirstResponderAcquisition ? 1 : 0) " +
                 "pointerDepth=\(pointerFocusAllowanceDepth) eventType=\(eventType)"
             )
 #endif
-            return false
+            return result
         }
-        let result = super.becomeFirstResponder()
-        if result {
-            let pointerInitiatedKey = Self.firstResponderPointerInitiatedUserInfoKey
-            NotificationCenter.default.post(
-                name: Self.didBecomeFirstResponderNotification,
-                object: self,
-                userInfo: [pointerInitiatedKey: pointerFocusAllowanceDepth > 0]
-            )
-        }
-#if DEBUG
-        let eventType = NSApp.currentEvent.map { String(describing: $0.type) } ?? "nil"
-        CMUXDebugLog.logDebugEvent(
-            "browser.focus.become web=\(ObjectIdentifier(self)) result=\(result ? 1 : 0) " +
-            "policy=\(allowsFirstResponderAcquisition ? 1 : 0) " +
-            "pointerDepth=\(pointerFocusAllowanceDepth) eventType=\(eventType)"
-        )
-#endif
-        return result
     }
 
     /// Temporarily permits focus acquisition for explicit pointer-driven interactions

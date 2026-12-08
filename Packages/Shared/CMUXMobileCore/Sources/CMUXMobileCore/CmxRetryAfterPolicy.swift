@@ -107,7 +107,7 @@ public actor CmxRetryAfterGate {
 
     public init() {
         now = { ProcessInfo.processInfo.systemUptime }
-        sleep = { try await Task<Never, Never>.sleep(for: .seconds($0)) }
+        sleep = { @Sendable seconds in try await Task<Never, Never>.sleep(for: .seconds(seconds)) }
     }
 
     init(

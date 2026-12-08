@@ -8,7 +8,7 @@ public final class SSHPTYAttachSignalMonitor {
     // may postpone the shutdown that wakes the blocked attach reader.
     private let receivedSignal = OSAllocatedUnfairLock<Int32?>(initialState: nil)
     private let outputCancellation: PipeCancellationSignal
-    private var sources: [DispatchSourceSignal] = []
+    private var sources: [any DispatchSourceSignal] = []
     private var previousActions: [(Int32, sigaction)] = []
 
     /// Monitors process termination for one synchronous attach.

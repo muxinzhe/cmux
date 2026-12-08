@@ -16,7 +16,7 @@ import Foundation
 /// (e.g. reopening a closed tab well after the original agent exited).
 @MainActor
 final class AgentResumeLaunchGuard {
-    nonisolated struct Claim: Equatable, Sendable {
+    struct Claim: Equatable, Sendable {
         let id: UUID
     }
 
