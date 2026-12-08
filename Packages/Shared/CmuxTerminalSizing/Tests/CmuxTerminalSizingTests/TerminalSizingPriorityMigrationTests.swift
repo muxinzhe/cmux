@@ -22,4 +22,17 @@ struct TerminalSizingPriorityMigrationTests {
         let migrated = policy.migratingLegacyPriorityKeys([studio, laptop, legacyTUI])
         #expect(migrated.priority == ["u1/mac/laptop", "u1/mac/studio", "anon:t/tui"])
     }
+
+    @Test func nonFixedModesDoNotClampViewportsToMaximumFixedSize() {
+        var engine = TerminalSizingEngine(initialSize: TerminalGridSize(cols: 80, rows: 24), policy: .latest)
+        let ultrawide = TerminalSizingParticipant(
+            id: "wide",
+            userID: "u1",
+            deviceKind: .mac,
+            viewport: TerminalGridSize(cols: 620, rows: 240)
+        )
+        engine.attach(ultrawide)
+        #expect(engine.state.cols == 620)
+        #expect(engine.state.rows == 240)
+    }
 }
