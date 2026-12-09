@@ -566,6 +566,83 @@ struct WorkspaceSidebarObservationTests {
 
         #expect(workspace.sidebarStatusEntriesInDisplayOrder().map(\.key) == ["codex", "claude_code"])
     }
+
+    @Test func panelItemsUseResolvedPanelTitlesConsistently() throws {
+        let workspace = Workspace()
+        let firstPanelId = try #require(workspace.focusedPanelId)
+        let secondPanelId = try #require(
+            workspace.newTerminalSplit(from: firstPanelId, orientation: .horizontal, focus: false)?.id
+        )
+        let settings = SidebarTabItemSettingsSnapshot(defaults: UserDefaults(suiteName: "panelItemsUseResolvedPanelTitlesConsistently.\(UUID().uuidString)")!)
+
+        // Even when one terminal has a reported directory and the other does not,
+        // both use their resolved panel title instead of switching between "Terminal"
+        // and the directory basename.
+        workspace.updatePanelDirectory(panelId: secondPanelId, directory: "/tmp/example-dir")
+        workspace.updatePanelGitBranch(panelId: secondPanelId, branch: "main", isDirty: false)
+
+        let initialSnapshot = SidebarWorkspaceSnapshotFactory(
+            workspace: workspace,
+            settings: settings,
+            showsAgentActivity: false
+        ).makeSnapshot()
+        let initialFirst = try #require(initialSnapshot.panels.first { $0.id == firstPanelId })
+        let initialSecond = try #require(initialSnapshot.panels.first { $0.id == secondPanelId })
+        #expect(initialFirst.title == "Terminal")
+        #expect(initialSecond.title == "Terminal")
+        #expect(initialSecond.subtitle == "main · /tmp/example-dir")
+
+        // OSC / automatic panel titles propagate directly into sidebar panel items.
+        _ = workspace.updatePanelTitle(panelId: firstPanelId, title: "attrsense_mingzhe@avenger25:~")
+        _ = workspace.updatePanelTitle(panelId: secondPanelId, title: "attrsense_mingzhe@avenger25:~")
+
+        let titledSnapshot = SidebarWorkspaceSnapshotFactory(
+            workspace: workspace,
+            settings: settings,
+            showsAgentActivity: false
+        ).makeSnapshot()
+        let titledFirst = try #require(titledSnapshot.panels.first { $0.id == firstPanelId })
+        let titledSecond = try #require(titledSnapshot.panels.first { $0.id == secondPanelId })
+        #expect(titledFirst.title == "attrsense_mingzhe@avenger25:~")
+        #expect(titledSecond.title == "attrsense_mingzhe@avenger25:~")
+
+        // User custom panel titles take precedence just like in the tab bar.
+        _ = workspace.setPanelCustomTitle(panelId: firstPanelId, title: "Deploy Shell")
+        let customSnapshot = SidebarWorkspaceSnapshotFactory(
+            workspace: workspace,
+            settings: settings,
+            showsAgentActivity: false
+        ).makeSnapshot()
+        let customFirst = try #require(customSnapshot.panels.first { $0.id == firstPanelId })
+        #expect(customFirst.title == "Deploy Shell")
+    }
+
+    @Test func panelTitleAndCustomTitleUpdatesNotifySidebarObservers() throws {
+        let workspace = Workspace()
+        workspace.setCustomTitle("25服务器")
+        let panelId = try #require(workspace.focusedPanelId)
+
+        var debouncedCount = 0
+        let debouncedCancellable = workspace.sidebarObservationPublisher.sink {
+            debouncedCount += 1
+        }
+        defer { debouncedCancellable.cancel() }
+        debouncedCount = 0
+
+        var immediateCount = 0
+        let immediateCancellable = workspace.sidebarImmediateObservationPublisher.sink {
+            immediateCount += 1
+        }
+        defer { immediateCancellable.cancel() }
+        immediateCount = 0
+
+        _ = workspace.updatePanelTitle(panelId: panelId, title: "attrsense_mingzhe@avenger25:~")
+        #expect(debouncedCount > 0)
+        #expect(immediateCount == 0)
+
+        _ = workspace.setPanelCustomTitle(panelId: panelId, title: "Server Tab")
+        #expect(immediateCount > 0)
+    }
 }
 
 // Mutable flag captured by Observation's Sendable onChange closure in this test.

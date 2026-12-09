@@ -212,12 +212,14 @@ private struct SidebarImmediateObservationState: Equatable {
     let statusHidden: Bool
     let checklist: [WorkspaceChecklistItem]
     let focusedPanelId: UUID?
+    let panelCustomTitles: [UUID: String]
 }
 
 private struct SidebarObservationState: Equatable {
     let currentDirectory: String
     let extensionSidebarProjectRootPath: String?
     let panels: SidebarPanelObservationState
+    let panelTitles: [UUID: String]
     let panelDirectories: [UUID: String]
     let panelDirectoryDisplayLabels: [UUID: String]
     let directoryChangeRevision: UInt64
@@ -282,8 +284,8 @@ extension Workspace {
         )
 
         let immediateFields = workspaceFields
-            .combineLatest(conversationFields, todoFields)
-            .map { workspaceFields, conversationFields, todoFields in
+            .combineLatest(conversationFields, todoFields, $panelCustomTitles)
+            .map { workspaceFields, conversationFields, todoFields, panelCustomTitles in
                 SidebarImmediateObservationState(
                     titleRevision: workspaceFields.0.0.0,
                     customDescription: workspaceFields.0.0.1,
@@ -297,7 +299,8 @@ extension Workspace {
                     taskStatusOverride: todoFields.0,
                     statusHidden: todoFields.1,
                     checklist: todoFields.2,
-                    focusedPanelId: todoFields.3
+                    focusedPanelId: todoFields.3,
+                    panelCustomTitles: panelCustomTitles
                 )
             }
             .removeDuplicates()
@@ -363,8 +366,8 @@ extension Workspace {
                 sidebarMetadata.panelDirectoryDisplayLabelsPublisher,
                 sidebarMetadata.agentUsagePublisher
             )
-            .combineLatest(directoryChangeRevision)
-            .compactMap { [weak self] values, directoryChangeRevision -> SidebarObservationState? in
+            .combineLatest(directoryChangeRevision, $panelTitles)
+            .compactMap { [weak self] values, directoryChangeRevision, panelTitles -> SidebarObservationState? in
                 guard let self else { return nil }
                 let (groupedFields, listeningPorts, panelDirectoryDisplayLabels, agentUsage) = values
                 let workspaceFields = groupedFields.0
@@ -375,6 +378,7 @@ extension Workspace {
                     currentDirectory: workspaceFields.0,
                     extensionSidebarProjectRootPath: workspaceFields.1,
                     panels: workspaceFields.2,
+                    panelTitles: panelTitles,
                     panelDirectories: workspaceFields.3,
                     panelDirectoryDisplayLabels: panelDirectoryDisplayLabels,
                     directoryChangeRevision: directoryChangeRevision,

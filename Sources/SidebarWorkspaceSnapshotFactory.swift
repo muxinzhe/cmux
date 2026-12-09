@@ -550,18 +550,14 @@ struct SidebarWorkspaceSnapshotFactory {
         return orderedPanelIds.compactMap { panelId in
             guard let panel = workspace.panels[panelId] else { return nil }
             let isTerminal = panel.panelType == .terminal
-            let rawTitle = panel.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
+            let rawTitle = (workspace.panelTitle(panelId: panelId) ?? panel.displayTitle)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             let rawDir = workspace.effectivePanelDirectory(panelId: panelId)
             let shortDir: String? = rawDir.flatMap { dir in
                 let formatted = isRemote
                     ? dir
                     : SidebarPathFormatter.shortenedPath(dir, homeDirectoryPath: home)
                 return formatted.isEmpty ? nil : formatted
-            }
-            let dirLastSegment: String? = rawDir.flatMap { dir in
-                let trimmed = dir.trimmingCharacters(in: CharacterSet(charactersIn: "/"))
-                guard !trimmed.isEmpty else { return nil }
-                return (trimmed as NSString).lastPathComponent
             }
             let branchText: String? = {
                 guard settings.showsGitBranch,
@@ -572,17 +568,13 @@ struct SidebarWorkspaceSnapshotFactory {
             }()
 
             let title: String = {
-                if isTerminal {
-                    let isGenericShellTitle = rawTitle.isEmpty
-                        || ["zsh", "bash", "fish", "sh", "terminal", "-zsh", "-bash"].contains(rawTitle.lowercased())
-                    if isGenericShellTitle {
-                        if let branchText { return branchText }
-                        if let dirLastSegment { return dirLastSegment }
-                    }
-                    if !rawTitle.isEmpty { return rawTitle }
-                    return dirLastSegment ?? String(localized: "sidebar.panel.terminalFallback", defaultValue: "Terminal")
+                if !rawTitle.isEmpty {
+                    return rawTitle
                 }
-                return rawTitle.isEmpty ? panel.panelType.rawValue.capitalized : rawTitle
+                if isTerminal {
+                    return String(localized: "sidebar.panel.terminalFallback", defaultValue: "Terminal")
+                }
+                return panel.panelType.rawValue.capitalized
             }()
 
             let subtitle: String? = {
@@ -603,7 +595,10 @@ struct SidebarWorkspaceSnapshotFactory {
                 return panel.displayIcon ?? "doc.text"
             }()
 
-            let tooltipParts = [title, rawDir].compactMap { $0 }.filter { !$0.isEmpty }
+            var tooltipParts = [title]
+            if let rawDir, !rawDir.isEmpty, rawDir != title {
+                tooltipParts.append(rawDir)
+            }
             return SidebarWorkspaceSnapshotBuilder.PanelItem(
                 id: panelId,
                 title: title,
