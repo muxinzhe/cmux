@@ -1,5 +1,4 @@
 import CmuxCloud
-import CmuxComputerUse
 import AppKit
 import CmuxAppKitSupportUI
 import CmuxFoundation
@@ -140,47 +139,7 @@ struct cmuxApp: App {
         Self.removeInheritedClaudeNodeOptionsPreload()
         Self.configureGhosttyEnvironment()
         StartupBreadcrumbLog.append("app.init.ghosttyEnvironment.configured")
-        let computerUsePaths = ComputerUseRuntimePaths()
-        setenv(
-            ComputerUseRuntimePaths.daemonSocketEnvironmentKey,
-            computerUsePaths.daemonSocketURL.path,
-            1
-        )
-        setenv(
-            ComputerUseRuntimePaths.codexDaemonSocketEnvironmentKey,
-            computerUsePaths.codexDaemonSocketURL.path,
-            1
-        )
-        setenv(
-            ComputerUseRuntimePaths.stateDirectoryEnvironmentKey,
-            computerUsePaths.stateDirectoryURL.path,
-            1
-        )
-        setenv(
-            ComputerUseRuntimePaths.runtimeScopeEnvironmentKey,
-            computerUsePaths.scope,
-            1
-        )
-        // Codex app approval authenticates the MCP broker as the exact
-        // executable already serving this cmux-owned helper generation.
-        // Both agent wrappers use this installed helper as their MCP client;
-        // the app ships no other cmux-cua copy, and the wrappers validate the
-        // path before use.
-        setenv(
-            ComputerUseRuntimePaths.clientExecutableEnvironmentKey,
-            computerUsePaths.installedHelperExecutableURL.path,
-            1
-        )
-        // The helper bearer token is written to a private per-user runtime file
-        // and read only by the agent wrappers. Never place the capability in the
-        // app environment inherited by every terminal child.
-        unsetenv(ComputerUseRuntimePaths.authenticationTokenEnvironmentKey)
-        setenv(
-            ComputerUseRuntimePaths.authenticationTokenFileEnvironmentKey,
-            computerUsePaths.authenticationTokenFileURL.path,
-            1
-        )
-        let computerUseRuntimeService = ComputerUseRuntimeService(paths: computerUsePaths)
+        let computerUseRuntimeService = ComputerUseRuntimeService()
         self.computerUseRuntimeService = computerUseRuntimeService
         _ = KeyboardShortcutSettings.settingsFileStore
         StartupBreadcrumbLog.append("app.init.keyboardShortcuts.loaded")
@@ -940,12 +899,6 @@ struct cmuxApp: App {
                     }
                     splitCommandButton(title: String(localized: "menu.file.newCloudMachine", defaultValue: "New Cloud Machine"), shortcut: menuShortcut(for: .newCloudMachine)) {
                         _ = AppDelegate.shared?.performNewCloudMachineAction(tabManager: activeTabManager, debugSource: "menu.newCloudMachine")
-                    }
-                }
-
-                if CmuxFeatureFlags.shared.isSimulatorEnabled {
-                    Button(String(localized: "menu.file.newSimulatorPane", defaultValue: "New Simulator Pane")) {
-                        performNewSimulatorPaneFromMenu()
                     }
                 }
 

@@ -112,8 +112,7 @@ enum MobileHostIrxLegacyDialectServer {
             session: admitted,
             artifactHandler: MobileHostIrohArtifactLaneHandler(
                 registry: artifactTransfers
-            ),
-            simulatorStreamHandler: MobileHostIrohSimulatorStreamLaneHandler()
+            )
         )
         let supervisor = CmxIrohAdmittedConnectionSupervisor(
             runControl: {

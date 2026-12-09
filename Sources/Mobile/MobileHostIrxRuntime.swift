@@ -1364,16 +1364,8 @@ final class MobileHostIrxRuntime: MobileHostPairingRuntime {
                 // closes the previous session's lane.
                 Task {
                     let stream = lane.bidirectional()
-                    let handler = MobileHostIrohSimulatorStreamLaneHandler()
-                    let didTakeOwnership = await handler.handleSimulatorStreamLane(
-                        resourceID: resource,
-                        stream: stream,
-                        peer: admittedPeer
-                    )
-                    if !didTakeOwnership {
-                        await stream.sendStream.reset(errorCode: 2)
-                        await stream.receiveStream.stop(errorCode: 2)
-                    }
+                    await stream.sendStream.reset(errorCode: 2)
+                    await stream.receiveStream.stop(errorCode: 2)
                 }
             case .controlRepair:
                 // The phone replaces a silent control stream without closing

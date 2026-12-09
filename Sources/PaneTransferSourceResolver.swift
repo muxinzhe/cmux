@@ -1,6 +1,5 @@
 import AppKit
 import Bonsplit
-import CmuxHomeCore
 import Foundation
 
 /// Resolves the live in-process source behind an opaque pane-transfer payload.

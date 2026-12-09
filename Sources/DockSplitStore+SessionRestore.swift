@@ -3,7 +3,6 @@ import CMUXAgentLaunch
 import CmuxTerminal
 import CmuxTerminalCore
 import CmuxWorkspaces
-import CmuxHomeCore
 import Foundation
 
 extension DockSplitStore {

@@ -6,7 +6,6 @@ import CmuxAppKitSupportUI
 import CmuxBrowser
 import CmuxCore
 import CmuxFoundation
-import CmuxHomeCore
 import CmuxNotifications
 import CmuxSettings
 import CmuxTerminal

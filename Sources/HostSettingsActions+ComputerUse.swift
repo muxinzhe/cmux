@@ -1,40 +1,38 @@
 import CmuxSettingsUI
+import Foundation
 
-/// Settings observes readiness separately from explicit permission/setup actions.
+/// ComputerUse is stripped in cmuxlite; these disabled stubs preserve settings/AppDelegate wiring.
+@MainActor
+final class ComputerUseRuntimeService {
+    init() {}
+    func setEnabled(_ enabled: Bool) async {}
+}
+
+@MainActor
+final class ComputerUseOnboardingWindowController {
+    enum StartingPoint {
+        case accessibility
+        case screenRecording
+    }
+}
+
+@MainActor
+final class ComputerUseUXCoordinator {
+    init() {}
+    func install(focusSurface: @escaping @MainActor (UUID, UUID, @escaping () -> Bool) -> Void) {}
+    func teardownForTermination() {}
+    func presentOnboardingFromSettings(startingAt: ComputerUseOnboardingWindowController.StartingPoint) {}
+}
+
 extension HostSettingsActions {
-    /// Rendering, activation, and permission changes only refresh the snapshot.
-    /// Incomplete setup is status, not intent to open (or reopen) onboarding.
-    func refreshComputerUsePermissions() async {
-        _ = await computerUseRuntimeService.refreshHelperStatus()
-    }
-
-    func computerUseAccessibilityGranted() -> Bool {
-        computerUseRuntimeService.status().accessibility
-    }
-
-    func computerUseScreenRecordingGranted() -> Bool {
-        computerUseRuntimeService.status().screenRecording
-    }
-
-    func computerUsePermissionStatusIsKnown() -> Bool {
-        computerUseRuntimeService.permissionStatusIsKnown
-    }
-
-    func requestComputerUseAccessibility() {
-        runComputerUseOnboardingAction(.accessibility)
-    }
-
-    func requestComputerUseScreenRecording() {
-        runComputerUseOnboardingAction(.screenRecording)
-    }
-
-    func openComputerUseAccessibilitySettings() {
-        runComputerUseOnboardingAction(.accessibility)
-    }
-
-    func openComputerUseScreenRecordingSettings() {
-        runComputerUseOnboardingAction(.screenRecording)
-    }
+    func refreshComputerUsePermissions() async {}
+    func computerUseAccessibilityGranted() -> Bool { false }
+    func computerUseScreenRecordingGranted() -> Bool { false }
+    func computerUsePermissionStatusIsKnown() -> Bool { false }
+    func requestComputerUseAccessibility() {}
+    func requestComputerUseScreenRecording() {}
+    func openComputerUseAccessibilitySettings() {}
+    func openComputerUseScreenRecordingSettings() {}
 
     func setRunComputerUseOnboardingAction(
         _ action: @escaping @MainActor (ComputerUseOnboardingWindowController.StartingPoint) -> Void
@@ -43,39 +41,39 @@ extension HostSettingsActions {
     }
 
     func computerUseSetupStatus() -> ComputerUseSetupStatus {
-        let status = computerUseRuntimeService.status()
-        return ComputerUseSetupStatus(
-            enabled: computerUseRuntimeService.desiredEnabled,
-            helperAvailable: computerUseRuntimeService.setupStatusIsKnown,
-            accessibilityGranted: status.accessibility,
-            screenRecordingGranted: status.screenRecording,
-            captureVerified: computerUseRuntimeService.onboardingIsComplete
+        ComputerUseSetupStatus(
+            enabled: false,
+            helperAvailable: false,
+            accessibilityGranted: false,
+            screenRecordingGranted: false,
+            captureVerified: false
         )
     }
 
     func computerUseSetupSnapshot() -> ComputerUseSettingsSnapshot {
-        let status = computerUseRuntimeService.status()
-        let setupStatus = ComputerUseSetupStatus(
-            enabled: computerUseRuntimeService.desiredEnabled,
-            helperAvailable: computerUseRuntimeService.setupStatusIsKnown,
-            accessibilityGranted: status.accessibility,
-            screenRecordingGranted: status.screenRecording,
-            captureVerified: computerUseRuntimeService.onboardingIsComplete
-        )
-        return ComputerUseSettingsSnapshot(
-            enabled: computerUseRuntimeService.desiredEnabled,
-            status: setupStatus,
-            accessibilityGranted: status.accessibility,
-            screenRecordingGranted: status.screenRecording,
-            permissionStatusIsKnown: computerUseRuntimeService.permissionStatusIsKnown
+        ComputerUseSettingsSnapshot(
+            enabled: false,
+            status: computerUseSetupStatus(),
+            accessibilityGranted: false,
+            screenRecordingGranted: false,
+            permissionStatusIsKnown: false
         )
     }
 
-    func finishComputerUseSetup() {
-        runComputerUseOnboardingAction(computerUseRuntimeService.status().accessibility ? .screenRecording : .accessibility)
-    }
+    func finishComputerUseSetup() {}
 
     func computerUseSetupUpdates() -> AsyncStream<Void> {
-        computerUseRuntimeService.onboarding.updates()
+        AsyncStream { continuation in
+            continuation.finish()
+        }
+    }
+}
+
+extension AppDelegate {
+    @discardableResult
+    func presentComputerUseOnboarding(
+        startingAt: ComputerUseOnboardingWindowController.StartingPoint? = nil
+    ) -> Bool {
+        false
     }
 }

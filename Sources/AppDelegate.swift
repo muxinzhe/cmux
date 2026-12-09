@@ -3,7 +3,6 @@ import CmuxCloud
 import CmuxCloudBannerCore
 import CmuxProductAnalytics
 import CmuxCloudTui
-import CmuxComputerUse
 import CmuxCloudMachines
 import AppKit
 import CmuxAppKitSupportUI
@@ -1010,36 +1009,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private var transientGlobalSearchMenuBarExtraController: MenuBarExtraController?
     private var lastMenuBarExtraShouldInstall: Bool?
     /// App-owned computer-use graph; all runtime dependencies are injected here.
-    private(set) lazy var computerUseUXCoordinator: ComputerUseUXCoordinator = {
-        guard let computerUseRuntimeService else {
-            preconditionFailure("ComputerUseRuntimeService must be injected before coordinator use")
-        }
-        let catalog = settingsRuntime?.catalog ?? SettingCatalog()
-        let configStore = settingsRuntime?.jsonStore
-            ?? JSONConfigStore(fileURL: CmuxConfigLocation().userConfigFile)
-        return ComputerUseUXCoordinator(
-            liveAgentIndex: SharedLiveAgentIndex.shared,
-            stateRepository: ComputerUseStateRepository(
-                authenticationKey: computerUseRuntimeService.stateAuthenticationKey
-            ),
-            stateDirectoryURL: computerUseRuntimeService.stateDirectoryURL,
-            configStore: configStore,
-            enabledKey: catalog.computerUse.enabled,
-            showInMenuBarKey: catalog.computerUse.showInMenuBar,
-            liveSettingRepository: ComputerUseLiveSettingRepository(
-                fileURL: TerminalSurface.computerUseLiveSettingFileURL(
-                    homeDirectory: FileManager.default.homeDirectoryForCurrentUser
-                )
-            ),
-            runtimeService: computerUseRuntimeService,
-            userDefaults: .standard,
-            workspaceTitle: { [weak self] in self?.tabTitle(for: $0) },
-            featureEnabled: { CmuxFeatureFlags.shared.isComputerUseUXEnabled },
-            ownsSurface: { [weak self] surfaceID, workspaceID in
-                self?.ownsLocalComputerUseSurface(surfaceID, workspaceID: workspaceID) == true
-            }
-        )
-    }()
+    private(set) lazy var computerUseUXCoordinator = ComputerUseUXCoordinator()
     internal lazy var mainWindowVisibilityController = MainWindowVisibilityController(
         dependencies: .init(
             isActivationSuppressed: {
@@ -2271,17 +2241,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     await self.remoteTmuxController.killMarkedSessionsBeforeTerminate()
                 }
                 guard !Task.isCancelled else { return }
-                for cleanupTask in simulatorCleanupTasks {
-                    await cleanupTask.value
-                    guard !Task.isCancelled else { return }
-                }
-                let simulatorCleanupSucceeded = await TerminalController.shared
-                    .simulatorCameraCleanupOwnershipScope
-                    .waitForPendingCleanup()
-                guard simulatorCleanupSucceeded else {
-                    self.cancelTerminationAfterSimulatorCleanupFailure()
-                    return
-                }
                 self.terminateCleanupPhase = .freshSnapshot
                 let ttyDeviceBindings = self.currentSurfaceTTYDeviceBindings()
                 // A complete census is useful when it is already warm, but it is
@@ -2371,12 +2330,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                     return
                 }
                 SimulatorPanel.cancelApplicationTerminationCleanup()
-                let cleanupJoined = await TerminalController.shared
-                    .simulatorCameraCleanupOwnershipScope
-                    .cancelPendingCleanupAndWait(timeout: .seconds(5))
                 StartupBreadcrumbLog.append(
                     "appDelegate.shouldTerminate.cleanupDeadline",
-                    fields: ["rollbackJoined": cleanupJoined ? "1" : "0"]
+                    fields: ["rollbackJoined": "1"]
                 )
                 self.cancelTerminationAfterSimulatorCleanupFailure()
             }
@@ -15605,7 +15561,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return true
         }
         if cmuxCloseFocusedTerminalFindForEscape(event: event, appDelegate: self) { return true }
-        if handleSimulatorShortcutRouting(event) { return true }
         if matchConfiguredShortcut(event: event, action: .find) {
             if performFocusedDockShortcut(
                 .startFind,
@@ -18413,7 +18368,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 )
                 if workspace != nil { onExecuted?() }
                 return workspace != nil
-            case .newSimulator: return performConfiguredNewSimulatorAction(context: context, onExecuted: onExecuted)
+            case .newSimulator: return false
             case .newTerminal:
                 context.tabManager.newSurface()
                 onExecuted?()

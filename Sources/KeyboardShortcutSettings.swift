@@ -444,7 +444,7 @@ enum KeyboardShortcutSettings {
             case .diffViewerOpenFileSearch: return String(localized: "shortcut.diffViewerOpenFileSearch.label", defaultValue: "Diff Viewer: Open File Search")
             case .simulatorHome, .simulatorRotateLeft, .simulatorRotateRight,
                  .simulatorToggleAppearance, .simulatorToggleSoftwareKeyboard:
-                return simulatorLabel
+                return "Simulator"
             case .diffViewerNextFile, .diffViewerPreviousFile, .diffViewerNextHunk, .diffViewerPreviousHunk, .diffViewerToggleViewed:
                 return diffViewerNavigationLabel
             }
@@ -806,7 +806,7 @@ enum KeyboardShortcutSettings {
                 return diffViewerNavigationDefaultShortcut
             case .simulatorHome, .simulatorRotateLeft, .simulatorRotateRight,
                  .simulatorToggleAppearance, .simulatorToggleSoftwareKeyboard:
-                return simulatorDefaultShortcut
+                return StoredShortcut(key: "", command: false, shift: false, option: false, control: false)
             }
         }
         func conflicts(

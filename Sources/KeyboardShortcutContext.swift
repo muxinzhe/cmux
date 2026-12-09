@@ -1,6 +1,5 @@
 import AppKit
 import CmuxSettings
-import CmuxSimulatorUI
 import CmuxTerminal
 import WebKit
 
@@ -562,24 +561,7 @@ extension AppDelegate {
     }
 
     private func shortcutFocusedSimulatorPanel(in window: NSWindow?) -> SimulatorPanel? {
-        guard let window, let responder = window.firstResponder else { return nil }
-        if let context = shortcutMainWindowContext(in: window),
-           let dock = existingWindowDock(forWindowId: context.windowId) {
-            if let panelId = dock.focusedPanelId,
-               let panel = dock.panels[panelId] as? SimulatorPanel,
-               panel.ownedFocusIntent(for: responder, in: window) != nil {
-                return panel
-            }
-        }
-        guard let workspace = shortcutContextTabManager(in: window)?.selectedWorkspace else {
-            return nil
-        }
-        if let panelId = workspace.focusedPanelId,
-           let panel = workspace.panels[panelId] as? SimulatorPanel,
-           panel.ownedFocusIntent(for: responder, in: window) != nil {
-            return panel
-        }
-        return nil
+        nil
     }
 
     private func shortcutWebInspectorFocusedBrowserPanel(in window: NSWindow?) -> BrowserPanel? {
