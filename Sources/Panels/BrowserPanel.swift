@@ -2122,7 +2122,6 @@ final class BrowserPanel: Panel, ObservableObject {
     private(set) var workspaceId: UUID {
         didSet {
             guard workspaceId != oldValue else { return }
-            BrowserReplTabAttachments.shared.panelDidChangeWorkspace(id)
         }
     }
     private let externalNavigationHandler: BrowserExternalNavigationHandler
@@ -2783,9 +2782,7 @@ final class BrowserPanel: Panel, ObservableObject {
             webViewLastVisibleAt = now
         }
         refreshWebViewLifecycleState()
-        if changed {
-            BrowserReplTabAttachments.shared.attachment(for: id)?.paneVisibilityDidChange(visible: visible)
-        }
+        _ = changed
 
         if visible {
             cancelHiddenWebViewDiscard()
@@ -3358,7 +3355,6 @@ final class BrowserPanel: Panel, ObservableObject {
         webAuthnCoordinator.install(on: webView)
         applyMuteState(to: webView, reason: "bindWebView")
         mobileBrowserWebViewDidBind()
-        BrowserReplTabAttachments.shared.webViewDidBind(webView, panelID: id)
     }
     private func setupSSLTrustBypassMessageHandler(for webView: WKWebView) {
         let handler = BrowserSSLTrustBypassMessageHandler(
@@ -3893,10 +3889,6 @@ final class BrowserPanel: Panel, ObservableObject {
         // Downloads save to a temp file synchronously (no UI during WebKit
         // callbacks), then auto-save to Downloads unless the prompt setting is enabled.
         let dlDelegate = BrowserDownloadDelegate()
-        let panelID = id
-        dlDelegate.replAttachment = {
-            BrowserReplTabAttachments.shared.attachment(for: panelID)
-        }
         dlDelegate.savePanelParentWindow = { [weak self] in
             self.flatMap { browserInteractiveModalHostWindow(for: $0.webView) }
         }
@@ -4313,8 +4305,6 @@ final class BrowserPanel: Panel, ObservableObject {
         guard #available(macOS 14.0, *) else { return }
         // A live browser REPL session's proxy store keeps the proxy it was
         // given; once the session ends the store is the browser's again.
-        if BrowserReplProxyStores.shared.owns(webView.configuration.websiteDataStore) { return }
-
         if cloudBrowserMachineID != nil {
             if let endpoint = cloudBrowserProxyEndpoint, let address = cloudAccess.model?.target.host {
                 webView.configuration.websiteDataStore.proxyConfigurations = [CloudBrowserRouting.configuration(endpoint: endpoint, address: address, remoteNetwork: cloudAccess.model?.usesRemoteNetwork == true)]
@@ -5242,7 +5232,6 @@ final class BrowserPanel: Panel, ObservableObject {
     }
 
     func close() {
-        BrowserReplTabAttachments.shared.panelDidClose(id)
         cloudAccess.leave()
         cancelHiddenWebViewDiscard()
         isClosingWebViewLifecycle = true
@@ -5944,34 +5933,12 @@ final class BrowserPanel: Panel, ObservableObject {
         } else {
             clearTrustedLocalFileDocumentIfNeeded(for: originalURL)
         }
-        let startedNavigation: WKNavigation?
-        if originalURL.isFileURL, fileReadAccessURL == nil,
-           let sessionID = BrowserReplTabAttachments.shared.fileLoadSession(panelID: id, url: originalURL) {
-            // A file of a browser REPL session's directories, loaded without
-            // the driver (a crashed process's recovery, a restore, a reload):
-            // read access to the session's pinned root, checked and granted
-            // while no REPL rename can run, never the file's parent directory
-            // as a link swapped in would resolve it. A refused file loads nothing.
-            startedNavigation = try? BrowserReplPolicyBoard.shared.withPinnedFileAccess(
-                originalURL.absoluteString,
-                sessionID: sessionID,
-                in: webView
-            ) { readAccess in
-                browserLoadRequest(
-                    effectiveRequest,
-                    in: webView,
-                    trustedInternalNavigation: trustedInternalNavigation,
-                    fileReadAccessURL: readAccess
-                )
-            }
-        } else {
-            startedNavigation = browserLoadRequest(
-                effectiveRequest,
-                in: webView,
-                trustedInternalNavigation: trustedInternalNavigation,
-                fileReadAccessURL: fileReadAccessURL
-            )
-        }
+        let startedNavigation = browserLoadRequest(
+            effectiveRequest,
+            in: webView,
+            trustedInternalNavigation: trustedInternalNavigation,
+            fileReadAccessURL: fileReadAccessURL
+        )
         if startedNavigation == nil {
             noteDiscardedWebViewRestoreNavigationDidNotCommit(reason: "navigation_not_started")
         } else if hiddenWebViewDiscardManager.isDiscardedForMemory {
@@ -5997,7 +5964,6 @@ final class BrowserPanel: Panel, ObservableObject {
         // A tab a browser REPL session drives never receives the signed-in
         // app session: the session could read the user's account pages.
         guard !isClosingWebViewLifecycle,
-              BrowserReplTabAttachments.shared.attachment(for: id)?.isAttached != true,
               cloudBrowserMachineID == nil,
               cloudAccess.model == nil,
               !usesRemoteWorkspaceProxy,
@@ -6200,9 +6166,6 @@ final class BrowserPanel: Panel, ObservableObject {
         // A REPL session created this tab and nobody can answer the prompt,
         // so it would hang goto() and link clicks. Browsers load http pages
         // too. A user's tab that a session only drives keeps the prompt.
-        if BrowserReplTabAttachments.shared.attachment(for: id)?.appliesSessionPolicies == true {
-            return false
-        }
         return browserShouldBlockInsecureHTTPURL(url)
     }
 
@@ -6443,8 +6406,7 @@ extension BrowserPanel: BrowserHiddenWebViewDiscardManagerDelegate {
             isDesignModeActive: designModeController.protectsFromDiscard,
             // A REPL session driving this tab needs its live web view.
             isVisualAutomationCaptureActive: activeVisualAutomationCaptureCount > 0
-                || !mobileBrowserDialogBroker.pendingDialogs.isEmpty
-                || BrowserReplTabAttachments.shared.attachment(for: id) != nil,
+                || !mobileBrowserDialogBroker.pendingDialogs.isEmpty,
             isMobileBrowserStreamActive: !mobileBrowserStreamSignalHandlers.isEmpty,
             hasPopups: !popupControllers.isEmpty,
             isCapturingMedia: webView.cmuxIsCapturingMedia,
@@ -8802,28 +8764,11 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
     var onDownloadCancelled: ((String, Bool, String) -> Void)?
     var onDownloadFailed: ((Error, Bool, String?) -> Void)?
     var savePanelParentWindow: (() -> NSWindow?)?
-    /// The REPL session attached to the owning tab, if any. Downloads it takes
-    /// (``BrowserReplTabAttachment/routesToSessions(_:)``) stay in the
-    /// temporary directory and are reported to the session.
-    var replAttachment: (@MainActor () -> BrowserReplTabAttachment?)?
-
-    /// Scripted `data:` downloads of a tab whose downloads go to a REPL
-    /// session come here as WebKit downloads, so the session sees them.
-    /// Read live on the main actor (``BrowserScriptedDownloadRouting``), so
-    /// it is the attachment's routing at the moment of the download, with no
-    /// snapshot to keep in step and no executor check.
     @MainActor
-    var routesScriptedDownloadsThroughWebKit: Bool {
-        replAttachment?()?.routesToSessions(.download) == true
-    }
+    var routesScriptedDownloadsThroughWebKit: Bool { false }
 
-    /// Binds the frame that asked for a scripted download to it, so a REPL
-    /// session judges the document that wrote a `data:` download; one with
-    /// no such record fails closed under a domain policy.
     @MainActor
-    func scriptedDownloadStarted(_ download: WKDownload, url: URL, initiator: WKFrameInfo) {
-        BrowserReplTabAttachment.claimScriptedDownload(download, url: url, initiator: initiator)
-    }
+    func scriptedDownloadStarted(_ download: WKDownload, url: URL, initiator: WKFrameInfo) {}
 
     static let tempDir: URL = {
         let dir = FileManager.default.temporaryDirectory.appendingPathComponent("cmux-downloads", isDirectory: true)
@@ -8986,18 +8931,6 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
         let destURL = Self.tempDir.appendingPathComponent(tempFilename, isDirectory: false)
         let downloadID = UUID().uuidString
         try? FileManager.default.removeItem(at: destURL)
-        // The session whose input started the navigation this download came
-        // from, bound to the download when WebKit made it, and every place
-        // the request went, the response's URL last.
-        let starter = BrowserReplTabAttachment.downloadStarter(of: download)
-        var source = BrowserReplTabAttachment.downloadSource(of: download)
-        if let url = response.url { source.went(to: url.absoluteString) }
-        // The download's state, its REPL route and the session's record of
-        // it are made in one main-thread turn, before WebKit gets the
-        // destination: a session's teardown (on the main thread) runs either
-        // before, and the route sees it gone, or after, and cancels the
-        // download it recorded. Never a download in between that the
-        // teardown misses and the finish then saves for the user.
         notifyOnMain { [weak self] in
             guard let self else {
                 completionHandler(nil)
@@ -9005,25 +8938,7 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
             }
             self.storeState(DownloadState(downloadID: downloadID, tempURL: destURL, suggestedFilename: safeFilename, sourceURL: sourceURL), for: download)
             self.onDownloadStarted?(safeFilename, downloadID)
-            // A tab a REPL session created never keeps a download from a
-            // place the session's domain policy or directories refuse, and
-            // one a session's input started never outlives that session.
-            // The route is decided here, once, and recorded on the download:
-            // its redirects and its end read that record, never the tab's
-            // sessions at that later time.
-            let route = self.replAttachment?()?.downloadDidStart(id: downloadID, startedBy: starter, source: source, url: response.url, suggestedFilename: safeFilename)
-                ?? BrowserReplTabAttachment.routeWithoutSessions(startedBy: starter)
-            BrowserReplTabAttachment.decideDownloadRoute(route, of: download)
-            let keeps: Bool
-            switch route {
-            case .user, .session: keeps = true
-            case .refused, .cancelled: keeps = false
-            }
-            #if DEBUG
-            cmuxDebugLog("download.decideDestination file=<redacted> keeps=\(keeps)")
-            #endif
-            // No destination cancels the download; its failure removes the state.
-            completionHandler(keeps ? destURL : nil)
+            completionHandler(destURL)
         }
     }
 
@@ -9033,42 +8948,10 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
         newRequest request: URLRequest,
         decisionHandler: @escaping (WKDownload.RedirectPolicy) -> Void
     ) {
-        // A REPL session gets a download only when it may read every place
-        // the request went (BrowserReplDownloadSource).
-        BrowserReplTabAttachment.downloadRedirected(download, to: request.url)
-        // Before WebKit picked the destination the download has no state
-        // yet, but its claim (starter and every place so far, this one last)
-        // is judged now, before the request goes there: a tab a session
-        // created never sends one to a place its policy refuses.
-        guard let downloadID = storedState(for: download)?.downloadID else {
-            let starter = BrowserReplTabAttachment.downloadStarter(of: download)
-            let source = BrowserReplTabAttachment.downloadSource(of: download)
-            notifyOnMain { [weak self] in
-                let allowed = self?.replAttachment?()?.allowsDownloadRedirect(startedBy: starter, source: source)
-                    ?? (starter == nil)
-                decisionHandler(allowed ? .allow : .cancel)
-            }
-            return
-        }
-        // After WebKit picked the destination the download's recorded route
-        // decides: a session's download is judged for this place by the
-        // session it went to, and is cancelled when that session is gone.
-        notifyOnMain { [weak self] in
-            let check: BrowserReplDownloadClaim.SessionCheck
-            if case .session(let recipient)? = BrowserReplTabAttachment.downloadClaim(of: download).route {
-                check = self?.replAttachment?()?.downloadRedirectCheck(id: downloadID, to: request.url, recipient: recipient) ?? .gone
-            } else {
-                check = .keeps
-            }
-            let allowed = BrowserReplTabAttachment.downloadFollowsRedirect(download, check)
-            decisionHandler(allowed ? .allow : .cancel)
-        }
+        decisionHandler(.allow)
     }
 
     func downloadDidFinish(_ download: WKDownload) {
-        // The route recorded when WebKit picked the destination; the end
-        // reads it, never the tab's sessions after the deferred work below.
-        let claim = BrowserReplTabAttachment.downloadClaim(of: download)
         guard let info = removeState(for: download) else {
             #if DEBUG
             cmuxDebugLog("download.finished missing-state")
@@ -9085,36 +8968,10 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
             }.value
             let suggestedFilename = filenameResolver.suggestedFilename(suggestedFilename: info.suggestedFilename, response: nil, sourceURL: info.sourceURL, imageType: imageType)
 
-            // A REPL session's download that ended with the session: the
-            // file is removed, never saved for the user.
             if self.takeDiscarded(info.downloadID) {
                 try? FileManager.default.removeItem(at: info.tempURL)
                 self.onDownloadCancelled?(suggestedFilename, true, info.downloadID)
                 return
-            }
-            // `download.path()` reads the file where WebKit wrote it; the
-            // session, not a save panel, decides where it goes next. Every
-            // place it came from is judged again before the session gets it.
-            // A session's download whose session is gone (its teardown took
-            // its record, or the tab's REPL state is gone) is removed.
-            var finish: BrowserReplSessionDownloads.Finish?
-            if case .session? = claim.route {
-                finish = self.replAttachment?()?.downloadDidFinish(id: info.downloadID, path: info.tempURL.path)
-            }
-            switch claim.end(finish) {
-            case .session:
-                self.onDownloadSaved?(suggestedFilename, info.tempURL, true, info.downloadID)
-                return
-            case .refused:
-                try? FileManager.default.removeItem(at: info.tempURL)
-                self.onDownloadFailed?(CocoaError(.fileReadNoPermission), true, info.downloadID)
-                return
-            case .cancelled:
-                try? FileManager.default.removeItem(at: info.tempURL)
-                self.onDownloadCancelled?(suggestedFilename, true, info.downloadID)
-                return
-            case .user:
-                break
             }
 
             if filenameResolver.shouldAskWhereToSaveDownloads() {
@@ -9168,9 +9025,6 @@ class BrowserDownloadDelegate: NSObject, WKDownloadDelegate, BrowserSuggestedFil
         }
         notifyOnMain { [weak self] in
             self?.onDownloadFailed?(error, true, downloadID)
-            if let downloadID {
-                self?.replAttachment?()?.downloadDidFail(id: downloadID, error: error.localizedDescription)
-            }
         }
         #if DEBUG
         cmuxDebugLog("download.failed error=\(error.localizedDescription)")
@@ -9203,13 +9057,7 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedBy frame: WKFrameInfo,
         decisionHandler: @escaping (WKPermissionDecision) -> Void
     ) {
-        let attachment = owner.flatMap { BrowserReplTabAttachments.shared.attachment(for: $0.id) }
-        let request = BrowserReplPermissionRequest(
-            permissions: ["geolocation"],
-            origin: BrowserReplFrameDocument(securityOrigin: origin),
-            frame: BrowserReplFrameDocument(info: frame)
-        )
-        decisionHandler(attachment?.grants(request) == true ? .grant : .deny)
+        decisionHandler(.deny)
     }
 
     /// Focus leaving the page (`WKUIDelegatePrivate`): Tab or Shift+Tab past
@@ -9231,17 +9079,9 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         requestNotificationPermissionFor securityOrigin: WKSecurityOrigin,
         decisionHandler: @escaping (Bool) -> Void
     ) {
-        let attachment = owner.flatMap { BrowserReplTabAttachments.shared.attachment(for: $0.id) }
-        let request = BrowserReplPermissionRequest(
-            permissions: ["notifications"],
-            origin: BrowserReplFrameDocument(securityOrigin: securityOrigin)
-        )
-        decisionHandler(attachment?.grants(request) == true)
+        decisionHandler(false)
     }
 
-    /// WebKit's beforeunload confirmation (`WKUIDelegatePrivate`). Without a
-    /// REPL session the page may always leave, WebKit's behavior when the
-    /// delegate does not implement this.
     @objc(_webView:runBeforeUnloadConfirmPanelWithMessage:initiatedByFrame:completionHandler:)
     func _webView(
         _ webView: WKWebView,
@@ -9249,10 +9089,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
-        if let attachment = owner.flatMap({ BrowserReplTabAttachments.shared.attachment(for: $0.id) }),
-           attachment.handleDialog(type: "beforeunload", message: message, defaultValue: nil, frame: frame, respond: { accept, _ in completionHandler(accept) }) {
-            return
-        }
         completionHandler(true)
     }
 
@@ -9325,64 +9161,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         // background tabs it can attach to (Playwright's "popup" event). The
         // tab adopts a web view made from WebKit's configuration, so
         // window.opener and postMessage to the opener work as in a browser.
-        // The page controls the URL, and a session's popup opens through
-        // cmux's own navigation, so it goes to the sessions only as an
-        // untrusted navigation the URL allowlist and the creating session's
-        // domain policy allow (BrowserReplNavigationGuard.popupRoute).
-        if let owner, let attachment = BrowserReplTabAttachments.shared.attachment(for: owner.id) {
-            switch BrowserReplNavigationGuard.shared.popupRoute(
-                panelID: owner.id,
-                url: navigationAction.request.url,
-                opener: navigationAction.browserReplSourceDocument
-            ) {
-            case .refused(let reason):
-#if DEBUG
-                cmuxDebugLog("browser.nav.createWebView kind=replPopupRefused reason=\(reason)")
-#endif
-                _ = reason
-                return nil
-            case .browser:
-                // Sessions drive this tab and the user is not working in it:
-                // a window the page opens later (after an await in an agent's
-                // click handler) is a background tab, never a key window.
-                if attachment.opensPopupsInBackground,
-                   case .opened(let popup)? = attachment.adoptPopup(
-                       request: navigationAction.request,
-                       configuration: configuration,
-                       announce: false
-                   ) {
-                    return popup
-                }
-            case .session:
-                if case .opened(let popup)? = attachment.adoptPopup(request: navigationAction.request, configuration: configuration) {
-                    return popup
-                }
-                // The popup opens as the session's tab or, when no tab
-                // can open (for example, the user turned the browser off),
-                // is refused. It never falls through to the user's popup
-                // window, new tab or system browser.
-                _ = attachment.handlePopup(request: navigationAction.request)
-                return nil
-            case .inputSession(let sessionID):
-                // A user's tab opened the window for an agent's click: a
-                // background tab for that agent, never a key popup window
-                // over the user's work.
-                if case .opened(let popup)? = attachment.adoptPopup(
-                    request: navigationAction.request,
-                    configuration: configuration,
-                    forInputSession: sessionID
-                ) {
-                    return popup
-                }
-                _ = attachment.handlePopup(request: navigationAction.request, forInputSession: sessionID)
-                return nil
-            }
-        }
-        // As in the navigation delegate: a tab a browser REPL session drives
-        // hands a window's link to the external browser only when the user
-        // activated it there.
-        // Every external side effect below asks the same decision.
-        let replGuard = BrowserReplNavigationGuard.shared
         if let url = navigationAction.request.url {
             if navigationAction.navigationType == .linkActivated,
                navigationAction.targetFrame?.isMainFrame != false,
@@ -9390,16 +9168,14 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
                    url: url,
                    webOrigin: AuthEnvironment.appSessionHandoffOrigin
                ),
-               replGuard.allowsExternal(panelID: owner?.id, action: navigationAction, target: .appLink),
                openAppLinkInBrowserSplit?(appLink.destinationURL) == true {
                 return nil
             }
-            let replAllowsExternalOpen = replGuard.allowsExternal(panelID: owner?.id, action: navigationAction, target: .configuredBrowser)
-            switch replAllowsExternalOpen ? externalNavigationHandler.openConfiguredExternallyResult(
+            switch externalNavigationHandler.openConfiguredExternallyResult(
                 url,
                 navigationType: navigationAction.navigationType,
                 targetFrameIsMain: navigationAction.targetFrame?.isMainFrame
-            ) : .notConfigured {
+            ) {
             case .opened:
                 return nil
             case .failed:
@@ -9439,9 +9215,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         // click there.
         if let url = navigationAction.request.url,
            browserShouldRouteExternalNavigation(url) {
-            guard replGuard.allowsExternal(panelID: owner?.id, action: navigationAction, target: .otherApp) else {
-                return nil
-            }
             browserHandleExternalNavigation(
                 url,
                 source: "uiDelegate",
@@ -9542,14 +9315,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping ([URL]?) -> Void
     ) {
-        if let attachment = owner.flatMap({ BrowserReplTabAttachments.shared.attachment(for: $0.id) }),
-           attachment.handleOpenPanel(
-               allowsMultiple: parameters.allowsMultipleSelection,
-               frame: frame,
-               respond: completionHandler
-           ) {
-            return
-        }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = parameters.allowsMultipleSelection
         panel.canChooseDirectories = parameters.allowsDirectories
@@ -9589,29 +9354,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
             decisionHandler(.prompt)
             return
         }
-        // A tab a REPL session created answers at once, from the permissions
-        // the session granted (`session.configure`), instead of a sheet
-        // nobody can answer. A user's tab that a session only drives keeps
-        // the sheet.
-        if let attachment = BrowserReplTabAttachments.shared.attachment(for: owner.id),
-           attachment.appliesSessionPolicies {
-            let needed: [String]
-            switch type {
-            case .camera: needed = ["camera"]
-            case .microphone: needed = ["microphone"]
-            case .cameraAndMicrophone: needed = ["camera", "microphone"]
-            @unknown default: needed = ["camera", "microphone"]
-            }
-            // Only to an origin and frame the creating session's domain
-            // policy allows: a blocked frame can still be in the tab.
-            let request = BrowserReplPermissionRequest(
-                permissions: needed,
-                origin: BrowserReplFrameDocument(securityOrigin: origin),
-                frame: BrowserReplFrameDocument(info: frame)
-            )
-            decisionHandler(attachment.grants(request) ? .grant : .deny)
-            return
-        }
         let allowLabel = String(localized: "common.allow", defaultValue: "Allow")
         let cancelLabel = String(localized: "common.cancel", defaultValue: "Cancel")
         let alert = NSAlert()
@@ -9645,10 +9387,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping () -> Void
     ) {
-        if let attachment = owner.flatMap({ BrowserReplTabAttachments.shared.attachment(for: $0.id) }),
-           attachment.handleDialog(type: "alert", message: message, defaultValue: nil, frame: frame, respond: { _, _ in completionHandler() }) {
-            return
-        }
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = javaScriptDialogTitle(for: webView)
@@ -9685,10 +9423,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (Bool) -> Void
     ) {
-        if let attachment = owner.flatMap({ BrowserReplTabAttachments.shared.attachment(for: $0.id) }),
-           attachment.handleDialog(type: "confirm", message: message, defaultValue: nil, frame: frame, respond: { accept, _ in completionHandler(accept) }) {
-            return
-        }
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = javaScriptDialogTitle(for: webView)
@@ -9737,16 +9471,6 @@ final class BrowserUIDelegate: BrowserPDFPreviewActionUIDelegate {
         initiatedByFrame frame: WKFrameInfo,
         completionHandler: @escaping (String?) -> Void
     ) {
-        if let attachment = owner.flatMap({ BrowserReplTabAttachments.shared.attachment(for: $0.id) }),
-           attachment.handleDialog(
-               type: "prompt",
-               message: prompt,
-               defaultValue: defaultText,
-               frame: frame,
-               respond: { accept, text in completionHandler(accept ? (text ?? defaultText ?? "") : nil) }
-           ) {
-            return
-        }
         let alert = NSAlert()
         alert.alertStyle = .informational
         alert.messageText = javaScriptDialogTitle(for: webView)

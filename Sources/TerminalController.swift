@@ -6954,23 +6954,7 @@ class TerminalController {
     /// local client cannot take a session's tab away from it. The user's
     /// own window controls (tab close buttons, drags, menus) are not socket
     /// clients and keep working.
-    func browserReplTabRefusalMessage(_ surfaceId: UUID) -> String? {
-        guard let refusal = BrowserReplTabAttachments.shared.outsideClientRefusal(panelID: surfaceId) else { return nil }
-        let message: String
-        switch refusal {
-        case .drivenBySession:
-            message = String(
-                localized: "cli.browser.error.replSessionTab",
-                defaultValue: "This tab belongs to a browser REPL session, which is driving it, so other clients cannot read or drive it. Use `cmux browser repl` to drive it."
-            )
-        case .holdsTypedSecrets:
-            message = String(
-                localized: "cli.browser.error.replSecretTab",
-                defaultValue: "A browser REPL session typed a secret into this tab, so other clients cannot read or drive it until it closes. Use `cmux browser repl` to drive it."
-            )
-        }
-        return message
-    }
+    func browserReplTabRefusalMessage(_ surfaceId: UUID) -> String? { nil }
 
     func v2ResolveBrowserPanelContext(
         params: [String: Any],

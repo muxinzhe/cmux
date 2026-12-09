@@ -160,19 +160,11 @@ public final class BrowserAutomationDragCapture: NSObject {
     /// the caller must not deliver the event that may start the drag then,
     /// or WebKit could write this drag's data to the other one's pasteboard.
     public func openPasteboardWindow() async -> Bool {
-        guard !finished else { return false }
-        let opened = await BrowserReplDragPasteboardRedirect.shared.openDragWindow(pasteboard)
-        if opened, finished {
-            BrowserReplDragPasteboardRedirect.shared.closeDragWindow(pasteboard)
-            return false
-        }
-        return opened
+        !finished
     }
 
     /// Closes this drag's pasteboard window, if it is open.
-    public func closePasteboardWindow() {
-        BrowserReplDragPasteboardRedirect.shared.closeDragWindow(pasteboard)
-    }
+    public func closePasteboardWindow() {}
 
     /// Ends the capture: diverts its window (WebKit may still be handling
     /// the event that opened it; the driver closes it once WebKit did) and
@@ -181,16 +173,12 @@ public final class BrowserAutomationDragCapture: NSObject {
     public func finish() {
         guard !finished else { return }
         finished = true
-        BrowserReplDragPasteboardRedirect.shared.expireDragWindow(pasteboard)
         pasteboard.clearContents()
         pasteboard.releaseGlobally()
     }
 
     func begin() {
         didBegin = true
-        // WebKit wrote the drag data before asking AppKit for the session;
-        // into the discard when the window was diverted.
-        if !BrowserReplDragPasteboardRedirect.shared.closeDragWindow(pasteboard) { lostDragData = true }
         let callback = onBegin
         onBegin = nil
         callback?()
@@ -257,58 +245,5 @@ extension CmuxWebView {
             return BrowserAutomationDragCapture.placeholderSession()
         }
         return super.beginDraggingSession(with: items, event: event, source: source)
-    }
-}
-
-@MainActor
-extension WKWebView {
-    /// Delivers one REPL key event through WebKit's native keyboard path.
-    ///
-    /// Modifier keys update the held-modifier state of `holder` (the REPL
-    /// session that sends the key) and emit `flagsChanged`; other keys carry
-    /// the modifiers `holder` holds plus their own. Another session's held
-    /// modifiers never reach these events. `editingCommand` is not run here;
-    /// the driver runs it after key-down.
-    @discardableResult
-    public func replayBrowserReplKeyStroke(
-        _ stroke: BrowserReplKeyStroke,
-        keyDown: Bool,
-        heldBy holder: String = ""
-    ) -> BrowserKeyboardReplayResult {
-        if let modifierKey = stroke.modifierKey {
-            let native = BrowserKeyboardNativeKey(
-                keyCode: stroke.keyCode,
-                location: stroke.location,
-                modifiers: modifierKey,
-                modifierKey: modifierKey
-            )
-            return replayBrowserNativeModifier(native, keyDown: keyDown, heldBy: holder)
-        }
-        let flags = stroke.modifierFlags.union(browserNativeInputDeliveryOwner.activeModifierFlags(heldBy: holder))
-        let specification = SyntheticKeySpecification(
-            storedKey: stroke.charactersIgnoringModifiers,
-            keyCode: stroke.keyCode,
-            modifierFlags: flags,
-            characters: stroke.characters,
-            charactersIgnoringModifiers: stroke.charactersIgnoringModifiers
-        )
-        return replayBrowserKeyboardSpecification(
-            specification,
-            action: keyDown ? .keyDown : .keyUp,
-            characters: stroke.characters.isEmpty ? nil : stroke.characters,
-            marksBrowserAutomation: true
-        )
-    }
-
-    /// Forgets that `holder` holds `stroke`'s modifier, without sending
-    /// the page an event; its later automated keys no longer carry it.
-    public func forgetBrowserReplModifier(_ stroke: BrowserReplKeyStroke, heldBy holder: String = "") {
-        guard stroke.modifierKey != nil else { return }
-        browserNativeInputDeliveryOwner.removeModifier(for: stroke.keyCode, heldBy: holder)
-    }
-
-    /// Releases every modifier the automation left held, for every holder.
-    public func releaseBrowserReplModifiers() {
-        browserNativeInputDeliveryOwner.removeAllModifiers()
     }
 }

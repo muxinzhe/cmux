@@ -177,9 +177,7 @@ extension WKWebView {
         // resend; so once WebKit reports no page handled the key, run the
         // command on this web view, as the REPL does, never on the key
         // window. A key the page handled runs nothing more, as in a browser.
-        let command = action == .keyUp ? nil
-            : BrowserReplKeyStroke.editingCommand(code: event.code, key: event.key, flags: specification.modifierFlags)
-                .flatMap { Self.menuEditingCommands.contains($0) ? $0 : nil }
+        let command: String? = nil
         let delivery = await deliverAutomationKeyDown(watchingOutcome: command != nil) {
             replayBrowserKeyboardSpecification(
                 specification,
@@ -252,7 +250,6 @@ extension WKWebView {
     /// `cmux browser press` carries no session, so it may neither reach that
     /// clipboard nor, as agent input, the system pasteboard.
     private func runAutomationEditingCommand(_ command: String) {
-        if Self.clipboardEditingCommands.contains(command), BrowserReplPageClipboard.isInstalled(on: self) { return }
         // The app's web views keep their own undo stack; WKWebView has no
         // undo: or redo: of its own.
         if let undoable = self as? CmuxUndoableWebView, command == "undo:" || command == "redo:" {

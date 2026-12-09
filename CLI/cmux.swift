@@ -20559,11 +20559,6 @@ struct CMUXCLI {
             return
         }
 
-        if subcommand == "repl" {
-            try runBrowserRepl(subArgs, client: client, jsonOutput: effectiveJSONOutput)
-            return
-        }
-
         if subcommand == "viewport" {
             let params = try Self.browserViewportSetParams(subArgs, surfaceID: requireSurface())
             let payload = try client.sendV2(method: "browser.viewport.set", params: params)
@@ -23566,7 +23561,6 @@ struct CMUXCLI {
               addinitscript|addscript [--script <js> | <js>]
               addstyle [--css <css> | <css>]
               \(Self.browserViewportHelp)
-              \(Self.browserReplHelp)
               geolocation|geo <latitude> <longitude>
               offline <true|false>
               trace <start|stop> [path]

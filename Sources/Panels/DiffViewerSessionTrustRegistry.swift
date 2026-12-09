@@ -16,9 +16,6 @@ final class DiffViewerSessionTrustRegistry {
         }
         pruneExpiredSessionsLocked(now: now)
         liveHTTPSessions[token] = session
-        // Browser REPL sessions may not read what this server serves (local
-        // files), in any tab and whatever their domain policy.
-        BrowserReplFileSandbox.registerAppServedOrigin(of: url)
         return true
     }
 
@@ -65,8 +62,7 @@ final class DiffViewerSessionTrustRegistry {
             let stillServed = liveHTTPSessions.values.contains {
                 $0.scheme == session.scheme && $0.host == session.host && $0.port == session.port
             }
-            guard !stillServed, let url = URL(string: "\(session.scheme)://\(session.host):\(session.port)/") else { continue }
-            BrowserReplFileSandbox.unregisterAppServedOrigin(of: url)
+            guard !stillServed, URL(string: "\(session.scheme)://\(session.host):\(session.port)/") != nil else { continue }
         }
     }
 }

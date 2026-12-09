@@ -158,8 +158,7 @@ extension BrowserPanel {
         // with its entry, resolved now and unchecked: a browser REPL
         // session's file loads by URL instead, through its pinned root.
         guard case .restoreInteractionState(let interactionState) = strategy,
-              !url.isFileURL || BrowserURLAllowlistPolicy(defaults: .standard).allowsTrustedInternalURL(url),
-              BrowserReplTabAttachments.shared.fileLoadSession(panelID: id, url: url) == nil else {
+              !url.isFileURL || BrowserURLAllowlistPolicy(defaults: .standard).allowsTrustedInternalURL(url) else {
             return false
         }
         let documentURL = pageRestoration.discardedCapture?.documentURL ?? url

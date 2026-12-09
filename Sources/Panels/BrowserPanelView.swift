@@ -2381,7 +2381,7 @@ struct BrowserPanelView: View {
     /// a user's new-tab page (it opens blank, then navigates), so it never
     /// shows the hint or runs that scan.
     private var shouldShowEmptyStateImportOverlay: Bool {
-        panel.isShowingNewTabPage && BrowserReplTabAttachments.shared.attachment(for: panel.id) == nil
+        panel.isShowingNewTabPage
     }
 
     private func presentImportDialogFromHint() {
