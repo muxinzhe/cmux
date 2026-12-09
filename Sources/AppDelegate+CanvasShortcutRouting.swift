@@ -1,5 +1,4 @@
 import AppKit
-import CmuxCanvas
 import CmuxPanes
 import CmuxSettings
 

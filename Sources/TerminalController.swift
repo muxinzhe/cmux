@@ -1968,15 +1968,7 @@ class TerminalController {
                 try await BrowserProfileAutomation.delete(params: request.params)
             }
         case "browser.import.cookies":
-            return v2VmCall(id: request.id, timeoutSeconds: 10 * 60) {
-                guard let coordinator = await self.browserDataImportCoordinator else {
-                    throw BrowserImportAutomationError.noBrowsers
-                }
-                let outcome = try await BrowserImportAutomation.importCookies(
-                    params: request.params, coordinator: coordinator
-                )
-                return outcome.socketPayload
-            }
+            return v2Result(id: request.id, .err(code: "unsupported", message: "Browser import is disabled in cmuxlite", data: nil))
         case "mobile.attach_ticket.create":
             return v2AsyncResultCall(id: request.id, timeoutSeconds: 30) {
                 await self.v2MobileAttachTicketCreate(params: request.params)

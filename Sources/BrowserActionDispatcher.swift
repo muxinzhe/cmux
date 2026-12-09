@@ -1,5 +1,4 @@
 import AppKit
-import CmuxCanvas
 import CmuxPanes
 
 /// Executes browser commands against an explicitly captured panel target.

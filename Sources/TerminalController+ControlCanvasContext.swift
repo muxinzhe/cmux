@@ -1,265 +1,182 @@
-import CmuxCanvas
-import CmuxCanvasUI
+import AppKit
+import Bonsplit
 import CmuxControlSocket
+import CmuxPanes
+import CmuxWorkspaces
 import Foundation
+import SwiftUI
 
-/// Canvas-domain witnesses. Reads snapshot the workspace's `canvasModel`;
-/// mutations route through `CanvasActionExecutor` / the model so the socket
-/// shares one execution path with shortcuts, the palette, and the View menu.
-/// Socket verbs never animate: an agent's change lands in place instead of
-/// sliding panes or the viewport under the user.
+private struct CmuxCanvasInlineBrowserHostingKey: EnvironmentKey {
+    static let defaultValue: Bool = false
+}
+
+extension EnvironmentValues {
+    var cmuxCanvasInlineBrowserHosting: Bool {
+        get { self[CmuxCanvasInlineBrowserHostingKey.self] }
+        set { self[CmuxCanvasInlineBrowserHostingKey.self] = newValue }
+    }
+}
+
+/// Canvas layout is stripped in cmuxlite; these disabled stubs preserve session decoding and call sites.
+extension Notification.Name {
+    static let workspaceLayoutModeDidChange = Notification.Name("cmux.workspaceLayoutModeDidChange")
+}
+
+enum WorkspaceLayoutMode: String, Codable, Sendable, Equatable {
+    case splits
+    case canvas
+}
+
+enum CanvasDirection: Sendable {
+    case left, right, up, down
+}
+
+enum CanvasAlignmentCommand: Sendable {
+    case tidy
+    case equalizeWidths
+    case equalizeHeights
+}
+
+enum CanvasAction: Sendable {
+    case toggleLayout
+    case toggleOverview
+    case alignment(CanvasAlignmentCommand)
+}
+
+struct CanvasLayoutSettings {
+    static func currentMetrics() -> Void { () }
+}
+
+@MainActor
+final class CanvasModel {
+    struct Pane {
+        struct PanelRef {
+            let rawValue: UUID
+        }
+        let selectedPanelId: PanelRef
+    }
+    struct Layout {
+        let panes: [Pane] = []
+    }
+    struct Viewport {
+        func modelDidChangeExternally(animated: Bool) {}
+    }
+
+    let layout = Layout()
+    let revision: Int = 0
+    var viewport: Viewport? { nil }
+
+    init(metricsProvider: @escaping () -> Void = {}) {}
+
+    func selectPanel(_ panelId: UUID) {}
+    func reorderPanel(_ panelId: UUID, by offset: Int) -> Bool { false }
+}
+
+@MainActor
+struct CanvasActionExecutor {
+    let workspace: Workspace
+
+    @discardableResult
+    func perform(_ action: CanvasAction, animated: Bool = true) -> Bool {
+        false
+    }
+}
+
+extension KeyboardShortcutSettings.Action {
+    static var canvasActions: [KeyboardShortcutSettings.Action] { [] }
+    var canvasAction: CanvasAction? { nil }
+}
+
+extension Workspace {
+    func setLayoutMode(_ mode: WorkspaceLayoutMode) {}
+
+    func canvasSessionPaneSnapshots() -> [SessionCanvasPaneSnapshot]? { nil }
+
+    func restoreCanvasState(
+        from snapshot: SessionWorkspaceSnapshot,
+        oldToNewPanelIds: [UUID: UUID]
+    ) {}
+
+    func joinNewPanelIntoCanvasPane(_ panelId: UUID, anchor: UUID) {}
+
+    @discardableResult
+    func openNewCanvasPane(
+        type: PanelType,
+        focus: Bool = true,
+        direction: CanvasDirection? = nil,
+        animated: Bool = true
+    ) -> UUID? { nil }
+
+    func moveCanvasFocus(direction: NavigationDirection) -> Bool { false }
+
+    @discardableResult
+    func selectAdjacentCanvasTab(offset: Int) -> Bool { false }
+
+    @discardableResult
+    func selectCanvasTab(at index: Int) -> Bool { false }
+
+    @discardableResult
+    func selectLastCanvasTab() -> Bool { false }
+}
+
 extension TerminalController: ControlCanvasContext {
-    /// The routing twin used by every canvas verb: TabManager, then workspace.
-    func resolveCanvasWorkspace(routing: ControlRoutingSelectors) -> Workspace? {
-        guard let tabManager = resolveTabManager(routing: routing) else { return nil }
-        if let wsId = routing.workspaceID {
-            return tabManager.tabs.first(where: { $0.id == wsId })
-        }
-        if let surfaceId = routing.surfaceID {
-            return tabManager.tabs.first(where: { $0.panels[surfaceId] != nil })
-        }
-        guard let wsId = tabManager.selectedTabId else { return nil }
-        return tabManager.tabs.first(where: { $0.id == wsId })
-    }
-
-    func controlCanvasInfo(routing: ControlRoutingSelectors) -> ControlCanvasInfoSnapshot? {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else { return nil }
-        let focusedPanelId = ws.focusedPanelId
-        let panes: [ControlCanvasPaneSummary] = ws.canvasModel.layout.panes.map { pane in
-            let panelIDs = pane.panelIds.map(\.rawValue)
-            return ControlCanvasPaneSummary(
-                surfaceID: pane.id.rawValue,
-                frame: ControlCanvasFrame(
-                    x: pane.frame.x,
-                    y: pane.frame.y,
-                    width: pane.frame.width,
-                    height: pane.frame.height
-                ),
-                isFocused: focusedPanelId.map(panelIDs.contains) ?? false,
-                panelIDs: panelIDs,
-                selectedPanelID: pane.selectedPanelId.rawValue
-            )
-        }
-        var magnification: Double?
-        var centerX: Double?
-        var centerY: Double?
-        if ws.layoutMode == .canvas, let viewport = ws.canvasModel.viewport {
-            magnification = Double(viewport.currentMagnification)
-            let center = viewport.currentCenterInCanvas
-            centerX = Double(center.x)
-            centerY = Double(center.y)
-        }
-        return ControlCanvasInfoSnapshot(
-            workspaceID: ws.id,
-            mode: ws.layoutMode.rawValue,
-            panes: panes,
-            magnification: magnification,
-            centerX: centerX,
-            centerY: centerY
-        )
-    }
+    func controlCanvasInfo(routing: ControlRoutingSelectors) -> ControlCanvasInfoSnapshot? { nil }
 
     func controlCanvasSetMode(
         routing: ControlRoutingSelectors,
         mode: String
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        switch mode {
-        case "toggle":
-            ws.toggleCanvasLayout()
-        case "canvas":
-            ws.setLayoutMode(.canvas)
-        default:
-            ws.setLayoutMode(.splits)
-        }
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasSetFrame(
         routing: ControlRoutingSelectors,
         surfaceID: UUID,
         frame: ControlCanvasFrame
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        guard ws.canvasModel.frame(of: surfaceID) != nil else {
-            return .paneNotFound(surfaceID)
-        }
-        ws.canvasModel.setFrame(
-            CGRect(x: frame.x, y: frame.y, width: frame.width, height: frame.height),
-            for: surfaceID
-        )
-        ws.canvasModel.viewport?.modelDidChangeExternally(animated: false)
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasAlign(
         routing: ControlRoutingSelectors,
         command: ControlCanvasAlignCommand
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        CanvasActionExecutor(workspace: ws).perform(.alignment(command.alignmentCommand), animated: false)
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasReveal(
         routing: ControlRoutingSelectors,
         surfaceID: UUID?
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        guard let target = surfaceID ?? ws.focusedPanelId else {
-            return .noFocusedPane
-        }
-        guard ws.canvasModel.frame(of: target) != nil else {
-            return .paneNotFound(target)
-        }
-        ws.canvasModel.viewport?.revealPane(target, animated: false)
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasToggleOverview(
         routing: ControlRoutingSelectors
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        ws.canvasModel.viewport?.toggleOverview(animated: false)
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasZoom(
         routing: ControlRoutingSelectors,
         direction: ControlCanvasZoomDirection
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        let executor = CanvasActionExecutor(workspace: ws)
-        switch direction {
-        case .zoomIn:
-            executor.perform(.zoomIn, animated: false)
-        case .zoomOut:
-            executor.perform(.zoomOut, animated: false)
-        case .reset:
-            executor.perform(.zoomReset, animated: false)
-        }
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasJoin(
         routing: ControlRoutingSelectors,
         surfaceID: UUID,
         targetSurfaceID: UUID
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        guard ws.canvasModel.frame(of: surfaceID) != nil else { return .paneNotFound(surfaceID) }
-        guard ws.canvasModel.frame(of: targetSurfaceID) != nil else { return .paneNotFound(targetSurfaceID) }
-        if ws.canvasModel.joinPanel(surfaceID, withPaneContaining: targetSurfaceID) {
-            ws.canvasModel.viewport?.modelDidChangeExternally(animated: false)
-            ws.focusPanel(surfaceID)
-        }
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasBreak(
         routing: ControlRoutingSelectors,
         surfaceID: UUID
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        guard ws.canvasModel.frame(of: surfaceID) != nil else { return .paneNotFound(surfaceID) }
-        if ws.canvasModel.breakOutPanel(surfaceID) {
-            ws.canvasModel.viewport?.modelDidChangeExternally(animated: false)
-            ws.focusPanel(surfaceID)
-            ws.canvasModel.viewport?.revealPane(surfaceID, animated: false)
-        }
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasSelectTab(
         routing: ControlRoutingSelectors,
         surfaceID: UUID
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        guard ws.canvasModel.frame(of: surfaceID) != nil else { return .paneNotFound(surfaceID) }
-        // focusPanel selects the tab in canvas mode and moves keyboard focus.
-        ws.focusPanel(surfaceID)
-        ws.canvasModel.viewport?.modelDidChangeExternally(animated: false)
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasSetViewport(
         routing: ControlRoutingSelectors,
         centerX: Double,
         centerY: Double,
         magnification: Double?
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        ws.canvasModel.viewport?.setViewport(
-            center: CGPoint(x: centerX, y: centerY),
-            magnification: magnification.map { CGFloat($0) }
-        )
-        return .ok(mode: ws.layoutMode.rawValue)
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 
     func controlCanvasNewPane(
         routing: ControlRoutingSelectors,
         type: String
-    ) -> ControlCanvasActionResolution {
-        guard let ws = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard ws.layoutMode == .canvas else { return .notCanvasMode }
-        let paneType: CanvasNewPaneType
-        switch type {
-        case "browser": paneType = .browser
-        case "simulator": paneType = .simulator
-        case "chief": paneType = .chief
-        default: paneType = .terminal
-        }
-        guard let surfaceID = ws.openNewCanvasPane(type: paneType, focus: true, animated: false) else {
-            return .tabManagerUnavailable
-        }
-        return .created(mode: ws.layoutMode.rawValue, surfaceID: surfaceID)
-    }
-}
-
-extension ControlCanvasAlignCommand {
-    /// Maps the wire command onto the canvas engine's alignment command.
-    var alignmentCommand: CanvasAlignmentCommand {
-        switch self {
-        case .tidy: return .tidy
-        case .alignLeft: return .alignLeft
-        case .alignRight: return .alignRight
-        case .alignTop: return .alignTop
-        case .alignBottom: return .alignBottom
-        case .equalizeWidths: return .equalizeWidths
-        case .equalizeHeights: return .equalizeHeights
-        case .distributeHorizontally: return .distributeHorizontally
-        case .distributeVertically: return .distributeVertically
-        }
-    }
+    ) -> ControlCanvasActionResolution { .notCanvasMode }
 }

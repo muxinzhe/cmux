@@ -21,7 +21,6 @@ import CMUXAgentLaunch
 import CmuxAgentChat
 import CmuxSettings
 import CmuxBrowser
-import CmuxCanvasUI
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxSidebar

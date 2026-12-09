@@ -425,7 +425,6 @@ final class MobileHostService {
     /// Injected once via `configure(auth:)` at app startup, before the
     /// listener starts accepting connections.
     private var auth: AuthCoordinator?
-    let mobileBrowserStreamCoordinator = MobileBrowserStreamCoordinator()
     #if DEBUG
     private var debugAcceptedStackAuthToken: String?
     #endif
@@ -1035,7 +1034,6 @@ final class MobileHostService {
                 return result
             },
             onClose: { id in
-                await MobileHostService.shared.mobileBrowserStreamCoordinator.connectionClosed(id)
                 registry.remove(id: id)
                 await MobileHostService.shared.removeConnection(id: id, registry: registry)
             },

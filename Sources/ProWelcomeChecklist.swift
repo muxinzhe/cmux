@@ -1,3 +1,7 @@
+import CMUXAuthCore
+import CMUXMobileCore
+import CmuxAuthRuntime
+import CmuxProductAnalytics
 import CmuxFoundation
 import CmuxCloud
 import AppKit
@@ -198,117 +202,47 @@ struct AppWebThemeSnapshot: Equatable {
 /// matches how upgrade/pricing already appears. Automatic presentation is
 /// gated on Pro status and a persisted seen-flag; manual and debug entrypoints
 /// call `present()` directly.
+
+/// Pro Welcome Checklist & Pricing UI are stripped in cmuxlite.
 enum ProWelcomeChecklistPresenter {
-    static let seenDefaultsKey = "cmux.pro.welcomeChecklist.seen"
-
-    /// Tracks the dedicated welcome workspace so repeated presentations reuse
-    /// and focus it instead of spawning a duplicate workspace each time.
     @MainActor
-    static var workspaceReuseState = ProUpgradeWorkspaceReuseState()
-
-    static func shouldPresentAutomatically(isPro: Bool, seen: Bool) -> Bool {
-        isPro && !seen
-    }
-
-    /// Whether the automatic checklist could plausibly be shown, ignoring the
-    /// Pro status that only a network fetch can determine. Lets callers skip
-    /// the `/api/billing/plan` fetch entirely when the checklist is already
-    /// seen.
-    static func canPresentAutomatically(
-        defaults: UserDefaults = .standard
-    ) -> Bool {
-        !defaults.bool(forKey: seenDefaultsKey)
-    }
-
-    static func consumeAutomaticPresentation(
-        isPro: Bool,
-        defaults: UserDefaults
-    ) -> Bool {
-        let seen = defaults.bool(forKey: seenDefaultsKey)
-        guard shouldPresentAutomatically(isPro: isPro, seen: seen) else {
-            return false
-        }
-        defaults.set(true, forKey: seenDefaultsKey)
-        return true
-    }
-
-    @MainActor
-    static func present() {
-        ProUpgradePresenter.presentProWelcomeWeb()
-    }
-
-    @MainActor
-    static func presentIfNewlyPro(isPro: Bool, defaults: UserDefaults = .standard) {
-        guard consumeAutomaticPresentation(
-            isPro: isPro,
-            defaults: defaults
-        ) else {
-            return
-        }
-        present()
-    }
+    static func present() {}
 }
 
-extension ProUpgradePresenter {
-    /// Opens the in-app "Welcome to cmux Pro" checklist as a chromeless web page in the
-    /// same dedicated workspace surface used for pricing, matching upgrade/pricing.
-    @MainActor
-    static func presentProWelcomeWeb() {
-        let url = decoratedAppWebURL(AuthEnvironment.appProWelcomeURL)
-        guard BrowserAvailabilitySettings.isEnabled() else {
-            NSWorkspace.shared.open(url)
-            return
-        }
-        if presentDedicatedProWelcomeWorkspace(url: url) {
-            return
-        }
-        presentBrowserSplit(url: url, transparentBackground: true)
-    }
+enum NativePricingPlanRefresh {
+    static func refreshForProWelcomeChecklist() async {}
+}
+
+enum ProUpgradePresenter {
+    nonisolated static func upgradeMenuTitle(for tier: CmuxPlanTier) -> String { "" }
+    nonisolated static func upgradeCommandTitle(for tier: CmuxPlanTier) -> String { "" }
 
     @MainActor
-    private static func presentDedicatedProWelcomeWorkspace(url: URL) -> Bool {
-        guard let appDelegate = AppDelegate.shared else { return false }
-        if let workspaceId = ProWelcomeChecklistPresenter.workspaceReuseState.reusableWorkspaceID(
-            exists: { appDelegate.proUpgradeWorkspaceExists(workspaceId: $0) }
-        ) {
-            if appDelegate.focusProUpgradeWorkspace(workspaceId: workspaceId, url: url) {
-                return true
-            }
-            ProWelcomeChecklistPresenter.workspaceReuseState.clear()
-        }
-
-        let title = String(localized: "proWelcome.workspace.title", defaultValue: "Welcome to cmux Pro")
-        guard let workspace = appDelegate.performProUpgradeWorkspaceAction(
-            title: title,
-            url: url,
-            debugSource: "proWelcomeChecklist"
-        ) else {
-            return false
-        }
-        ProWelcomeChecklistPresenter.workspaceReuseState.recordCreatedWorkspace(id: workspace.id)
-        return true
-    }
-
-    /// Builds an app web URL (pricing or Pro welcome) decorated with the current
-    /// Ghostty colors and cmux app/scheme query parameters.
-    @MainActor
-    static func decoratedAppWebURL(_ base: URL) -> URL {
-        decoratedAppWebURL(base, theme: AppWebThemeSnapshot.current())
-    }
+    static var currentUpgradeOffer: CmuxPlanTier? { nil }
 
     @MainActor
-    static func decoratedAppWebURL(_ base: URL, theme: AppWebThemeSnapshot) -> URL {
-        var components = URLComponents(url: base, resolvingAgainstBaseURL: false)
-        var queryItems = components?.queryItems ?? []
-        let browserTheme = theme.browserTheme
-        let themedQueryNames = Set(browserTheme.queryItems.map(\.name))
-        queryItems.removeAll { themedQueryNames.contains($0.name) }
-        queryItems.removeAll { $0.name == "cmux_app" }
-        queryItems.removeAll { $0.name == "cmux_scheme" }
-        queryItems.append(contentsOf: browserTheme.queryItems)
-        queryItems.append(URLQueryItem(name: "cmux_app", value: "1"))
-        queryItems.append(URLQueryItem(name: "cmux_scheme", value: AuthEnvironment.callbackScheme))
-        components?.queryItems = queryItems
-        return components?.url ?? base
-    }
+    static func present(
+        source: ProUpgradeSource,
+        analytics: ProductAnalytics = .app,
+        open: @MainActor (ProUpgradeSource) -> Void = { _ in }
+    ) {}
+
+    @MainActor
+    static func prefetch(source: ProUpgradeSource) {}
+
+    @MainActor
+    static func presentAppPricingWeb(source: ProUpgradeSource) {}
+
+    @MainActor
+    static func presentNativePricingPreview() {}
+
+    @MainActor
+    static func presentCheckout(
+        source: ProUpgradeSource,
+        plan: CheckoutPlan = .pro,
+        analytics: ProductAnalytics = .app
+    ) {}
+
+    @MainActor
+    static func presentBillingPortal() {}
 }

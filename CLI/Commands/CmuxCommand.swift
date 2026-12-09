@@ -184,7 +184,6 @@ struct CmuxCommand: AsyncParsableCommand {
             SessionsCommand.self,
             RecoverCommand.self,
             SessionCommand.self,
-            ImportCommand.self,
             ReviewCommand.self,
             RPCCommand.self,
             MobileCommand.self,

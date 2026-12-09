@@ -1,5 +1,4 @@
 import AppKit
-import CmuxCanvasUI
 import CmuxControlSocket
 import CmuxSettings
 import Foundation
@@ -27,12 +26,7 @@ import CmuxTerminal
 #if DEBUG
 @MainActor
 func debugShowCanvasCommandScrollHint(in workspace: Workspace) -> Bool {
-    guard workspace.layoutMode == .canvas,
-          let rootView = workspace.canvasModel.viewport as? CanvasRootView else {
-        return false
-    }
-    rootView.debugShowCommandScrollHint()
-    return true
+    false
 }
 #endif
 
@@ -84,9 +78,7 @@ extension TerminalController: ControlDebugContext {
         ProWelcomeChecklistPresenter.present()
     }
 
-    func controlDebugShowNativePricing() {
-        ProUpgradePresenter.presentNativePricingPreview()
-    }
+    func controlDebugShowNativePricing() {}
 
     func controlDebugIsTerminalFocused(surfaceArgument: String) -> String {
         isTerminalFocused(surfaceArgument)
@@ -147,16 +139,7 @@ extension TerminalController: ControlDebugContext {
     func controlDebugShowCanvasCommandScrollHint(
         routing: ControlRoutingSelectors
     ) -> ControlCanvasActionResolution {
-        guard let workspace = resolveCanvasWorkspace(routing: routing) else {
-            return .workspaceNotFound
-        }
-        guard workspace.layoutMode == .canvas else {
-            return .notCanvasMode
-        }
-        guard debugShowCanvasCommandScrollHint(in: workspace) else {
-            return .viewportUnavailable
-        }
-        return .ok(mode: workspace.layoutMode.rawValue)
+        .notCanvasMode
     }
 
     // MARK: - debug.type

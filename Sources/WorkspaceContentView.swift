@@ -463,17 +463,7 @@ struct WorkspaceContentView: View {
         }
 
         Group {
-            if isCanvas {
-                WorkspaceCanvasHostView(
-                    workspace: workspace,
-                    isWorkspaceVisible: isWorkspaceVisible,
-                    isWorkspaceInputActive: isWorkspaceInputActive,
-                    portalPriority: workspacePortalPriority,
-                    appearance: appearance, windowAppearance: windowAppearance
-                )
-            } else {
-                bonsplitView
-            }
+            bonsplitView
         }
         .overlay {
             if workspace.isManagedCloudVMWorkspace {

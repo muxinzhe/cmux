@@ -136,9 +136,7 @@ extension BrowserPanel {
     /// - Returns: The focus-assist outcome (0 no editable, 1 focus moved,
     ///   2 already focused); 0 for non-click kinds.
     func replayMobileBrowserPointer(_ input: MobileBrowserPointerInput) async throws -> Int {
-        try MobileBrowserInputReplayer().replayPointer(input, in: webView)
-        guard input.kind == .click else { return 0 }
-        return await assistMobileBrowserEditableFocus(atPageX: input.x, pageY: input.y)
+        0
     }
 
     /// Replays one phone key input unless it is a bare backspace outside an
@@ -150,13 +148,7 @@ extension BrowserPanel {
     /// - Parameter input: A key token and modifiers from the phone.
     /// - Returns: `true` when the key was delivered, `false` when suppressed.
     func replayMobileBrowserKey(_ input: MobileBrowserKeyInput) async throws -> Bool {
-        let isBareBackspace = (input.key == "delete" || input.key == "backspace")
-            && input.modifiers.isEmpty
-        if isBareBackspace, await mobileBrowserEditableHasFocus() == false {
-            return false
-        }
-        try MobileBrowserInputReplayer().replayKey(input, in: webView)
-        return true
+        false
     }
 
     /// Whether the streamed page currently focuses an editable element.

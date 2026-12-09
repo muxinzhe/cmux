@@ -6733,16 +6733,6 @@ struct CMUXCLI {
             return
         }
 
-        if command == "import" {
-            try runImport(
-                commandArgs: commandArgs,
-                jsonOutput: jsonOutput,
-                socketPath: resolvedSocketPath,
-                explicitPassword: socketPasswordArg
-            )
-            return
-        }
-
         if command == "claude-teams" {
             try runClaudeTeams(
                 commandArgs: commandArgs,

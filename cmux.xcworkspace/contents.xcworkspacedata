@@ -178,12 +178,6 @@
          location = "group:CmuxBrowser">
       </FileRef>
       <FileRef
-         location = "group:CmuxCanvas">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxCanvasUI">
-      </FileRef>
-      <FileRef
          location = "group:CmuxCloud">
       </FileRef>
       <FileRef
@@ -311,9 +305,6 @@
       </FileRef>
       <FileRef
          location = "group:CmuxTerminalCore">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxTerminalImport">
       </FileRef>
       <FileRef
          location = "group:CmuxTerminalSharing">
