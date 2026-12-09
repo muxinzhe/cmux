@@ -1,5 +1,4 @@
 import AppKit
-import CmuxFeedback
 import Foundation
 
 @MainActor

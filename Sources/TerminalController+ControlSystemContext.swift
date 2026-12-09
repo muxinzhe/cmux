@@ -1,7 +1,6 @@
 import AppKit
 import Bonsplit
 import CmuxControlSocket
-import CmuxFeedback
 import CmuxWorkspaces
 import Foundation
 

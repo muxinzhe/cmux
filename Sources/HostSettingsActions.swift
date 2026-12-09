@@ -974,10 +974,7 @@ final class HostSettingsActions: SettingsHostActions {
     }
 
     func irohSettingsController() -> (any CmxIrohSettingsControlling)? {
-        // Exactly one runtime owns the transport slot (gated in
-        // MobileHostService.configure); Settings must read the same one, or
-        // the Networking section reports the dormant stack's stale state.
-        return MobileHostIrxRuntime.shared
+        nil
     }
 
     /// Maps the host's ``MobileHostServiceStatus`` into the settings package's

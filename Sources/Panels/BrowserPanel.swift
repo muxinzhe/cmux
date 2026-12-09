@@ -2562,30 +2562,7 @@ final class BrowserPanel: Panel, ObservableObject {
     /// Owns the toolbar-triggered Design Mode transition so a disappearing
     /// browser surface can cancel the in-flight operation.
     var designModeToolbarToggleTask: Task<Void, Never>?
-    lazy var designModeController = BrowserDesignModeController(
-        surfaceID: id,
-        script: BrowserDesignModeScript(),
-        promptFormatter: BrowserDesignModePromptFormatter(),
-        artifactStore: BrowserDesignModeArtifactStore(
-            directory: FileManager.default.temporaryDirectory
-                .appendingPathComponent("cmux-browser-design-mode", isDirectory: true)
-        ),
-        javaScriptEvaluator: BrowserDesignModeJavaScriptEvaluator(),
-        screenshotEvaluator: BrowserDesignModeScreenshotEvaluator(),
-        canEnable: { [weak self] in self?.shouldRenderWebView == true
-                && self?.isMainFrameProvisionalNavigationActive == false
-                && self?.webView.url != nil
-        },
-        clipboardWriter: { prompt in
-            GhosttyApp.terminalPasteboard.writeString(
-                prompt,
-                to: .general
-            )
-        },
-        onActivityChanged: { [weak self] in
-            self?.handleDesignModeActivityChanged()
-        }
-    )
+    lazy var designModeController = BrowserDesignModeController(surfaceID: id)
 
     /// Reacts to design-mode phase changes. Kept out of the lazy
     /// `designModeController` initializer: referencing the property inside

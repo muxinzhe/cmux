@@ -1,11 +1,15 @@
+import AppKit
+import CmuxAuthRuntime
 import CmuxCloud
 import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
-import AppKit
+import CmuxTerminal
 import Foundation
+import Observation
+import SwiftUI
 
-/// The executable's construction boundary for device preferences, discovery, and Settings actions.
+/// Disabled Devices/Hive stubs in cmuxlite.
 @MainActor
 struct MacDevicesComposition {
     let defaultsStore: UserDefaultsSettingsStore
@@ -14,57 +18,140 @@ struct MacDevicesComposition {
     let settingsActions: ComputersSettingsActions
 
     init(defaults: UserDefaults, catalog: SettingCatalog) {
-        let store = UserDefaultsSettingsStore(defaults: defaults, migrating: catalog.all)
-        let keys = catalog.devices
-        let policy = ManagedDevicePolicy(defaults: defaults)
-        let access = DevicesAccessCoordinator(
-            read: { preference in
-                store.initialValue(for: preference == .discovery ? keys.discoveryEnabled : keys.incomingAccessEnabled)
-            },
-            write: { preference, enabled in
-                await store.set(enabled, for: preference == .discovery ? keys.discoveryEnabled : keys.incomingAccessEnabled)
-            },
-            canChange: { preference in
-                DevicesFeature.isAvailable(defaults: defaults, policy: policy)
-                    && !(preference == .discovery ? policy.isDeviceDiscoveryDisabled : policy.isIncomingDeviceAccessDisabled)
-            },
-            confirmIncomingAccess: {
-                await DeviceDiscoverabilityConfirmation().confirm(in: NSApp.keyWindow ?? NSApp.mainWindow)
-            }
-        )
-        let preferences = DevicesPreferencesModel(store: store, access: access)
-        preferences.start()
-        let registry = DeviceSurfaceProviderRegistry(
-            preferences: preferences,
-            // Link events share the transport journal, so one JSONL file holds
-            // the dial, the admission verdict, and the row's resulting state.
-            diagnostics: DeviceLinkDiagnostics(journal: MobileHostIrxRuntime.journal),
-            makeAutomaticClient: { identity, teamID in
-                MobileHostIrxRuntime.shared.makeDeviceClient(identity: identity, teamID: teamID)
-            },
-            allowsAutomaticConnections: {
-                DevicesFeature.isEnabled && ManagedIrohNetworkingPolicy.isEnabled
-            }
-        )
-        let computers = HiveComputersService(registry: registry, openSidebar: { instance in
-            AppDelegate.shared?.openDevicesSidebarAndReveal(instance: instance, registry: registry)
-        })
-        self.defaultsStore = store
-        self.registry = registry
-        self.computers = computers
+        self.defaultsStore = UserDefaultsSettingsStore(defaults: defaults, migrating: catalog.all)
+        self.registry = DeviceSurfaceProviderRegistry()
+        self.computers = HiveComputersService()
         self.settingsActions = ComputersSettingsActions(
-            updates: { computers.updates() },
-            refresh: { await computers.refresh() },
-            pair: { await computers.pair($0) },
-            open: { await computers.open($0) },
-            unpair: { await computers.unpair($0) },
-            setDiscoveryEnabled: { await preferences.setDiscoveryEnabled($0) },
-            setIncomingAccessEnabled: { await preferences.setIncomingAccessEnabled($0) },
-            setHidden: { id, hidden in
-                guard let instance = SurfaceDeviceInstanceID(wireValue: id) else { return }
-                await preferences.setHidden(instance, hidden: hidden)
-            },
-            showPairing: { MobilePairingWindowController.shared.show() }
+            updates: { AsyncStream { $0.finish() } },
+            refresh: {},
+            pair: { _ in nil },
+            open: { _ in },
+            unpair: { _ in },
+            setDiscoveryEnabled: { _ in },
+            setIncomingAccessEnabled: { _ in },
+            setHidden: { _, _ in },
+            showPairing: {}
         )
     }
+}
+
+enum DevicesFeature {
+    static var isEnabled: Bool { false }
+    static func isAvailable(defaults: UserDefaults = .standard, cloudEnabled: Bool? = nil) -> Bool { false }
+    static func localOptIn(defaults: UserDefaults = .standard) -> Bool { false }
+}
+
+@MainActor
+final class DeviceLinkDiagnostics {
+    var events: [DeviceLinkDiagnosticEvent] { [] }
+    var journalPath: String? { nil }
+    func reportText() -> String { "" }
+    init() {}
+}
+
+struct DeviceLinkDiagnosticEvent: Identifiable {
+    let id = UUID()
+}
+
+@MainActor
+@Observable
+final class DevicesPreferencesModel {
+    var discoveryEnabled = false
+    var incomingAccessEnabled = false
+    var hiddenMacIDs: Set<String> = []
+
+    func setHidden(_ instance: SurfaceDeviceInstanceID, hidden: Bool) async {}
+    func setDiscoveryEnabled(_ enabled: Bool) async {}
+    func setIncomingAccessEnabled(_ enabled: Bool) async {}
+}
+
+@MainActor
+final class DeviceSurfaceProviderRegistry {
+    static let revealDeviceNotification = Notification.Name("cmux.devices.revealDevice")
+    let diagnostics = DeviceLinkDiagnostics()
+    let preferences = DevicesPreferencesModel()
+
+    func configure(auth: AuthCoordinator, catalog: SurfaceCatalog, authorization: HiveComputersService) {}
+    func evaluate() {}
+    func reveal(instance: SurfaceDeviceInstanceID, windowID: UUID) {}
+}
+
+@MainActor
+final class HiveComputersService {
+    func configure(auth: AuthCoordinator) {}
+}
+
+@MainActor
+@Observable
+final class DevicesPanelViewModel {
+    var preferences: DevicesPreferencesModel? { nil }
+    var revealRequest: CloudTreeRevealRequest? { nil }
+    var isRefreshing = false
+
+    init(registry: DeviceSurfaceProviderRegistry? = nil, windowID: UUID? = nil) {}
+    func start() {}
+    func refresh() {}
+    func consumePendingReveal() {}
+    func needsPairing(_ machine: SurfaceMachineID) -> Bool { false }
+}
+
+struct DevicesSidebarControls: View {
+    let discoveryEnabled: Bool
+    let incomingAccessEnabled: Bool
+    let discoveryManaged: Bool
+    let incomingAccessManaged: Bool
+    let unavailable: Bool
+    let setDiscovery: (Bool) -> Void
+    let setIncomingAccess: (Bool) -> Void
+
+    var body: some View { EmptyView() }
+}
+
+@MainActor
+@Observable
+final class DeviceTerminalAttachmentStatus {
+    private(set) var isConnected = false
+    private(set) var isConnecting = false
+    private(set) var isDismissed = false
+    @ObservationIgnored var onRetry: (() -> Void)?
+    @ObservationIgnored var onChange: (() -> Void)?
+
+    func update(connected: Bool, connecting: Bool) {
+        isConnected = connected
+        isConnecting = connecting
+        onChange?()
+    }
+    func dismiss() { isDismissed = true; onChange?() }
+    func retry() { isDismissed = false; onRetry?(); onChange?() }
+    var presentation: CloudTerminalReconnectOverlayPolicy.Presentation? { nil }
+}
+
+final class DeviceTerminalInputRouter: Sendable {
+    func enqueue(_ input: TerminalManualInput) {}
+}
+
+enum DeviceWorkspaceLayoutHost {
+    static let externalGeometryKey = "cmux.deviceWorkspaceLayout.externalGeometry"
+    static let layoutGeometryKey = "cmux.deviceWorkspaceLayout.layoutGeometry"
+}
+
+@MainActor
+final class DeviceWorkspaceCreationCoordinator {
+    func start(on machine: SurfaceMachineID, in manager: TabManager) -> Bool { false }
+}
+
+@MainActor
+func makeDeviceWorkspaceCreationCoordinator(
+    operations: CloudWorkspaceOperationController,
+    catalog: SurfaceCatalog
+) -> DeviceWorkspaceCreationCoordinator {
+    DeviceWorkspaceCreationCoordinator()
+}
+
+extension SurfaceCatalog {
+    func reconcileDeviceNames(on machine: SurfaceMachineID) {}
+}
+
+extension Workspace {
+    var deviceMachineForNewWorkspace: SurfaceMachineID? { nil }
 }

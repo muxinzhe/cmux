@@ -217,9 +217,6 @@
          location = "group:CmuxExtensionKit">
       </FileRef>
       <FileRef
-         location = "group:CmuxFeedback">
-      </FileRef>
-      <FileRef
          location = "group:CmuxFilePreviewCore">
       </FileRef>
       <FileRef
@@ -230,9 +227,6 @@
       </FileRef>
       <FileRef
          location = "group:CmuxHerdrResume">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxHive">
       </FileRef>
       <FileRef
          location = "group:CmuxMemoryPressure">

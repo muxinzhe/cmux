@@ -2,6 +2,7 @@ import CMUXAuthCore
 import CMUXMobileCore
 import CmuxAuthRuntime
 import CmuxProductAnalytics
+import SwiftUI
 import CmuxFoundation
 import CmuxCloud
 import AppKit
@@ -245,4 +246,19 @@ enum ProUpgradePresenter {
 
     @MainActor
     static func presentBillingPortal() {}
+}
+
+struct FeedbackComposerSettings: Sendable {
+    let storedEmailKey = "cmux.feedback.email"
+    init() {}
+}
+
+struct FeedbackComposerBridge: Sendable {
+    init() {}
+    @MainActor
+    func openComposer(in window: NSWindow? = nil) {}
+}
+
+struct SidebarFeedbackComposerSheet: View {
+    var body: some View { EmptyView() }
 }

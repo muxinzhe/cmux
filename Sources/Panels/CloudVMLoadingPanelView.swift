@@ -1,6 +1,5 @@
 import SwiftUI
 import CmuxAppKitSupportUI
-import CmuxFeedback
 
 struct CloudVMLoadingPanelView: View {
     @ObservedObject var panel: CloudVMLoadingPanel
