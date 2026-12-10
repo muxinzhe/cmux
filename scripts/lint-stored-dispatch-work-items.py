@@ -146,14 +146,6 @@ ALLOWANCES = (
         1,
         "state-queue-owned watchdog whose queued closure weakly captures the client",
     ),
-    Allowance(
-        "CLI/cmux.swift",
-        "keepaliveTimeoutWorkItem",
-        "DispatchWorkItem?",
-        "member:CMUXCLI.VMPtyWebSocketBridge",
-        1,
-        "send-queue-owned watchdog whose queued closure weakly captures the bridge",
-    ),
 )
 
 

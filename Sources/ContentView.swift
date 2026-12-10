@@ -3549,9 +3549,6 @@ struct ContentView: View {
         })
 
         view = AnyView(view.ignoresSafeArea().overlay(WindowContentOverlayBrowserHost()))
-        view = AnyView(view.sheet(isPresented: $isFeedbackComposerPresented) {
-            SidebarFeedbackComposerSheet()
-        })
 
         view = AnyView(view.onDisappear {
             sidebarState.removeVisibilityWillChangeHandler(ownerId: windowId)
@@ -7448,7 +7445,7 @@ struct ContentView: View {
         }
         snapshot.setString(
             CommandPaletteContextKeys.accountUpgradeOffer,
-            Self.commandPaletteUpgradeOfferValue(ProUpgradePresenter.currentUpgradeOffer)
+            Self.commandPaletteUpgradeOfferValue(nil)
         )
 
         let focusedDock = AppDelegate.shared?.focusedDockStoreForShortcut(
@@ -16016,15 +16013,6 @@ private struct SidebarHelpMenuButton: View {
                 accessibilityIdentifier: "SidebarHelpMenuOptionWelcome",
                 isExternalLink: false
             )
-            if let offer = ProUpgradePresenter.currentUpgradeOffer {
-                helpOptionButton(
-                    title: ProUpgradePresenter.upgradeMenuTitle(for: offer),
-                    action: .upgrade,
-                    accessibilityIdentifier: "SidebarHelpMenuOptionUpgrade",
-                    isExternalLink: false,
-                    trailingSystemImage: "sparkles"
-                )
-            }
             helpOptionButton(
                 title: String(localized: "menu.app.settings", defaultValue: "Settings…"),
                 action: .settings,
@@ -16161,7 +16149,7 @@ private struct SidebarHelpMenuButton: View {
                 }
             }
         case .upgrade:
-            ProUpgradePresenter.present(source: .sidebarHelpMenu)
+            break
         case .importBrowserData:
             isPopoverPresented = false
             DispatchQueue.main.async {

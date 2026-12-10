@@ -291,10 +291,17 @@ extension TerminalController {
                 captureDeadline - ProcessInfo.processInfo.systemUptime
             guard remainingBudget > 0 else { break }
             do {
-                let image = try await BrowserScreenshotWebViewSnapshotter.captureVisibleViewport(
-                    from: webView,
-                    timeout: min(2, remainingBudget)
-                )
+                let image: NSImage = try await withCheckedThrowingContinuation { continuation in
+                    webView.takeSnapshot(with: nil) { image, error in
+                        if let error {
+                            continuation.resume(throwing: error)
+                        } else if let image {
+                            continuation.resume(returning: image)
+                        } else {
+                            continuation.resume(throwing: NSError(domain: "cmux.screenshot", code: -1))
+                        }
+                    }
+                }
                 guard !Task.isCancelled else { return nil }
                 var proposedRect = NSRect(origin: .zero, size: image.size)
                 guard let cgImage = image.cgImage(

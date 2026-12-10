@@ -78,9 +78,7 @@ struct CloudVMLoadingPanelView: View {
                             .buttonStyle(.borderedProminent)
                             .controlSize(.small)
 
-                            Button {
-                                FeedbackComposerBridge().openComposer()
-                            } label: {
+                            Button {} label: {
                                 Label(
                                     String(localized: "panel.cloudVM.loading.failed.feedback", defaultValue: "Send Feedback"),
                                     systemImage: "bubble.left.and.text.bubble.right"

@@ -8,16 +8,16 @@ struct ProBadgeActions {
     static let source = ProUpgradeSource.sidebarBadge
 
     var analytics: ProductAnalytics = .app
-    var openPricing: @MainActor (ProUpgradeSource) -> Void = { ProUpgradePresenter.presentAppPricingWeb(source: $0) }
+    var openPricing: @MainActor (ProUpgradeSource) -> Void = { _ in }
 
     /// The badge is on screen.
     func appeared() {
         analytics.track(.upgradeShown(Self.source))
     }
 
-    /// The badge was clicked: records the click with its source and opens pricing.
+    /// The badge was clicked: no-op in cmuxlite.
     func upgrade() {
-        ProUpgradePresenter.present(source: Self.source, analytics: analytics, open: openPricing)
+        openPricing(Self.source)
     }
 
     /// The badge's X hid it.

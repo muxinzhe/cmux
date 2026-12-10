@@ -26,12 +26,11 @@ final class CloudWorkspaceOperationController {
         availabilityObservers = [
             RightSidebarBetaFeatureSettings.didChangeNotification,
             .cmuxFeatureFlagsDidChange,
-            .cmuxCloudVMAccessDidEnd,
-            .cmuxCloudTeamScopeDidChange
+            .cmuxCloudVMAccessDidEnd
         ].map { name in
             notificationCenter.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 MainActor.assumeIsolated {
-                    guard name == .cmuxCloudVMAccessDidEnd || name == .cmuxCloudTeamScopeDidChange || self?.isAvailable() != true else { return }
+                    guard name == .cmuxCloudVMAccessDidEnd || self?.isAvailable() != true else { return }
                     self?.cancelAll()
                 }
             }

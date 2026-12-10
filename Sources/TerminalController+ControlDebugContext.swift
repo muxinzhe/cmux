@@ -74,9 +74,7 @@ extension TerminalController: ControlDebugContext {
         return workspace.id
     }
 
-    func controlDebugShowProWelcomeChecklist() {
-        ProWelcomeChecklistPresenter.present()
-    }
+    func controlDebugShowProWelcomeChecklist() {}
 
     func controlDebugShowNativePricing() {}
 

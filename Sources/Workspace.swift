@@ -12959,7 +12959,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     private func browserPortalReady(for browserPanel: BrowserPanel) -> Bool {
         browserPortalAnchorReady(for: browserPanel) &&
             browserPanel.webView.window != nil &&
-            browserPanel.webView.cmuxBrowserViewportAttachmentSuperview != nil &&
+            browserPanel.webView.superview != nil &&
             BrowserWindowPortalRegistry.isWebView(browserPanel.webView, boundTo: browserPanel.portalAnchorView)
     }
 
@@ -13410,7 +13410,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 anchorView.bounds.height > 1
             if !anchorReady ||
                 browserPanel.webView.window == nil ||
-                browserPanel.webView.cmuxBrowserViewportAttachmentSuperview == nil ||
+                browserPanel.webView.superview == nil ||
                 !BrowserWindowPortalRegistry.isWebView(browserPanel.webView, boundTo: anchorView) {
                 return true
             }

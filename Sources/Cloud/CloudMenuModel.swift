@@ -66,7 +66,7 @@ final class CloudMenuModel {
         self.pinStore = pinStore
         self.scope = scope ?? { pinStore()?.scopeIdentifier }
         self.mainMenu = mainMenu
-        observers = [Notification.Name.cmuxCloudVMAccessDidEnd, .cmuxCloudTeamScopeDidChange].map { name in
+        observers = [Notification.Name.cmuxCloudVMAccessDidEnd].map { name in
             center.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
                 // Posted on the main queue by the auth and team-scope owners.
                 MainActor.assumeIsolated { self?.reset() }

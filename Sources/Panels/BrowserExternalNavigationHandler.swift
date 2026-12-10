@@ -119,7 +119,7 @@ struct BrowserExternalNavigationHandler {
         if BrowserURLAllowlistPolicy.trustedInternalSchemes.contains(scheme) {
             return true
         }
-        return BrowserAuthCallbackNavigationPolicy.shouldBlockExternalNavigation(url)
+        return false
     }
 
     /// Maps the browser-only remote loopback alias back to its user-visible URL.

@@ -536,7 +536,8 @@ extension TerminalController: ControlSystemContext {
                 }
             }
 
-            FeedbackComposerBridge().openComposer(in: targetWindow)
+            _ = targetWindow
+            // Feedback composer removed in cmuxlite.
         }
     }
 

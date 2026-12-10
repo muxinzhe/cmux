@@ -31,7 +31,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
     /// Pasteboard type of sidebar workspace reorder drags.
     private static let sidebarTabReorderType = NSPasteboard.PasteboardType("com.cmux.sidebar-tab-reorder")
 
-    public var browserViewportModel: BrowserViewportModel?
     public var onBrowserViewportHierarchyChanged: (() -> Void)?
 
     /// One-shot app-owned internal navigations (file/data/blob/etc.) that
@@ -1036,9 +1035,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
         if event.modifierFlags.contains(.control) {
             contextMenuCapturedLink = nil
         }
-        // A person's click that opens a context menu always gets it, even if
-        // an automated click earlier left a suppression pending.
-        automationContextMenuSuppression.noteUserMouseDown(event)
         performBrowserClickFocusHandoff {
             super.mouseDown(with: event)
         }
@@ -1051,9 +1047,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
     public override func rightMouseDown(with event: NSEvent) {
         if !browserNativeInputDeliveryOwner.isDispatchActive { onPhysicalUserInteraction?() }
         contextMenuCapturedLink = nil
-        // A physical right click always gets its menu, even if an automated
-        // click earlier left a suppression pending (page prevented it).
-        automationContextMenuSuppression.noteUserMouseDown(event)
         super.rightMouseDown(with: event)
     }
 
@@ -2273,12 +2266,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
 
     public override func willOpenMenu(_ menu: NSMenu, with event: NSEvent) {
         super.willOpenMenu(menu, with: event)
-        if consumeAutomationContextMenuSuppression() {
-            // An automated right click fires the page's contextmenu event but
-            // must not open cmux's native menu: with no items AppKit shows nothing.
-            menu.removeAllItems()
-            return
-        }
         lastContextMenuPoint = convert(event.locationInWindow, from: nil)
         lastContextMenuOpenUptime = ProcessInfo.processInfo.systemUptime
         lastContextMenuOpenEventTimestamp = event.timestamp

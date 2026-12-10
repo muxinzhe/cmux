@@ -102,9 +102,7 @@ extension HostSettingsActions {
         _ = AppDelegate.shared?.focusRightSidebarInActiveMainWindow(mode: .machines)
     }
 
-    func openCloudMachinesBilling() {
-        ProUpgradePresenter.present(source: .settingsCloudMachines)
-    }
+    func openCloudMachinesBilling() {}
 
     func openCloudVPNSetup() {
         AppDelegate.shared?.openCloudVPNSetup(bringWindowForward: true)

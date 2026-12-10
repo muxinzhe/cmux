@@ -5,7 +5,7 @@ import Foundation
 final class MenuBarProfilingProgressWindowController: NSWindowController {
     static let shared = MenuBarProfilingProgressWindowController()
 
-    let feedbackSettings = FeedbackComposerSettings()
+    let storedEmailKey = "cmux.feedback.email"
     let titleLabel = NSTextField(labelWithString: "")
     let countdownLabel = NSTextField(labelWithString: "")
     let detailLabel = NSTextField(wrappingLabelWithString: "")

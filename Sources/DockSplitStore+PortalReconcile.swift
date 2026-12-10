@@ -362,7 +362,7 @@ extension DockSplitStore {
     func dockBrowserPortalReady(_ browser: BrowserPanel) -> Bool {
         dockBrowserPortalAnchorReady(browser.portalAnchorView) &&
             browser.webView.window != nil &&
-            browser.webView.cmuxBrowserViewportAttachmentSuperview != nil &&
+            browser.webView.superview != nil &&
             BrowserWindowPortalRegistry.isWebView(browser.webView, boundTo: browser.portalAnchorView)
     }
 

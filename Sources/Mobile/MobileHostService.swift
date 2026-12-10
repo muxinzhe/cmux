@@ -4,10 +4,7 @@ import CMUXMobileCore
 import CmuxAgentChat
 import CmuxAuthRuntime
 import CmuxGit
-import CmuxIrohTransport
-import CmuxIrxTransport
 import CmuxMobileHost
-import CmuxMobileTransport
 import CmuxSettings
 import CmuxTerminalCore
 import CmuxWorkspaces
@@ -165,7 +162,7 @@ actor MobileHostIrohArtifactTransferRegistry {
 
 enum MobileHostConnectionAuthorizationContext: Equatable, Sendable {
     case stackBearer
-    case irohAdmission(CmxIrohAdmittedPeer)
+    case irohAdmission(String)
 }
 
 struct MobileHostRPCExecutionContext: Sendable {
@@ -178,18 +175,19 @@ struct MobileHostRPCExecutionContext: Sendable {
     }
 }
 
+struct DisabledIrxJournal: Sendable {
+    func record(_ category: String, _ event: String, _ fields: [String: String] = [:]) {
+        _ = (category, event, fields)
+    }
+}
+
 @MainActor
 final class MobileHostIrxRuntime {
     static let shared = MobileHostIrxRuntime()
     nonisolated static let pathModeDefaultsKey = "cmux.iroh.v2.path-mode"
-    nonisolated static let journal = IrxJournal(
-        subsystem: "dev.cmux",
-        category: "irx-host",
-        journalFileURL: URL(fileURLWithPath: "/tmp/cmux-irx-journal-mac-disabled.jsonl")
-    )
+    nonisolated static let journal = DisabledIrxJournal()
 
     func beginSignOutPreparation() {}
-    func setIrohDebugTransportVerificationMode(_ mode: CmxIrohTransportVerificationMode) async {}
 }
 
 @MainActor
