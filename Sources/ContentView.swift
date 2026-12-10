@@ -2167,6 +2167,32 @@ struct ContentView: View {
 
                     Spacer()
 
+                    if !rightSidebarVisible {
+                        Button {
+                            if AppDelegate.shared?.toggleRightSidebarInActiveMainWindow(preferredWindow: observedWindow) != true {
+                                fileExplorerState.toggle()
+                            }
+                        } label: {
+                            HeaderChromeIconStyle.symbol("sidebar.right")
+                        }
+                        .buttonStyle(RightSidebarHeaderIconButtonStyle())
+                        .environment(\.colorScheme, appearance.chromeColorScheme)
+                        .frame(
+                            width: RightSidebarChromeMetrics.headerControlSize,
+                            height: RightSidebarChromeMetrics.headerControlSize
+                        )
+                        .safeHelp(
+                            KeyboardShortcutSettings.Action.toggleRightSidebar.tooltip(
+                                String(localized: "rightSidebar.toggle.tooltip", defaultValue: "Toggle right sidebar")
+                            )
+                        )
+                        .accessibilityLabel(
+                            String(localized: "titlebar.rightSidebar.accessibilityLabel", defaultValue: "Toggle Right Sidebar")
+                        )
+                        .accessibilityIdentifier("titlebarControl.toggleRightSidebar")
+                        .titlebarInteractiveControl()
+                    }
+
                 }
                 .frame(height: titlebarContentHeight)
                 .padding(.top, 2)

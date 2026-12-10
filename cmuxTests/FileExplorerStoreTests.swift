@@ -1085,6 +1085,144 @@ struct FileExplorerStoreTests {
         store.expand(node: node)
         #expect(!(store.isExpanded(node)))
     }
+
+    @Test
+    func testSortedChildrenCachesPresortedAndRecomputesOnDirectMutation() {
+        let parent = FileExplorerNode(name: "root", path: "/root", isDirectory: true)
+        let dir = FileExplorerNode(name: "alpha", path: "/root/alpha", isDirectory: true)
+        let file = FileExplorerNode(name: "beta.swift", path: "/root/beta.swift", isDirectory: false)
+        parent.setPresortedChildren([dir, file])
+        #expect(parent.sortedChildren?.map(\.name) == ["alpha", "beta.swift"])
+
+        let zFile = FileExplorerNode(name: "zeta.txt", path: "/root/zeta.txt", isDirectory: false)
+        let aDir = FileExplorerNode(name: "aardvark", path: "/root/aardvark", isDirectory: true)
+        parent.children = [zFile, aDir]
+        #expect(parent.sortedChildren?.map(\.name) == ["aardvark", "zeta.txt"])
+    }
+
+    @Test
+    func testCollapseAllClearsExpandedPathsAndBumpsRevision() {
+        let store = FileExplorerStore()
+        let dirA = FileExplorerNode(name: "a", path: "/project/a", isDirectory: true)
+        let dirB = FileExplorerNode(name: "b", path: "/project/b", isDirectory: true)
+        dirA.setPresortedChildren([])
+        dirB.setPresortedChildren([])
+
+        store.expand(node: dirA)
+        store.expand(node: dirB)
+        #expect(store.expandedPaths == ["/project/a", "/project/b"])
+        let beforeRevision = store.collapseAllRevision
+
+        store.collapseAll()
+        #expect(store.expandedPaths.isEmpty)
+        #expect(store.collapseAllRevision == beforeRevision &+ 1)
+
+        // Calling collapseAll again when already collapsed is a no-op.
+        store.collapseAll()
+        #expect(store.collapseAllRevision == beforeRevision &+ 1)
+    }
+
+    @Test
+    func testRefreshInPlacePreservesExistingNodesAndUpdatesChangesWithoutClearingRoot() async throws {
+        let provider = MockFileExplorerProvider()
+        provider.listings["/home/user/project"] = .success([
+            FileExplorerEntry(name: "src", path: "/home/user/project/src", isDirectory: true),
+            FileExplorerEntry(name: "README.md", path: "/home/user/project/README.md", isDirectory: false),
+        ])
+
+        let store = FileExplorerStore()
+        store.setProviderForTesting(provider)
+        store.setRootPath("/home/user/project")
+
+        try await waitFor("initial root loaded") { store.rootNodes.count == 2 }
+        let originalSrcNode = try #require(store.node(forPath: "/home/user/project/src"))
+        let revisionAfterInitialLoad = store.contentRevision
+
+        provider.listings["/home/user/project"] = .success([
+            FileExplorerEntry(name: "src", path: "/home/user/project/src", isDirectory: true),
+            FileExplorerEntry(name: "README.md", path: "/home/user/project/README.md", isDirectory: false),
+            FileExplorerEntry(name: "NewFile.swift", path: "/home/user/project/NewFile.swift", isDirectory: false),
+        ])
+
+        store.refreshInPlace()
+        // Tree stays visible (never wiped to empty or loading spinner).
+        #expect(!store.isRootLoading)
+        #expect(store.rootNodes.count == 2)
+
+        try await waitFor("in-place refresh applied") { store.rootNodes.count == 3 }
+        #expect(store.contentRevision == revisionAfterInitialLoad + 1)
+        #expect(store.node(forPath: "/home/user/project/src") === originalSrcNode)
+        #expect(store.rootNodes.map(\.name) == ["src", "NewFile.swift", "README.md"])
+    }
+
+    @Test
+    func testLocalProviderDetectsFileAndDirectorySymlinks() async throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-symlink-test-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+        try FileManager.default.createDirectory(at: rootURL, withIntermediateDirectories: true)
+
+        let targetDir = rootURL.appendingPathComponent("RealDir", isDirectory: true)
+        try FileManager.default.createDirectory(at: targetDir, withIntermediateDirectories: true)
+        let targetFile = rootURL.appendingPathComponent("CLAUDE.md")
+        try "hello".write(to: targetFile, atomically: true, encoding: .utf8)
+
+        let dirLink = rootURL.appendingPathComponent("LinkedDir")
+        let fileLink = rootURL.appendingPathComponent("AGENTS.md")
+        try FileManager.default.createSymbolicLink(at: dirLink, withDestinationURL: targetDir)
+        try FileManager.default.createSymbolicLink(at: fileLink, withDestinationURL: targetFile)
+
+        let provider = LocalFileExplorerProvider()
+        let entries = try await provider.listDirectory(path: rootURL.path, showHidden: true)
+        let byName = Dictionary(uniqueKeysWithValues: entries.map { ($0.name, $0) })
+
+        #expect(byName["RealDir"]?.isDirectory == true)
+        #expect(byName["RealDir"]?.isSymlink == false)
+        #expect(byName["LinkedDir"]?.isDirectory == true)
+        #expect(byName["LinkedDir"]?.isSymlink == true)
+        #expect(byName["CLAUDE.md"]?.isDirectory == false)
+        #expect(byName["CLAUDE.md"]?.isSymlink == false)
+        #expect(byName["AGENTS.md"]?.isDirectory == false)
+        #expect(byName["AGENTS.md"]?.isSymlink == true)
+    }
+
+    @Test
+    func testIconResolverMapsFileTypesAndGitBadges() {
+        let swiftSpec = FileExplorerIconResolver.resolveSpec(
+            name: "ContentView.swift",
+            isDirectory: false,
+            isExpanded: false,
+            style: .highDensity
+        )
+        #expect(swiftSpec.symbolName == "swift")
+
+        let gitignoreSpec = FileExplorerIconResolver.resolveSpec(
+            name: ".gitignore",
+            isDirectory: false,
+            isExpanded: false,
+            style: .highDensity
+        )
+        #expect(gitignoreSpec.symbolName == "arrow.triangle.branch")
+
+        let closedFolder = FileExplorerIconResolver.resolveSpec(
+            name: "Sources",
+            isDirectory: true,
+            isExpanded: false,
+            style: .highDensity
+        )
+        let openFolder = FileExplorerIconResolver.resolveSpec(
+            name: "Sources",
+            isDirectory: true,
+            isExpanded: true,
+            style: .highDensity
+        )
+        #expect(closedFolder.symbolName == "folder.fill")
+        #expect(openFolder.symbolName == "folder")
+
+        #expect(FileExplorerIconResolver.gitBadgeText(for: .modified, isDirectory: false) == "M")
+        #expect(FileExplorerIconResolver.gitBadgeText(for: .untracked, isDirectory: false) == "U")
+        #expect(FileExplorerIconResolver.gitBadgeText(for: .modified, isDirectory: true) == "●")
+    }
 }
 
 @MainActor

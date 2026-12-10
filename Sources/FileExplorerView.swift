@@ -74,8 +74,8 @@ struct FileExplorerPanelView: NSViewRepresentable {
         context.coordinator.onContainerChange = onContainerChange
         context.coordinator.onContainerChange?(container)
         container.updateShortcutPlacement(placement)
-        container.updateHeader(store: store)
         container.updatePresentation(presentation)
+        container.updateHeader(store: store)
         context.coordinator.reloadIfNeeded()
         container.registerWithKeyboardFocusCoordinatorIfNeeded()
     }
@@ -103,6 +103,9 @@ struct FileExplorerPanelView: NSViewRepresentable {
         weak var outlineView: NSOutlineView?
         private var lastRootNodeCount: Int = -1
         private var lastContentRevision: Int = -1
+        private var lastGitStatusRevision: UInt64 = 0
+        private var lastCollapseAllRevision: UInt64 = 0
+        private var lastRootPath: String = ""
         private var observationCancellable: AnyCancellable?
         private var styleObserver: Any?
         private var isUpdatingOutlineProgrammatically = false
@@ -142,6 +145,7 @@ struct FileExplorerPanelView: NSViewRepresentable {
                 forName: .fileExplorerStyleDidChange, object: nil, queue: .main
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
+                    FileExplorerStyle.invalidateCachedStyle()
                     guard let self, let outlineView = self.outlineView else { return }
                     let style = FileExplorerStyle.current
                     self.withProgrammaticOutlineUpdate {
@@ -217,17 +221,49 @@ struct FileExplorerPanelView: NSViewRepresentable {
 
             let newCount = store.rootNodes.count
             let newContentRevision = store.contentRevision
+            let newGitStatusRevision = store.gitStatusRevision
+            let newCollapseAllRevision = store.collapseAllRevision
             withProgrammaticOutlineUpdate {
                 if newCount != lastRootNodeCount || newContentRevision != lastContentRevision {
+                    let preservesScroll = !store.rootPath.isEmpty && store.rootPath == lastRootPath
+                    let savedScrollOrigin = preservesScroll ? outlineView.enclosingScrollView?.contentView.bounds.origin : nil
                     lastRootNodeCount = newCount
                     lastContentRevision = newContentRevision
+                    lastGitStatusRevision = newGitStatusRevision
+                    lastCollapseAllRevision = newCollapseAllRevision
+                    lastRootPath = store.rootPath
+                    _ = store.consumeDirtyDirectoryPaths()
                     let expandedPaths = store.expandedPaths
                     outlineView.reloadData()
                     restoreExpansionState(expandedPaths, in: outlineView)
+                    if let savedScrollOrigin, let clipView = outlineView.enclosingScrollView?.contentView {
+                        let maxY = max(0, outlineView.bounds.height - clipView.bounds.height)
+                        let clampedY = min(max(0, savedScrollOrigin.y), maxY)
+                        clipView.scroll(to: NSPoint(x: savedScrollOrigin.x, y: clampedY))
+                        outlineView.enclosingScrollView?.reflectScrolledClipView(clipView)
+                    }
+                    applyStoredSelection(in: outlineView, fallbackToFirstVisible: false, scroll: false)
                 } else {
-                    refreshLoadedNodes(in: outlineView)
+                    var didMutateStructure = false
+                    if newCollapseAllRevision != lastCollapseAllRevision {
+                        lastCollapseAllRevision = newCollapseAllRevision
+                        outlineView.collapseItem(nil, collapseChildren: true)
+                        refreshVisibleCells(in: outlineView)
+                        didMutateStructure = true
+                    }
+                    if store.hasDirtyDirectoryPaths {
+                        let dirtyPaths = store.consumeDirtyDirectoryPaths()
+                        refreshDirtyDirectories(dirtyPaths, in: outlineView)
+                        didMutateStructure = true
+                    }
+                    if newGitStatusRevision != lastGitStatusRevision {
+                        lastGitStatusRevision = newGitStatusRevision
+                        refreshVisibleCells(in: outlineView)
+                    }
+                    if didMutateStructure {
+                        applyStoredSelection(in: outlineView, fallbackToFirstVisible: false, scroll: false)
+                    }
                 }
-                applyStoredSelection(in: outlineView, fallbackToFirstVisible: false, scroll: false)
             }
         }
 
@@ -254,26 +290,53 @@ struct FileExplorerPanelView: NSViewRepresentable {
             }
         }
 
-        private func refreshLoadedNodes(in outlineView: NSOutlineView) {
-            for row in 0..<outlineView.numberOfRows {
-                guard let node = outlineView.item(atRow: row) as? FileExplorerNode else { continue }
-                if node.isDirectory {
-                    let isCurrentlyExpanded = outlineView.isItemExpanded(node)
-                    let shouldBeExpanded = store.expandedPaths.contains(node.path)
+        private func refreshDirtyDirectories(_ dirtyPaths: Set<String>, in outlineView: NSOutlineView) {
+            // Process shallower directories before deeper ones so parent expansion reveals
+            // nested dirty nodes in a single pass.
+            let sortedPaths = dirtyPaths.sorted { $0.count < $1.count }
+            for path in sortedPaths {
+                guard let node = store.node(forPath: path), node.isDirectory else { continue }
+                let row = outlineView.row(forItem: node)
+                guard row >= 0 else { continue }
+                let isCurrentlyExpanded = outlineView.isItemExpanded(node)
+                let shouldBeExpanded = store.expandedPaths.contains(node.path)
 
-                    if shouldBeExpanded && !isCurrentlyExpanded && node.children != nil {
-                        outlineView.reloadItem(node, reloadChildren: true)
+                if shouldBeExpanded && !isCurrentlyExpanded && node.children != nil {
+                    outlineView.reloadItem(node, reloadChildren: true)
+                    outlineView.expandItem(node)
+                } else if !shouldBeExpanded && isCurrentlyExpanded {
+                    outlineView.collapseItem(node)
+                    refreshCell(atRow: row, for: node, in: outlineView)
+                } else if node.children != nil {
+                    outlineView.reloadItem(node, reloadChildren: true)
+                    if shouldBeExpanded {
                         outlineView.expandItem(node)
-                    } else if !shouldBeExpanded && isCurrentlyExpanded {
-                        outlineView.collapseItem(node)
-                    } else if node.children != nil {
-                        outlineView.reloadItem(node, reloadChildren: true)
-                        if shouldBeExpanded {
-                            outlineView.expandItem(node)
-                        }
                     }
+                } else {
+                    // Loading spinner or error state changed before children arrived.
+                    refreshCell(atRow: row, for: node, in: outlineView)
                 }
             }
+        }
+
+        private func refreshVisibleCells(in outlineView: NSOutlineView) {
+            let visibleRange = outlineView.rows(in: outlineView.visibleRect)
+            guard visibleRange.location != NSNotFound, visibleRange.length > 0 else { return }
+            let upperBound = min(visibleRange.location + visibleRange.length, outlineView.numberOfRows)
+            guard visibleRange.location < upperBound else { return }
+            for row in visibleRange.location..<upperBound {
+                guard let node = outlineView.item(atRow: row) as? FileExplorerNode else { continue }
+                refreshCell(atRow: row, for: node, in: outlineView)
+            }
+        }
+
+        private func refreshCell(atRow row: Int, for node: FileExplorerNode, in outlineView: NSOutlineView) {
+            guard let cellView = outlineView.view(atColumn: 0, row: row, makeIfNecessary: false) as? FileExplorerCellView else {
+                return
+            }
+            let gitStatus = store.gitStatusByPath[node.path]
+            let isExpanded = node.isDirectory && outlineView.isItemExpanded(node)
+            cellView.configure(with: node, gitStatus: gitStatus, isExpanded: isExpanded)
         }
 
         // MARK: - NSOutlineViewDataSource
@@ -316,7 +379,8 @@ struct FileExplorerPanelView: NSViewRepresentable {
             }
 
             let gitStatus = store.gitStatusByPath[node.path]
-            cellView.configure(with: node, gitStatus: gitStatus)
+            let isExpanded = node.isDirectory && outlineView.isItemExpanded(node)
+            cellView.configure(with: node, gitStatus: gitStatus, isExpanded: isExpanded)
             cellView.onHover = { [weak self] isHovering in
                 guard let self else { return }
                 if isHovering {
@@ -356,12 +420,24 @@ struct FileExplorerPanelView: NSViewRepresentable {
             if !store.isExpanded(node) {
                 store.expand(node: node)
             }
+            if let outlineView {
+                let row = outlineView.row(forItem: node)
+                if row >= 0 {
+                    refreshCell(atRow: row, for: node, in: outlineView)
+                }
+            }
         }
 
         func outlineViewItemDidCollapse(_ notification: Notification) {
             guard let node = notification.userInfo?["NSObject"] as? FileExplorerNode else { return }
             if store.isExpanded(node) {
                 store.collapse(node: node)
+            }
+            if let outlineView {
+                let row = outlineView.row(forItem: node)
+                if row >= 0 {
+                    refreshCell(atRow: row, for: node, in: outlineView)
+                }
             }
         }
 
@@ -528,6 +604,12 @@ struct FileExplorerPanelView: NSViewRepresentable {
             let isExact: Bool
         }
         private func selectionResolution(for path: String, in outlineView: NSOutlineView) -> SelectionResolution? {
+            if let node = store.node(forPath: path) {
+                let row = outlineView.row(forItem: node)
+                if row >= 0 {
+                    return SelectionResolution(row: row, isExact: true)
+                }
+            }
             var bestAncestor: (row: Int, pathLength: Int)?
             for row in 0..<outlineView.numberOfRows {
                 guard let node = outlineView.item(atRow: row) as? FileExplorerNode else { continue }
@@ -956,6 +1038,33 @@ struct FileExplorerPanelView: NSViewRepresentable {
             deleteItem.target = self
             deleteItem.representedObject = node
             menu.addItem(deleteItem)
+        }
+
+        @MainActor
+        func createEntryFromHeader(kind: FileExplorerEntryKind) {
+            guard !store.rootPath.isEmpty, store.provider?.isAvailable == true else { return }
+            let targetNode: FileExplorerNode
+            if let selectedPath = store.selectedPath,
+               let selectedNode = store.node(forPath: selectedPath) {
+                targetNode = selectedNode
+            } else {
+                targetNode = FileExplorerNode(name: store.displayRootPath, path: store.rootPath, isDirectory: true)
+            }
+            createEntry(kind: kind, relativeTo: targetNode)
+        }
+
+        @MainActor
+        func refreshFromHeader() {
+            if store.provider is CloudVMFileExplorerProvider {
+                store.retryRemoteRoot()
+            } else {
+                store.refreshInPlace(debouncedGitStatus: false)
+            }
+        }
+
+        @MainActor
+        func collapseAllFromHeader() {
+            store.collapseAll()
         }
 
         @objc private func contextMenuNewFolder(_ sender: NSMenuItem) {
@@ -1466,8 +1575,20 @@ final class FileExplorerContainerView: NSView {
         currentRootPath = nextRootPath; currentSearchScope = nextSearchScope
         currentResourceContextID = store.resourceContextID
         currentWorkspaceRootIdentity = nextWorkspaceRootIdentity; currentContentRevision = nextContentRevision
-        headerView.update(displayPath: store.displayRootPath,
-            retry: store.provider is CloudVMFileExplorerProvider ? { [weak store] in store?.retryRemoteRoot() } : nil)
+        let hasRoot = !store.rootPath.isEmpty
+        let providerAvailable = store.provider?.isAvailable == true
+        let isCloud = store.provider is CloudVMFileExplorerProvider
+        let isFilesMode = presentation == .files
+        let actions = FileExplorerHeaderView.Actions(
+            onNewFile: { [weak coordinator] in coordinator?.createEntryFromHeader(kind: .file) },
+            onNewFolder: { [weak coordinator] in coordinator?.createEntryFromHeader(kind: .directory) },
+            onRefresh: { [weak coordinator] in coordinator?.refreshFromHeader() },
+            onCollapseAll: { [weak coordinator] in coordinator?.collapseAllFromHeader() },
+            canMutate: isFilesMode && hasRoot && providerAvailable,
+            canRefresh: (hasRoot && providerAvailable) || isCloud,
+            canCollapseAll: isFilesMode && hasRoot && providerAvailable
+        )
+        headerView.update(displayPath: store.displayRootPath, actions: actions)
         if workspaceRootChanged { cancelPendingSearchRefresh(); pendingSearchRefreshAfterSettled = false; searchController.cancel(clear: true); searchField.stringValue = ""; applySearchSnapshot(.empty) }
         if searchScopeChanged {
             pendingSearchRefreshAfterSettled = false

@@ -4,6 +4,7 @@ import CmuxFoundation
 import AppKit
 import Combine
 import Foundation
+import os
 import QuartzCore
 import SwiftUI
 
@@ -154,12 +155,27 @@ enum FileExplorerStyle: Int, CaseIterable {
         }
     }
 
+    private static let cachedCurrentLock = OSAllocatedUnfairLock<FileExplorerStyle?>(initialState: nil)
+
     static var current: FileExplorerStyle {
-        let defaults = UserDefaults.standard
-        if defaults.object(forKey: "fileExplorer.style") == nil {
-            return .highDensity
+        cachedCurrentLock.withLock { cached in
+            if let cached {
+                return cached
+            }
+            let defaults = UserDefaults.standard
+            let resolved: FileExplorerStyle
+            if defaults.object(forKey: "fileExplorer.style") == nil {
+                resolved = .highDensity
+            } else {
+                resolved = FileExplorerStyle(rawValue: defaults.integer(forKey: "fileExplorer.style")) ?? .highDensity
+            }
+            cached = resolved
+            return resolved
         }
-        return FileExplorerStyle(rawValue: defaults.integer(forKey: "fileExplorer.style")) ?? .highDensity
+    }
+
+    static func invalidateCachedStyle() {
+        cachedCurrentLock.withLock { $0 = nil }
     }
 }
 
@@ -169,6 +185,19 @@ struct FileExplorerEntry: Sendable {
     let name: String
     let path: String
     let isDirectory: Bool
+    let isSymlink: Bool
+
+    init(name: String, path: String, isDirectory: Bool, isSymlink: Bool = false) {
+        self.name = name
+        self.path = path
+        self.isDirectory = isDirectory
+        self.isSymlink = isSymlink
+    }
+
+    static func sortOrder(_ a: FileExplorerEntry, _ b: FileExplorerEntry) -> Bool {
+        if a.isDirectory != b.isDirectory { return a.isDirectory }
+        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+    }
 }
 
 final class FileExplorerNode: Identifiable {
@@ -176,25 +205,44 @@ final class FileExplorerNode: Identifiable {
     let name: String
     let path: String
     let isDirectory: Bool
-    var children: [FileExplorerNode]?
+    let isSymlink: Bool
+    private var cachedSortedChildren: [FileExplorerNode]?
+    var children: [FileExplorerNode]? {
+        didSet { cachedSortedChildren = nil }
+    }
     var isLoading: Bool = false
     var error: String?
     var resourceContextID: UUID?
 
-    init(name: String, path: String, isDirectory: Bool) {
+    init(name: String, path: String, isDirectory: Bool, isSymlink: Bool = false) {
         self.id = path
         self.name = name
         self.path = path
         self.isDirectory = isDirectory
+        self.isSymlink = isSymlink
     }
 
     var isExpandable: Bool { isDirectory }
 
+    /// Assigns an already-sorted child array so `sortedChildren` stays O(1).
+    func setPresortedChildren(_ nodes: [FileExplorerNode]) {
+        children = nodes
+        cachedSortedChildren = nodes
+    }
+
     var sortedChildren: [FileExplorerNode]? {
-        children?.sorted { a, b in
-            if a.isDirectory != b.isDirectory { return a.isDirectory }
-            return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
+        if let cached = cachedSortedChildren {
+            return cached
         }
+        guard let children else { return nil }
+        let sorted = children.sorted(by: Self.sortOrder)
+        cachedSortedChildren = sorted
+        return sorted
+    }
+
+    static func sortOrder(_ a: FileExplorerNode, _ b: FileExplorerNode) -> Bool {
+        if a.isDirectory != b.isDirectory { return a.isDirectory }
+        return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
     }
 }
 
@@ -439,15 +487,51 @@ final class LocalFileExplorerProvider: FileExplorerProvider {
     }
 
     func listDirectory(path: String, showHidden: Bool) async throws -> [FileExplorerEntry] {
-        let fm = FileManager.default
-        let contents = try fm.contentsOfDirectory(atPath: path)
-        return contents.compactMap { name in
-            guard showHidden || !name.hasPrefix(".") else { return nil }
-            let fullPath = (path as NSString).appendingPathComponent(name)
-            var isDir: ObjCBool = false
-            guard fm.fileExists(atPath: fullPath, isDirectory: &isDir) else { return nil }
-            return FileExplorerEntry(name: name, path: fullPath, isDirectory: isDir.boolValue)
-        }
+        try await Task.detached(priority: .userInitiated) {
+            try Task.checkCancellation()
+            let fm = FileManager.default
+            let directoryURL = URL(fileURLWithPath: path, isDirectory: true)
+            let resourceKeys: [URLResourceKey] = [.isDirectoryKey, .isSymbolicLinkKey]
+            let itemURLs = try fm.contentsOfDirectory(
+                at: directoryURL,
+                includingPropertiesForKeys: resourceKeys,
+                options: []
+            )
+            try Task.checkCancellation()
+
+            var entries: [FileExplorerEntry] = []
+            entries.reserveCapacity(itemURLs.count)
+
+            for itemURL in itemURLs {
+                let name = itemURL.lastPathComponent
+                guard showHidden || !name.hasPrefix(".") else { continue }
+                let fullPath = (path as NSString).appendingPathComponent(name)
+                let values = try? itemURL.resourceValues(forKeys: Set(resourceKeys))
+                let isSymlink = values?.isSymbolicLink == true
+                let isDirectory: Bool
+                if isSymlink {
+                    var targetIsDir: ObjCBool = false
+                    let targetExists = fm.fileExists(atPath: fullPath, isDirectory: &targetIsDir)
+                    isDirectory = targetExists && targetIsDir.boolValue
+                } else if let dirValue = values?.isDirectory {
+                    isDirectory = dirValue
+                } else {
+                    var isDir: ObjCBool = false
+                    guard fm.fileExists(atPath: fullPath, isDirectory: &isDir) else { continue }
+                    isDirectory = isDir.boolValue
+                }
+                entries.append(FileExplorerEntry(
+                    name: name,
+                    path: fullPath,
+                    isDirectory: isDirectory,
+                    isSymlink: isSymlink
+                ))
+            }
+
+            try Task.checkCancellation()
+            entries.sort(by: FileExplorerEntry.sortOrder)
+            return entries
+        }.value
     }
 
     #if compiler(>=6.2)
@@ -1165,6 +1249,9 @@ final class FileExplorerStore: ObservableObject {
     @Published private(set) var isRootLoading: Bool = false
     @Published private(set) var gitStatusByPath: [String: GitFileStatus] = [:]
     @Published private(set) var contentRevision = 0
+    private(set) var gitStatusRevision: UInt64 = 0
+    private(set) var collapseAllRevision: UInt64 = 0
+    private var dirtyDirectoryPaths: Set<String> = []
     @Published private(set) var rootStatusMessage: String?
     private(set) var workspaceRootIdentity: UUID?
 
@@ -1210,9 +1297,24 @@ final class FileExplorerStore: ObservableObject {
 
     private let gitStatusProvider: GitStatusProvider
     private var gitStatusGeneration: UInt64 = 0
+    private var gitStatusTask: Task<Void, Never>?
 
     init(gitStatusProvider: GitStatusProvider = GitStatusProvider()) {
         self.gitStatusProvider = gitStatusProvider
+    }
+
+    func node(forPath path: String) -> FileExplorerNode? {
+        nodesByPath[path]
+    }
+
+    var hasDirtyDirectoryPaths: Bool {
+        !dirtyDirectoryPaths.isEmpty
+    }
+
+    func consumeDirtyDirectoryPaths() -> Set<String> {
+        let paths = dirtyDirectoryPaths
+        dirtyDirectoryPaths.removeAll(keepingCapacity: true)
+        return paths
     }
 
     var displayRootPath: String {
@@ -1285,10 +1387,16 @@ final class FileExplorerStore: ObservableObject {
         resourceContextID = UUID()
         cancelRemoteHomeResolution()
         cancelAllLoads()
+        gitStatusTask?.cancel()
+        gitStatusTask = nil
         if !preservingNavigation {
             selectedPath = nil; selectedPaths = []; expandedPaths = []
         }
-        rootNodes = []; nodesByPath = [:]; gitStatusByPath = [:]
+        rootNodes = []; nodesByPath = [:]; dirtyDirectoryPaths.removeAll()
+        if !gitStatusByPath.isEmpty {
+            gitStatusByPath = [:]
+            gitStatusRevision &+= 1
+        }
         contentRevision &+= 1
     }
 
@@ -1314,17 +1422,26 @@ final class FileExplorerStore: ObservableObject {
         updateDirectoryWatcher()
     }
 
-    func refreshGitStatus() {
+    func refreshGitStatus(debounced: Bool = false) {
         gitStatusGeneration &+= 1
+        gitStatusTask?.cancel()
+        gitStatusTask = nil
         let generation = gitStatusGeneration, path = rootPath
         let context = resourceContextID, source = gitStatusProvider
         guard !path.isEmpty, provider?.isAvailable == true,
               provider is LocalFileExplorerProvider || provider is SSHFileExplorerProvider else {
-            gitStatusByPath = [:]
+            if !gitStatusByPath.isEmpty {
+                gitStatusByPath = [:]
+                gitStatusRevision &+= 1
+            }
             return
         }
         let connection = (provider as? SSHFileExplorerProvider)?.connection
-        Task { [weak self] in
+        gitStatusTask = Task { [weak self] in
+            if debounced {
+                try? await Task.sleep(nanoseconds: 350_000_000)
+                guard !Task.isCancelled else { return }
+            }
             let status = await Task.detached(priority: .utility) {
                 if let connection {
                     return source.fetchStatusSSH(directory: path, destination: connection.destination,
@@ -1332,8 +1449,10 @@ final class FileExplorerStore: ObservableObject {
                 }
                 return source.fetchStatus(directory: path)
             }.value
-            guard let self, self.gitStatusGeneration == generation, self.resourceContextID == context else { return }
+            guard !Task.isCancelled, let self, self.gitStatusGeneration == generation, self.resourceContextID == context else { return }
+            guard self.gitStatusByPath != status else { return }
             self.gitStatusByPath = status
+            self.gitStatusRevision &+= 1
         }
     }
 
@@ -1550,8 +1669,7 @@ final class FileExplorerStore: ObservableObject {
             directoryWatchTask = Task { @MainActor [weak self] in
                 for await _ in events {
                     guard let self else { break }
-                    self.reload()
-                    self.refreshGitStatus()
+                    self.refreshInPlace(debouncedGitStatus: true)
                 }
             }
         } else {
@@ -1649,6 +1767,7 @@ final class FileExplorerStore: ObservableObject {
         NSLog("[FileExplorer] reload() path=\(rootPath) provider=\(type(of: provider).self)")
         #endif
         contentRevision &+= 1
+        dirtyDirectoryPaths.removeAll()
         cancelAllLoads()
         rootNodes = []
         nodesByPath = [:]
@@ -1662,12 +1781,41 @@ final class FileExplorerStore: ObservableObject {
         loadTasks[rootPath] = task
     }
 
+    /// Refreshes the root and currently expanded directories without clearing the tree,
+    /// avoiding scroll jumps, blank flashes, and spinner flickers on filesystem changes.
+    func refreshInPlace(debouncedGitStatus: Bool = false) {
+        guard !rootPath.isEmpty, provider != nil else { return }
+        guard !rootNodes.isEmpty else {
+            reload()
+            refreshGitStatus(debounced: debouncedGitStatus)
+            return
+        }
+        refreshGitStatus(debounced: debouncedGitStatus)
+        let path = rootPath
+        loadTasks[path]?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.reconcileDirectory(for: nil, at: path)
+        }
+        loadTasks[path] = task
+    }
+
+    /// Collapses every expanded directory without reloading from disk.
+    func collapseAll() {
+        guard !expandedPaths.isEmpty else { return }
+        expandedPaths.removeAll()
+        pendingDescendIntoFirstChildPath = nil
+        collapseAllRevision &+= 1
+        objectWillChange.send()
+    }
+
     func expand(node: FileExplorerNode) {
         guard node.resourceContextID == nil || node.resourceContextID == resourceContextID, node.isDirectory else { return }
         expandedPaths.insert(node.path)
         if node.children == nil, loadTasks[node.path] == nil, !loadingPaths.contains(node.path) {
             node.isLoading = true
             node.error = nil
+            dirtyDirectoryPaths.insert(node.path)
             objectWillChange.send()
             let nodePath = node.path
             let task = Task { [weak self] in
@@ -1675,6 +1823,8 @@ final class FileExplorerStore: ObservableObject {
                 await self.loadChildren(for: node, at: nodePath)
             }
             loadTasks[node.path] = task
+        } else {
+            dirtyDirectoryPaths.insert(node.path)
         }
     }
 
@@ -1683,6 +1833,7 @@ final class FileExplorerStore: ObservableObject {
         if pendingDescendIntoFirstChildPath == node.path {
             pendingDescendIntoFirstChildPath = nil
         }
+        dirtyDirectoryPaths.insert(node.path)
         objectWillChange.send()
     }
 
@@ -1770,20 +1921,32 @@ final class FileExplorerStore: ObservableObject {
         do {
             let entries = try await provider.listDirectory(path: path, showHidden: showHiddenFiles)
             try Task.checkCancellation()
-            let children = entries.map { entry in
-                let node = FileExplorerNode(name: entry.name, path: entry.path, isDirectory: entry.isDirectory)
+            let sortedEntries: [FileExplorerEntry]
+            if entries.count > 64 {
+                sortedEntries = await Task.detached(priority: .userInitiated) {
+                    entries.sorted(by: FileExplorerEntry.sortOrder)
+                }.value
+                try Task.checkCancellation()
+            } else {
+                sortedEntries = entries.sorted(by: FileExplorerEntry.sortOrder)
+            }
+            let children = sortedEntries.map { entry in
+                let node = FileExplorerNode(
+                    name: entry.name,
+                    path: entry.path,
+                    isDirectory: entry.isDirectory,
+                    isSymlink: entry.isSymlink
+                )
                 node.resourceContextID = resourceContextID
                 nodesByPath[entry.path] = node
                 return node
-            }.sorted { a, b in
-                if a.isDirectory != b.isDirectory { return a.isDirectory }
-                return a.name.localizedCaseInsensitiveCompare(b.name) == .orderedAscending
             }
 
             if let parentNode {
-                parentNode.children = children
+                parentNode.setPresortedChildren(children)
                 parentNode.isLoading = false
                 parentNode.error = nil
+                dirtyDirectoryPaths.insert(parentNode.path)
                 if pendingDescendIntoFirstChildPath == parentNode.path {
                     let path = children.first?.path ?? parentNode.path
                     selectedPath = path
@@ -1806,6 +1969,7 @@ final class FileExplorerStore: ObservableObject {
             // Auto-expand children that were previously expanded
             for child in children where child.isDirectory && expandedPaths.contains(child.path) {
                 child.isLoading = true
+                dirtyDirectoryPaths.insert(child.path)
                 objectWillChange.send()
                 let childPath = child.path
                 let childTask = Task { [weak self] in
@@ -1819,6 +1983,7 @@ final class FileExplorerStore: ObservableObject {
                 if let parentNode {
                     parentNode.isLoading = false
                     parentNode.error = error.localizedDescription
+                    dirtyDirectoryPaths.insert(parentNode.path)
                 } else {
                     isRootLoading = false
                     setRootStatusMessage(error.localizedDescription)
@@ -1826,6 +1991,96 @@ final class FileExplorerStore: ObservableObject {
                 loadingPaths.remove(path)
                 loadTasks.removeValue(forKey: path)
                 objectWillChange.send()
+            }
+        }
+    }
+
+    @MainActor
+    private func reconcileDirectory(for parentNode: FileExplorerNode?, at path: String) async {
+        let context = resourceContextID
+        guard parentNode?.resourceContextID == nil || parentNode?.resourceContextID == context else { return }
+        guard !Task.isCancelled, let provider else { return }
+
+        do {
+            let entries = try await provider.listDirectory(path: path, showHidden: showHiddenFiles)
+            try Task.checkCancellation()
+            let sortedEntries: [FileExplorerEntry]
+            if entries.count > 64 {
+                sortedEntries = await Task.detached(priority: .userInitiated) {
+                    entries.sorted(by: FileExplorerEntry.sortOrder)
+                }.value
+                try Task.checkCancellation()
+            } else {
+                sortedEntries = entries.sorted(by: FileExplorerEntry.sortOrder)
+            }
+            guard resourceContextID == context, self.provider === provider else { return }
+
+            let existingNodes = parentNode?.children ?? rootNodes
+            let existingByPath = Dictionary(uniqueKeysWithValues: existingNodes.map { ($0.path, $0) })
+
+            var nextNodes: [FileExplorerNode] = []
+            nextNodes.reserveCapacity(sortedEntries.count)
+            for entry in sortedEntries {
+                if let existing = existingByPath[entry.path],
+                   existing.isDirectory == entry.isDirectory,
+                   existing.isSymlink == entry.isSymlink {
+                    nextNodes.append(existing)
+                } else {
+                    let node = FileExplorerNode(
+                        name: entry.name,
+                        path: entry.path,
+                        isDirectory: entry.isDirectory,
+                        isSymlink: entry.isSymlink
+                    )
+                    node.resourceContextID = context
+                    nodesByPath[entry.path] = node
+                    nextNodes.append(node)
+                }
+            }
+
+            let nextPathSet = Set(nextNodes.map(\.path))
+            for removed in existingNodes where !nextPathSet.contains(removed.path) {
+                removeSubtreeFromIndex(removed)
+            }
+
+            let didChangeStructure = existingNodes.count != nextNodes.count
+                || zip(existingNodes, nextNodes).contains { lhs, rhs in lhs !== rhs }
+
+            if let parentNode {
+                if didChangeStructure {
+                    parentNode.setPresortedChildren(nextNodes)
+                    dirtyDirectoryPaths.insert(parentNode.path)
+                    objectWillChange.send()
+                }
+            } else if didChangeStructure {
+                rootNodes = nextNodes
+                contentRevision &+= 1
+                objectWillChange.send()
+            }
+
+            loadTasks.removeValue(forKey: path)
+
+            for child in nextNodes where child.isDirectory && expandedPaths.contains(child.path) {
+                let childPath = child.path
+                loadTasks[childPath]?.cancel()
+                let childTask = Task { [weak self] in
+                    guard let self else { return }
+                    await self.reconcileDirectory(for: child, at: childPath)
+                }
+                loadTasks[childPath] = childTask
+            }
+        } catch {
+            if !Task.isCancelled {
+                loadTasks.removeValue(forKey: path)
+            }
+        }
+    }
+
+    private func removeSubtreeFromIndex(_ node: FileExplorerNode) {
+        nodesByPath.removeValue(forKey: node.path)
+        if let children = node.children {
+            for child in children {
+                removeSubtreeFromIndex(child)
             }
         }
     }
@@ -1866,5 +2121,6 @@ final class FileExplorerStore: ObservableObject {
     deinit {
         remoteHomeResolutionTask?.cancel()
         directoryWatchTask?.cancel()
+        gitStatusTask?.cancel()
     }
 }

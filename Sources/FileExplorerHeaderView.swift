@@ -2,13 +2,29 @@ import AppKit
 import CmuxAppKitSupportUI
 import CmuxFoundation
 
-/// Pure AppKit header bar with folder icon, path label, and hidden files toggle.
+/// Pure AppKit header bar with folder icon, path label, and VSCode-style inline actions
+/// (New File, New Folder, Refresh, Collapse All).
 final class FileExplorerHeaderView: NSView {
+    struct Actions {
+        var onNewFile: (() -> Void)?
+        var onNewFolder: (() -> Void)?
+        var onRefresh: (() -> Void)?
+        var onCollapseAll: (() -> Void)?
+        var canMutate: Bool = false
+        var canRefresh: Bool = false
+        var canCollapseAll: Bool = false
+    }
+
     private let iconView = CmuxResolvedIconImageView()
-    private let retryButton = NSButton()
-    private var retry: (() -> Void)?
     private let pathLabel = NSTextField(labelWithString: "")
-    private var pathTrailingToRetryConstraint: NSLayoutConstraint?
+    private let actionsStack = NSStackView()
+    private let newFileButton = NSButton()
+    private let newFolderButton = NSButton()
+    private let refreshButton = NSButton()
+    private let collapseAllButton = NSButton()
+
+    private var actions = Actions()
+    private var pathTrailingToActionsConstraint: NSLayoutConstraint?
     private var pathTrailingToEdgeConstraint: NSLayoutConstraint?
     private var heightConstraint: NSLayoutConstraint?
     private var displayPath = ""
@@ -33,24 +49,63 @@ final class FileExplorerHeaderView: NSView {
         pathLabel.maximumNumberOfLines = 1
         pathLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
+        configureActionButton(
+            newFileButton,
+            symbolName: "doc.badge.plus",
+            tooltip: String(localized: "fileExplorer.header.newFile", defaultValue: "New File"),
+            accessibilityIdentifier: "FileExplorer.header.newFileButton",
+            action: #selector(handleNewFile)
+        )
+        configureActionButton(
+            newFolderButton,
+            symbolName: "folder.badge.plus",
+            tooltip: String(localized: "fileExplorer.header.newFolder", defaultValue: "New Folder"),
+            accessibilityIdentifier: "FileExplorer.header.newFolderButton",
+            action: #selector(handleNewFolder)
+        )
+        configureActionButton(
+            refreshButton,
+            symbolName: "arrow.clockwise",
+            tooltip: String(localized: "fileExplorer.header.refresh", defaultValue: "Refresh Explorer"),
+            accessibilityIdentifier: "FileExplorer.header.refreshButton",
+            action: #selector(handleRefresh)
+        )
+        configureActionButton(
+            collapseAllButton,
+            symbolName: "rectangle.compress.vertical",
+            tooltip: String(localized: "fileExplorer.header.collapseAll", defaultValue: "Collapse Folders in Explorer"),
+            accessibilityIdentifier: "FileExplorer.header.collapseAllButton",
+            action: #selector(handleCollapseAll)
+        )
+
+        actionsStack.translatesAutoresizingMaskIntoConstraints = false
+        actionsStack.orientation = .horizontal
+        actionsStack.alignment = .centerY
+        actionsStack.spacing = 2
+        actionsStack.detachesHiddenViews = true
+        actionsStack.setContentHuggingPriority(.required, for: .horizontal)
+        actionsStack.setContentCompressionResistancePriority(.required, for: .horizontal)
+        actionsStack.addArrangedSubview(newFileButton)
+        actionsStack.addArrangedSubview(newFolderButton)
+        actionsStack.addArrangedSubview(refreshButton)
+        actionsStack.addArrangedSubview(collapseAllButton)
+
         addSubview(iconView)
         addSubview(pathLabel)
-        retryButton.translatesAutoresizingMaskIntoConstraints = false
-        retryButton.image = NSImage(systemSymbolName: "arrow.clockwise", accessibilityDescription: nil)
-        retryButton.bezelStyle = .inline
-        retryButton.isBordered = false
-        retryButton.target = self
-        retryButton.action = #selector(retryFiles)
-        retryButton.toolTip = String(localized: "common.retry", defaultValue: "Retry")
-        retryButton.setAccessibilityLabel(retryButton.toolTip)
-        addSubview(retryButton)
+        addSubview(actionsStack)
 
         let heightConstraint = heightAnchor.constraint(equalToConstant: RightSidebarChromeMetrics.secondaryBarHeight)
         self.heightConstraint = heightConstraint
 
-        let pathTrailingToRetryConstraint = pathLabel.trailingAnchor.constraint(equalTo: retryButton.leadingAnchor, constant: -8)
-        let pathTrailingToEdgeConstraint = pathLabel.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8)
-        self.pathTrailingToRetryConstraint = pathTrailingToRetryConstraint
+        let pathTrailingToActionsConstraint = pathLabel.trailingAnchor.constraint(
+            lessThanOrEqualTo: actionsStack.leadingAnchor,
+            constant: -6
+        )
+        let pathTrailingToEdgeConstraint = pathLabel.trailingAnchor.constraint(
+            equalTo: trailingAnchor,
+            constant: -8
+        )
+        self.pathTrailingToActionsConstraint = pathTrailingToActionsConstraint
         self.pathTrailingToEdgeConstraint = pathTrailingToEdgeConstraint
 
         NSLayoutConstraint.activate([
@@ -63,13 +118,39 @@ final class FileExplorerHeaderView: NSView {
 
             pathLabel.leadingAnchor.constraint(equalTo: iconView.trailingAnchor, constant: RightSidebarChromeMetrics.contentIconTextSpacing),
             pathLabel.centerYAnchor.constraint(equalTo: centerYAnchor),
-            retryButton.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
-            retryButton.centerYAnchor.constraint(equalTo: centerYAnchor),
-            retryButton.widthAnchor.constraint(equalToConstant: 18),
+
+            actionsStack.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -6),
+            actionsStack.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
-        pathTrailingToRetryConstraint.isActive = false
+        pathTrailingToActionsConstraint.isActive = false
         pathTrailingToEdgeConstraint.isActive = true
         applyHeaderState()
+    }
+
+    private func configureActionButton(
+        _ button: NSButton,
+        symbolName: String,
+        tooltip: String,
+        accessibilityIdentifier: String,
+        action: Selector
+    ) {
+        button.translatesAutoresizingMaskIntoConstraints = false
+        let config = NSImage.SymbolConfiguration(pointSize: 11.5, weight: .regular)
+        button.image = NSImage(systemSymbolName: symbolName, accessibilityDescription: tooltip)?
+            .withSymbolConfiguration(config)
+        button.contentTintColor = .secondaryLabelColor
+        button.bezelStyle = .inline
+        button.isBordered = false
+        button.focusRingType = .none
+        button.target = self
+        button.action = action
+        button.toolTip = tooltip
+        button.setAccessibilityLabel(tooltip)
+        button.setAccessibilityIdentifier(accessibilityIdentifier)
+        NSLayoutConstraint.activate([
+            button.widthAnchor.constraint(equalToConstant: 20),
+            button.heightAnchor.constraint(equalToConstant: 20),
+        ])
     }
 
     func applyFonts() {
@@ -77,26 +158,55 @@ final class FileExplorerHeaderView: NSView {
         heightConstraint?.constant = RightSidebarChromeMetrics.secondaryBarHeight
     }
 
-    @objc private func retryFiles() { retry?() }
+    @objc private func handleNewFile() { actions.onNewFile?() }
+    @objc private func handleNewFolder() { actions.onNewFolder?() }
+    @objc private func handleRefresh() { actions.onRefresh?() }
+    @objc private func handleCollapseAll() { actions.onCollapseAll?() }
 
-    func update(displayPath: String, retry: (() -> Void)? = nil) {
-        self.retry = retry
-        retryButton.isHidden = retry == nil
-        // Deactivate first so the two required trailing constraints are never active together.
-        let showsRetry = retry != nil
-        let inactive = showsRetry ? pathTrailingToEdgeConstraint : pathTrailingToRetryConstraint
-        let active = showsRetry ? pathTrailingToRetryConstraint : pathTrailingToEdgeConstraint
-        inactive?.isActive = false
-        active?.isActive = true
+    func update(displayPath: String, actions: Actions) {
+        self.actions = actions
+        updateActionButtonsVisibility()
         guard self.displayPath != displayPath else { return }
         self.displayPath = displayPath
         applyHeaderState()
     }
 
+    func update(displayPath: String, retry: (() -> Void)? = nil) {
+        update(
+            displayPath: displayPath,
+            actions: Actions(
+                onRefresh: retry,
+                canRefresh: retry != nil
+            )
+        )
+    }
+
     func updateQuickSearch(query: String?) {
         guard quickSearchQuery != query else { return }
         quickSearchQuery = query
+        updateActionButtonsVisibility()
         applyHeaderState()
+    }
+
+    private func updateActionButtonsVisibility() {
+        let hideAllActions = quickSearchQuery != nil
+        let showMutate = !hideAllActions && actions.canMutate
+        let showRefresh = !hideAllActions && actions.canRefresh
+        let showCollapseAll = !hideAllActions && actions.canCollapseAll
+
+        newFileButton.isHidden = !showMutate
+        newFolderButton.isHidden = !showMutate
+        refreshButton.isHidden = !showRefresh
+        collapseAllButton.isHidden = !showCollapseAll
+
+        let showsAnyAction = showMutate || showRefresh || showCollapseAll
+        actionsStack.isHidden = !showsAnyAction
+
+        // Deactivate first so conflicting trailing constraints are never active together.
+        let inactive = showsAnyAction ? pathTrailingToEdgeConstraint : pathTrailingToActionsConstraint
+        let active = showsAnyAction ? pathTrailingToActionsConstraint : pathTrailingToEdgeConstraint
+        inactive?.isActive = false
+        active?.isActive = true
     }
 
     private func applyHeaderState() {
