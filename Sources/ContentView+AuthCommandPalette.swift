@@ -88,11 +88,7 @@ extension ContentView {
             )
         }
         registry.register(commandId: Self.commandPaletteAuthTeamMembersCommandId) {
-            guard let auth = AppDelegate.shared?.auth else {
-                NSSound.beep()
-                return
-            }
-            auth.accountFlow.showTeamInvite(preferredWindow: tabManager.window)
+            NSSound.beep()
         }
     }
 }

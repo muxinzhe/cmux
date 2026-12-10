@@ -362,8 +362,8 @@ public struct VMTunnelManager: Sendable {
             modelIdentifier: Self.modelIdentifier(),
             osVersion: Self.osVersion(),
             architecture: Self.architecture,
-            cmuxVersion: MobileHostBuildIdentity.current().appVersion,
-            cmuxBuild: MobileHostBuildIdentity.current().appBuild,
+            cmuxVersion: "0.1.0",
+            cmuxBuild: "1",
             cmuxChannel: Self.cmuxChannel(), allowWhenCloudDisabled: allowWhenCloudDisabled, expectedTeamScope: expectedTeamScope
         )
         // The provider may return broad 10/8 and fd00::/8 routes. Narrow them

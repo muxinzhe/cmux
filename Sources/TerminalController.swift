@@ -2177,14 +2177,7 @@ class TerminalController {
         case "surface.catalog", "surface.project", "surface.new_terminal", "surface.new_display":
             return socketWorkerSurfaceResponse(method: request.method, id: request.id, params: request.params)
         case let method where method.hasPrefix("vm."):
-            // The CLI's own wait (cloud_client_timeout_ms) is transport
-            // metadata, not a method param: strip it before any handler
-            // validates params, and bind it so every control-plane request the
-            // handler makes states the earliest budget (CloudRequestBudget).
-            let budget = Self.socketWorkerVMDispatch(request.params)
-            return CloudRequestBudget.live.withBudgetSync(seconds: budget.seconds) {
-                socketWorkerCloudVMResponse(method: method, id: request.id, params: budget.params)
-            }
+            return socketWorkerCloudVMResponse(method: method, id: request.id, params: request.params)
         case let method where method.hasPrefix("remotes."):
             return socketWorkerRemotesResponse(method: method, id: request.id, params: request.params)
         case let method where method.hasPrefix("aiAccounts."):

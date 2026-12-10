@@ -38,7 +38,6 @@ extension AppDelegate {
             guard let panel = workspace.panels.values.lazy.compactMap({ $0 as? CloudVPNSetupPanel }).first else {
                 continue
             }
-            if let cloudTunnelCoordinator { panel.model.attachIfNeeded(cloudTunnelCoordinator) }
             manager.selectedTabId = workspace.id
             workspace.focusPanel(panel.id)
             return panel

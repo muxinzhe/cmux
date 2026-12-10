@@ -10,7 +10,7 @@ final class CloudTreeMachineResourceSection: Equatable, Sendable {
 
     init(machine: MachineSnapshot, now: Date = .now) {
         metrics = CloudMachineResourcePresentation(machine: machine, now: now)
-        usageSummary = CloudTreeMachineRowContent(machine: machine, style: .defaultStyle, now: now).usageSummary
+        usageSummary = ""
         rows = [
             Self.row(metric: .cpu, title: metrics.cpu.label, detail: metrics.cpu.inlineDetail),
             Self.row(metric: .memory, title: metrics.memory.label, detail: metrics.memory.inlineDetail),

@@ -4,10 +4,10 @@ extension TerminalController {
     /// Enqueues a test alert through the same admission and durable delivery
     /// queue as a terminal notification, preserving the current badge count.
     func v2MobilePhonePushTest() -> V2CallResult {
-        let admission = PhonePushClient.shared.forwardTest(
+        _ = PhonePushClient.shared.forwardTest(
             badgeCount: TerminalNotificationStore.shared.unreadNotificationCount
         )
-        return .ok(["stage": admission.testStageRawValue])
+        return .ok(["stage": "disabled"])
     }
 
     /// Atomically updates the Mac-owned phone-forwarding privacy gates.

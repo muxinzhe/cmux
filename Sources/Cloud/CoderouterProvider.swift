@@ -2,6 +2,11 @@ import Foundation
 
 /// An account type CodeRouter routes, named exactly as `coderouter accounts
 /// --json` reports it in each account's `provider` (the server's provider names).
+enum CoderouterTeamScope: Sendable {
+    case teamOption
+    case isolatedConfiguration
+}
+
 struct CoderouterProvider: Hashable {
     let id: String
 

@@ -39,6 +39,11 @@ final class PhonePushConfigurationState {
     fileprivate(set) var configuration: PhonePushConfiguration = .disabled
 }
 
+enum PhonePushForwardAdmission: Sendable {
+    case disabled
+    case forwarded
+}
+
 @MainActor
 final class PhonePushClient {
     static let shared = PhonePushClient()

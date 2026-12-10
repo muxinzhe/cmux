@@ -64,9 +64,7 @@ enum CloudTreeCreateAction: Equatable {
                 actions.showHint(unavailableHelp ?? CloudGuestDisplaySnapshot.unavailableMessage)
                 return
             }
-            CloudTreeRowHoverButtons.performDisplayCreationIfAvailable(canCreate) {
-                actions.newDisplay(machine)
-            }
+            actions.newDisplay(machine)
         case .newCoderouterAccount(let provider):
             actions.addCoderouterAccount(provider)
         }
