@@ -47,9 +47,7 @@ final class CmuxWebViewAppHost: CmuxWebViewHost {
         AppDelegate.shared?.toggleBrowserFocusModeFromContextMenu(for: webView)
     }
 
-    func appendScreenshotContextMenuItems(to menu: NSMenu, for webView: CmuxWebView) {
-        webView.appendScreenshotContextMenuItems(to: menu)
-    }
+    func appendScreenshotContextMenuItems(to menu: NSMenu, for webView: CmuxWebView) {}
 
     func routesDocumentEditingShortcutToWebContentFirst(
         _ event: NSEvent,

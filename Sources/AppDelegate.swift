@@ -17298,56 +17298,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return panelId
         }
 
-        let liveOmnibarFieldExists = browserOmnibarField(panelId: panelId, in: shortcutWindow) != nil
-        let trackedPanelMatchesShortcutResponder = browserPanel(panel, ownsShortcutResponder: shortcutResponder, in: shortcutWindow)
-        let trackingContext = BrowserAddressBarTrackingContext(
-            trackedPanelMatchesWebView: trackedPanelMatchesShortcutResponder,
-            omnibarResponderActive: false,
-            preferredFocusIntentIsAddressBar: panel.preferredFocusIntent == .addressBar,
-            suppressesWebViewFocus: panel.shouldSuppressWebViewFocus(),
-            pointerInitiatedWebFocus: false,
-            liveOmnibarFieldExists: liveOmnibarFieldExists
-        )
-        if shouldPreserveBrowserAddressBarTrackingDuringWebViewFocus(trackingContext) {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(panelId.uuidString.prefix(5)) " +
-                "accepted=1 reason=tracked_omnibar_field " +
-                "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-                "event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return panelId
-        }
-
-        if shouldPreserveBrowserAddressBarTrackingDuringTransientShortcutResponder(
-            for: panel,
-            responder: shortcutResponder,
-            in: shortcutWindow,
-            liveOmnibarFieldExists: liveOmnibarFieldExists
-        ) {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(panelId.uuidString.prefix(5)) " +
-                "accepted=1 reason=transient_omnibar_focus " +
-                "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-                "event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return panelId
-        }
-
-#if DEBUG
-        let focusedPanel = browserAddressBarShortcutFocusedPanelId(in: context)
-            .map { String($0.uuidString.prefix(5)) } ?? "nil"
-        cmuxDebugLog(
-            "browser.focus.addressBar.shortcutContext panel=\(panelId.uuidString.prefix(5)) " +
-            "accepted=0 reason=responder_not_omnibar responder=\(shortcutResponder.map { String(describing: type(of: $0)) } ?? "nil") " +
-            "pending=\(panel.pendingAddressBarFocusRequestId != nil ? 1 : 0) focusedPanel=\(focusedPanel) " +
-            "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-            "event=\(NSWindow.keyDescription(event))"
-        )
-#endif
         return nil
     }
 
@@ -17357,50 +17307,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         in window: NSWindow?,
         liveOmnibarFieldExists: Bool
     ) -> Bool {
-        guard browserAddressBarFocusedPanelId == panel.id else { return false }
-        guard panel.preferredFocusIntent == .addressBar else { return false }
-        guard panel.shouldSuppressWebViewFocus() ||
-            liveOmnibarFieldExists ||
-            panel.pendingAddressBarFocusRequestId != nil else {
-            return false
-        }
-
-        guard let responder else { return true }
-        if let window, responder === window {
-            return true
-        }
-        if responder is NSWindow {
-            return true
-        }
-        if browserOmnibarPanelId(for: responder) == panel.id {
-            return true
-        }
-        if responder.cmuxStrictOwningGhosttyView() != nil {
-            return false
-        }
-        if responder is NSTextView || responder is NSTextField {
-            return false
-        }
-        if let window, panel.ownedFocusIntent(for: responder, in: window) != nil {
-            return false
-        }
-        return false
+        false
     }
 
     private func browserAddressBarIntentPanelId(
         in context: MainWindowContext,
         window: NSWindow?
     ) -> UUID? {
-        guard let panel = focusedBrowserAddressBarShortcutPanel(in: context),
-              panel.preferredFocusIntent == .addressBar,
-              let field = browserOmnibarField(panelId: panel.id, in: window) else {
-            return nil
-        }
-
-        guard panel.shouldSuppressWebViewFocus() || field.currentEditor() != nil else {
-            return nil
-        }
-        return panel.id
+        nil
     }
 
     private func browserAddressBarShortcutPanel(
@@ -17502,17 +17416,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         pointerInitiatedWebFocus: Bool = false,
         in window: NSWindow? = nil
     ) -> Bool {
-        guard browserAddressBarFocusedPanelId == panel.id else { return false }
-        let resolvedWindow = window ?? panel.webView.window
-        let trackingContext = BrowserAddressBarTrackingContext(
-            trackedPanelMatchesWebView: trackedPanelMatchesWebView,
-            omnibarResponderActive: isBrowserOmnibarResponder(resolvedWindow?.firstResponder),
-            preferredFocusIntentIsAddressBar: panel.preferredFocusIntent == .addressBar,
-            suppressesWebViewFocus: panel.shouldSuppressWebViewFocus(),
-            pointerInitiatedWebFocus: pointerInitiatedWebFocus,
-            liveOmnibarFieldExists: browserOmnibarField(panelId: panel.id, in: resolvedWindow) != nil
-        )
-        return shouldPreserveBrowserAddressBarTrackingDuringWebViewFocus(trackingContext)
+        false
     }
 
     @discardableResult
@@ -18895,7 +18799,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ) { [weak self] notification in
             guard let self else { return }
             guard let panelId = notification.object as? UUID else { return }
-            self.browserPanel(for: panelId)?.beginSuppressWebViewFocusForAddressBar()
             self.browserAddressBarFocusedPanelId = panelId
             self.stopBrowserOmnibarSelectionRepeat()
 #if DEBUG
@@ -19019,7 +18922,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         webView: CmuxWebView,
         source: String
     ) -> BrowserFocusModeKeyDecision {
-        browserPanelOwning(webView)?.handleBrowserFocusModeKeyEvent(event, reason: source) ?? .inactive
+        .inactive
     }
 
     func browserFocusModeContextMenuState(for webView: CmuxWebView) -> (isActive: Bool, canToggle: Bool) {
@@ -20013,7 +19916,6 @@ private extension NSWindow {
             result = cmux_makeFirstResponder(responder)
         }
         if result {
-            AppDelegate.shared?.postBrowserInspectorClickIntentIfNeeded(for: responder, in: self, event: currentEvent)
             if let fieldEditor = responder as? NSTextView, fieldEditor.isFieldEditor {
                 Self.cmuxTrackFieldEditor(fieldEditor, owningWebView: responderWebView)
             } else if let fieldEditor = self.firstResponder as? NSTextView, fieldEditor.isFieldEditor {

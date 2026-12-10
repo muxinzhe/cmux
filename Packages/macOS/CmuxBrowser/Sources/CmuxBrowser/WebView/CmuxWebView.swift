@@ -335,15 +335,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
     public var onSessionDownloadEvent: (([String: Any]) -> Void)?
     /// Called after a page or section screenshot is written to the pasteboard.
     public var onScreenshotCopied: (() -> Void)?
-    private lazy var sessionDownloadSaver = BrowserSessionDownloadSaver(
-        parentWindow: { [weak self] in self?.window },
-        notifyDownloadState: { [weak self] in self?.notifyContextMenuDownloadState($0) },
-        notifyEvent: { [weak self] in self?.notifySessionDownloadEvent($0) },
-        debugLog: { [weak self] in self?.debugContextDownload($0) },
-        runFallback: { [weak self] action, target, sender, traceID, reason in
-            self?.runContextMenuFallback(action: action, target: target, sender: sender, traceID: traceID, reason: reason)
-        }
-    )
     /// Called when "Open Link in New Tab" context menu is selected.
     /// Bypasses createWebViewWith so the link opens as a tab, not a popup.
     public var onContextMenuOpenLinkInNewTab: ((URL) -> Void)?
@@ -402,7 +393,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
         self.host = host
         super.init(frame: frame, configuration: configuration)
         installPasteAsPlainTextFocusTracking()
-        installScriptedDownloadInterception()
         installContextMenuLinkCapture()
         installLinkFocusCapture()
         installDiffViewerEditableFocusTracking()
@@ -411,7 +401,6 @@ public final class CmuxWebView: CmuxUndoableWebView {
         host = nil
         super.init(coder: coder)
         installPasteAsPlainTextFocusTracking()
-        installScriptedDownloadInterception()
         installContextMenuLinkCapture()
         installLinkFocusCapture()
         installDiffViewerEditableFocusTracking()
@@ -1380,7 +1369,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
     ) -> String {
         if let suggested = suggestedFilename?.trimmingCharacters(in: .whitespacesAndNewlines),
            !suggested.isEmpty {
-            return BrowserDownloadFilenameResolver().suggestedFilename(suggestedFilename: suggested, response: nil, sourceURL: URL(fileURLWithPath: "download"), imageType: nil)
+            return suggested
         }
         let ext = filenameExtension(forMIMEType: mimeType) ?? "bin"
         let base = (mimeType?.lowercased().hasPrefix("image/") ?? false) ? "image" : "download"
@@ -1490,7 +1479,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
     }
 
     private func normalizedLinkedDownloadURL(_ url: URL) -> URL {
-        BrowserDownloadURLNormalizer().normalize(url)
+        url
     }
 
     private func isLikelyFaviconURL(_ url: URL) -> Bool {
@@ -1819,17 +1808,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
         fallbackTarget: AnyObject?,
         failureFallbackReason: String?
     ) {
-        sessionDownloadSaver.finish(
-            data: data,
-            saveName: saveName,
-            sourceURL: sourceURL,
-            traceID: traceID,
-            logCategory: logCategory,
-            sender: sender,
-            fallbackAction: fallbackAction,
-            fallbackTarget: fallbackTarget,
-            failureFallbackReason: failureFallbackReason
-        )
+        runContextMenuFallback(action: fallbackAction, target: fallbackTarget, sender: sender, traceID: traceID, reason: failureFallbackReason ?? "disabled")
     }
 
     public func downloadURLViaSession(
@@ -1941,7 +1920,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
         cookieStore.getAllCookies { cookies in
             var request = URLRequest(url: url)
             request.httpMethod = "GET"
-            let cookieHeaders = HTTPCookie.requestHeaderFields(with: Self.cookiesForDownloadRequest(cookies, url: url))
+            let cookieHeaders = HTTPCookie.requestHeaderFields(with: cookies)
             for (key, value) in cookieHeaders {
                 request.setValue(value, forHTTPHeaderField: key)
             }
@@ -1981,13 +1960,7 @@ public final class CmuxWebView: CmuxUndoableWebView {
                     let mime = response?.mimeType ?? "nil"
                     let expectedLength = response?.expectedContentLength ?? -1
                     self.debugContextDownload("browser.ctxdl.response trace=\(traceID) stage=success hasResponse=1 status=\(statusCode) mime=\(mime) bytes=\(data.count) expected=\(expectedLength)")
-                    let filenameResolver = BrowserDownloadFilenameResolver()
-                    if case .reject = filenameResolver.httpStatusDecision(for: response) {
-                        self.notifyContextMenuDownloadState(false)
-                        self.runContextMenuFallback(action: fallbackAction, target: fallbackTarget, sender: sender, traceID: traceID, reason: "http_status")
-                        return
-                    }
-                    let saveName = filenameResolver.suggestedFilename(suggestedFilename: suggestedFilename, response: response, sourceURL: url, imageData: data)
+                    let saveName = suggestedFilename ?? response?.suggestedFilename ?? (url.lastPathComponent.isEmpty ? "download" : url.lastPathComponent)
 
                     self.finishSessionDownload(
                         data: data,

@@ -233,7 +233,7 @@ struct CloudTreeNodeActions {
                 panelID: projection.panelID,
                 in: projection.workspaceID
             ) {
-                browser.focusContentAfterAttachment()
+                browser.focus()
             }
         }
         var actions = CloudTreeNodeActions(

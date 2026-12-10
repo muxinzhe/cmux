@@ -1268,6 +1268,9 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         }
     }
 
+    func publishBrowserOpenTabSuggestion(for panel: BrowserPanel) {}
+    func removeBrowserOpenTabSuggestion(panelId: UUID) {}
+
     /// Resolves the Dock tab currently owned by a file-preview panel.
     func filePreviewTabId(forPanelId panelId: UUID) -> TabID? {
         surfaceId(forPanelId: panelId)

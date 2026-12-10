@@ -341,30 +341,6 @@ extension BrowserPanel {
     func hasCurrentURL(_ expectedURL: String) -> Bool {
         (webView.url ?? currentURL)?.absoluteString == expectedURL
     }
-
-    func beginAutomationNavigationFromCLI(
-        _ url: String,
-        expectedURL: String? = nil
-    ) -> (ticket: BrowserAutomationNavigationTicket, targetURL: URL)? {
-        guard expectedURL.map(hasCurrentURL) != false else { return nil }
-        let targetURL: URL
-        if let internalURL = URL(string: url),
-           internalURL.scheme == CmuxDiffViewerURLSchemeHandler.scheme {
-            guard CmuxDiffViewerURLSchemeHandler.shared.allowsNavigation(to: internalURL) else { return nil }
-            targetURL = internalURL
-        } else {
-            guard let resolvedNavigation = resolveSmartNavigation(from: url) else { return nil }
-            targetURL = resolvedNavigation.url
-            return (
-                beginAutomationNavigation(
-                    to: targetURL,
-                    recordTypedNavigation: resolvedNavigation.recordTypedNavigation
-                ),
-                targetURL
-            )
-        }
-        return (beginAutomationNavigation(to: targetURL, recordTypedNavigation: false), targetURL)
-    }
 }
 
 extension CmuxDiffViewerURLSchemeHandler {

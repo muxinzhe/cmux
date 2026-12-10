@@ -111,23 +111,8 @@ extension TerminalController: ControlDebugContext {
     func controlDebugResetFlashCounts() -> String { resetFlashCounts() }
 
     func controlDebugBrowserDiscard(arguments: String) -> String {
-        let parts = arguments.split(separator: " ").map(String.init)
-        guard let raw = parts.first, let id = UUID(uuidString: raw) else {
-            return "ERROR: usage: browser_discard <surface-uuid> [force]"
-        }
-        let force = parts.dropFirst().contains("force")
-        var result = "ERROR: Browser surface not found"
-        v2MainSync {
-            guard let app = AppDelegate.shared else { return }
-            for context in app.mainWindowContexts.values {
-                for workspace in context.tabManager.tabs {
-                    guard let panel = workspace.panels[id] as? BrowserPanel else { continue }
-                    result = panel.debugDiscardForTesting(force: force)
-                    return
-                }
-            }
-        }
-        return result
+        _ = arguments
+        return "ERROR: Built-in browser is disabled in cmuxlite"
     }
 
     func controlDebugPanelSnapshot(arguments: String) -> String { panelSnapshot(arguments) }

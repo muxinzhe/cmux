@@ -10229,10 +10229,12 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 #endif
             return BrowserAvailabilitySettings.isEnabled()
         }()
+        let isDiffViewerURL = requestedBrowserURL?.scheme?.caseInsensitiveCompare(CmuxDiffViewerURLSchemeHandler.scheme) == .orderedSame
         // Under an MDM-managed disable no path may create a browser panel,
         // including session restore (mirrors the Dock restore behavior).
-        let creationPermittedWhileDisabled = creationPolicy.permitsCreationWhenBrowserDisabled
-            && !BrowserAvailabilitySettings.isManagedByPolicy
+        let creationPermittedWhileDisabled = isDiffViewerURL
+            || (creationPolicy.permitsCreationWhenBrowserDisabled
+                && !BrowserAvailabilitySettings.isManagedByPolicy)
         guard browserEnabled || creationPermittedWhileDisabled else {
             let hasCloudMachineBinding = cloudVMBinding.map {
                 SurfaceMachineID(rawValue: $0.vmID).cloudMachineID != nil
@@ -10388,10 +10390,12 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         // invariant — so refuse browser creation in a mirror workspace.
         if isRemoteTmuxMirror { return nil }
         let browserEnabled = BrowserAvailabilitySettings.isEnabled()
+        let isDiffViewerURL = (initialRequest?.url ?? url)?.scheme?.caseInsensitiveCompare(CmuxDiffViewerURLSchemeHandler.scheme) == .orderedSame
         // Under an MDM-managed disable no path may create a browser panel,
         // including session restore (mirrors the Dock restore behavior).
-        let creationPermittedWhileDisabled = creationPolicy.permitsCreationWhenBrowserDisabled
-            && !BrowserAvailabilitySettings.isManagedByPolicy
+        let creationPermittedWhileDisabled = isDiffViewerURL
+            || (creationPolicy.permitsCreationWhenBrowserDisabled
+                && !BrowserAvailabilitySettings.isManagedByPolicy)
         guard browserEnabled || creationPermittedWhileDisabled else {
             let hasCloudMachineBinding = cloudVMBinding.map {
                 SurfaceMachineID(rawValue: $0.vmID).cloudMachineID != nil

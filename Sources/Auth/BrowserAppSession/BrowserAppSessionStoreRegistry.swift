@@ -49,7 +49,7 @@ final class BrowserAppSessionStoreRegistry {
 
     func register(_ panel: BrowserPanel) {
         pruneReleasedOwnership()
-        let storeID = ObjectIdentifier(panel.websiteDataStore)
+        let storeID = ObjectIdentifier(panel.webView.configuration.websiteDataStore)
         guard liveStores[storeID]?.value != nil else {
             return
         }
@@ -69,7 +69,7 @@ final class BrowserAppSessionStoreRegistry {
         return livePanels.values.compactMap { ownership in
             guard let panel = ownership.panel.value,
                   !panel.isClosingWebViewLifecycle,
-                  ObjectIdentifier(panel.websiteDataStore) == ownership.storeID,
+                  ObjectIdentifier(panel.webView.configuration.websiteDataStore) == ownership.storeID,
                   liveStores[ownership.storeID]?.value != nil else {
                 return nil
             }

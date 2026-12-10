@@ -147,21 +147,6 @@ extension TerminalController {
                 isV2: true,
                 params: authorizedRequest.params
             ) {
-                // Native browser keys stay on the asynchronous MainActor
-                // path: WebKit/AppKit require main-actor delivery, while
-                // the socket worker remains suspendable during readiness.
-                // Opaque keys intentionally continue through the legacy
-                // compatibility worker handler.
-                if let action = self.browserKeyboardAction(for: authorizedRequest.method),
-                   let rawKey = authorizedRequest.params["key"]?.foundationObject as? String,
-                   let event = BrowserKeyboardEvent(rawKey: rawKey),
-                   event.nativeKey != nil {
-                    return await self.v2BrowserKeyboardNativeResponse(
-                        request: authorizedRequest,
-                        event: event,
-                        action: action
-                    )
-                }
                 // REPL evaluations run for up to two minutes; they await
                 // the REPL thread and main-actor driver without holding a
                 // socket worker thread.

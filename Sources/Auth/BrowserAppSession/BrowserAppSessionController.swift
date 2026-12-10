@@ -3,6 +3,14 @@ import CmuxBrowser
 import Foundation
 import WebKit
 
+private func awaitBrowserAppSessionCallback(
+    timeout: Duration,
+    start: (@escaping @Sendable () -> Void) -> Void
+) async -> BrowserAppSessionCallbackWaitOutcome {
+    _ = (timeout, start)
+    return .cancelled
+}
+
 /// Exchanges the native Stack session for browser cookies without allowing
 /// WebKit navigation to own the exchange lifecycle.
 @MainActor
