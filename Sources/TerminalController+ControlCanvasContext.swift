@@ -1,6 +1,5 @@
 import AppKit
 import Bonsplit
-import CmuxControlSocket
 import CmuxPanes
 import CmuxWorkspaces
 import Foundation
@@ -119,64 +118,46 @@ extension Workspace {
     func selectLastCanvasTab() -> Bool { false }
 }
 
-extension TerminalController: ControlCanvasContext {
-    func controlCanvasInfo(routing: ControlRoutingSelectors) -> ControlCanvasInfoSnapshot? { nil }
+extension AppDelegate {
+    func performToggleSplitZoomShortcut(tabManager routedManager: TabManager?) {
+        _ = routedManager?.toggleFocusedSplitZoom()
+    }
 
-    func controlCanvasSetMode(
-        routing: ControlRoutingSelectors,
-        mode: String
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
+    func performBrowserOrTextPreviewZoomShortcut(event: NSEvent, action: KeyboardShortcutSettings.Action) -> Bool {
+        let focusContext = shortcutEventFocusContext(event)
+        if focusContext.filePreviewTextEditorFocused {
+            let targetTabs = preferredMainWindowContextForShortcutRouting(event: event)?.tabManager ?? tabManager
+            switch action {
+            case .browserZoomIn:
+                return targetTabs?.zoomInFocusedTextFilePreview() ?? false
+            case .browserZoomOut:
+                return targetTabs?.zoomOutFocusedTextFilePreview() ?? false
+            case .browserZoomReset:
+                return targetTabs?.resetZoomFocusedTextFilePreview() ?? false
+            default:
+                return false
+            }
+        }
+        switch action {
+        case .browserZoomIn:
+            return focusContext.browserPanel?.zoomIn() ?? false
+        case .browserZoomOut:
+            return focusContext.browserPanel?.zoomOut() ?? false
+        case .browserZoomReset:
+            return focusContext.browserPanel?.resetZoom() ?? false
+        default:
+            return false
+        }
+    }
+}
 
-    func controlCanvasSetFrame(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID,
-        frame: ControlCanvasFrame
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasAlign(
-        routing: ControlRoutingSelectors,
-        command: ControlCanvasAlignCommand
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasReveal(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID?
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasToggleOverview(
-        routing: ControlRoutingSelectors
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasZoom(
-        routing: ControlRoutingSelectors,
-        direction: ControlCanvasZoomDirection
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasJoin(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID,
-        targetSurfaceID: UUID
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasBreak(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasSelectTab(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasSetViewport(
-        routing: ControlRoutingSelectors,
-        centerX: Double,
-        centerY: Double,
-        magnification: Double?
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
-
-    func controlCanvasNewPane(
-        routing: ControlRoutingSelectors,
-        type: String
-    ) -> ControlCanvasActionResolution { .notCanvasMode }
+extension SplitDirection {
+    var canvasDirection: CanvasDirection {
+        switch self {
+        case .left: return .left
+        case .right: return .right
+        case .up: return .up
+        case .down: return .down
+        }
+    }
 }

@@ -104,7 +104,6 @@ public struct AutomationSection: View {
             canonicalAgentScratchCard
             AgentMessagesSettingsCard(isEnabled: agentMessagesModel.current, setEnabled: { agentMessagesModel.set($0) })
             if hostActions.isChiefAvailable {
-                ChiefSettingsCard(defaultsStore: defaultsStore, catalog: catalog, controlWidth: Self.columnWidth)
             }
             ampCard
             cursorCard

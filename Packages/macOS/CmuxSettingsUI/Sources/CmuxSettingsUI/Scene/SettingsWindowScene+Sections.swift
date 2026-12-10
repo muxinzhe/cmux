@@ -23,13 +23,7 @@ extension SettingsWindowRoot {
         // Cloud, Devices, Networking, the sidebar sections, Beta Features,
         // Automation, Computer Use, Browser (with embedded Import), Global
         // Hotkey, Keyboard Shortcuts, Workspace Colors, cmux.json, Reset.
-        slot(.account, proxy: proxy) {
-            AccountSection(
-                defaultsStore: defaultsStore,
-                catalog: catalog,
-                accountFlow: accountFlow
-            )
-        }
+        slot(.account, proxy: proxy) { EmptyView() }
 
         slot(.app, proxy: proxy) {
             AppSection(
@@ -67,26 +61,13 @@ extension SettingsWindowRoot {
             SleepyModeSection(hostActions: hostActions, store: hostActions.sleepyModeStore())
         }
 
-        slot(.mobile, proxy: proxy) {
-            MobileSection(defaultsStore: defaultsStore, catalog: catalog, hostActions: hostActions)
-        }
+        slot(.mobile, proxy: proxy) { EmptyView() }
 
-        slot(.cloudMachines, proxy: proxy) {
-            // `DisableCloud` (MDM) controls administrator availability; the
-            // local first-use marker controls whether Cloud work may run.
-            if isCloudSectionAvailable {
-                CloudMachinesSection(hostActions: hostActions)
-                    .id(cloudSectionIdentity)
-            }
-        }
+        slot(.cloudMachines, proxy: proxy) { EmptyView() }
 
-        slot(.computers, proxy: proxy) {
-            ComputersSection(hostActions: hostActions, defaultsStore: defaultsStore, catalog: catalog)
-        }
+        slot(.computers, proxy: proxy) { EmptyView() }
 
-        slot(.networking, proxy: proxy) {
-            IrohNetworkingSection(hostActions: hostActions)
-        }
+        slot(.networking, proxy: proxy) { EmptyView() }
 
         slot(.sidebarAppearance, proxy: proxy) {
             SidebarSection(defaultsStore: defaultsStore, catalog: catalog, hostActions: hostActions)
@@ -126,14 +107,7 @@ extension SettingsWindowRoot {
             )
         }
 
-        slot(.browser, proxy: proxy) {
-            BrowserSection(
-                defaultsStore: defaultsStore,
-                catalog: catalog,
-                hostActions: hostActions,
-                importAnchorID: anchorID(for: .browserImport)
-            )
-        }
+        slot(.browser, proxy: proxy) { EmptyView() }
 
         slot(.globalHotkey, proxy: proxy) {
             GlobalHotkeySection(

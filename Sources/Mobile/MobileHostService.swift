@@ -106,17 +106,6 @@ enum MobileHostPublicStatusCache {
     }
 }
 
-extension MobileHostRPCRequest {
-    nonisolated var mustNameItsTerminal: Bool { false }
-    nonisolated static func phoneNamedTerminalID(params: [String: Any]) -> UUID? { nil }
-}
-
-extension TerminalController {
-    nonisolated func v2MobileSyncFetch(params: [String: Any]) -> V2CallResult {
-        .err(code: "unsupported", message: "Mobile host is disabled in cmuxlite.", data: nil)
-    }
-}
-
 final class MobileHostConnectionRegistry: @unchecked Sendable {
     static let shared = MobileHostConnectionRegistry()
     func debugCloseConnections(connectionID: UUID?) async -> [UUID] { [] }

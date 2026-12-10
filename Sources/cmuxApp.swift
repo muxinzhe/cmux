@@ -622,12 +622,14 @@ struct cmuxApp: App {
                     appDelegate.openDebugColorComparisonWorkspaces(nil)
                 }
 
-                CanvasDebugMenuButtons(
-                    workspace: activeTabManager.selectedWorkspace,
-                    openStressWorkspacesWithLoadedSurfaces: {
-                        appDelegate.openDebugStressWorkspacesWithLoadedSurfaces(nil)
-                    }
-                )
+                Button(
+                    String(
+                        localized: "debug.menu.openStressWorkspacesWithLoadedSurfaces",
+                        defaultValue: "Open Stress Workspaces and Load All Terminals"
+                    )
+                ) {
+                    appDelegate.openDebugStressWorkspacesWithLoadedSurfaces(nil)
+                }
 
                 Divider()
                 Menu("Debug Windows") {
@@ -1383,9 +1385,6 @@ struct cmuxApp: App {
             if !performFocusedBrowserAction(.split(direction)) {
                 NSSound.beep()
             }
-            return
-        }
-        if AppDelegate.shared?.performBrowserSplitShortcut(direction: direction) == true {
             return
         }
         _ = tabManager.createBrowserSplit(direction: direction)

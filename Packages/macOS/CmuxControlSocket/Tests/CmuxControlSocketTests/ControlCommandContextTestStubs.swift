@@ -91,57 +91,6 @@ extension ControlPaneContext {
     func controlPaneLast(routing: ControlRoutingSelectors) -> ControlPaneLastResolution { .tabManagerUnavailable }
 }
 
-extension ControlCanvasContext {
-    func controlCanvasInfo(routing: ControlRoutingSelectors) -> ControlCanvasInfoSnapshot? { nil }
-    func controlCanvasSetMode(
-        routing: ControlRoutingSelectors,
-        mode: String
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasSetFrame(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID,
-        frame: ControlCanvasFrame
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasAlign(
-        routing: ControlRoutingSelectors,
-        command: ControlCanvasAlignCommand
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasReveal(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID?
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasToggleOverview(
-        routing: ControlRoutingSelectors
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasZoom(
-        routing: ControlRoutingSelectors,
-        direction: ControlCanvasZoomDirection
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasJoin(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID,
-        targetSurfaceID: UUID
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasBreak(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasSelectTab(
-        routing: ControlRoutingSelectors,
-        surfaceID: UUID
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasSetViewport(
-        routing: ControlRoutingSelectors,
-        centerX: Double,
-        centerY: Double,
-        magnification: Double?
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-    func controlCanvasNewPane(
-        routing: ControlRoutingSelectors,
-        type: String
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
-}
-
 extension ControlNotificationContext {
     func controlNotificationCreate(
         routing: ControlRoutingSelectors,
@@ -622,22 +571,4 @@ extension ControlSurfaceContext {
     ) -> ControlSurfacePortsKickResolution { .workspaceNotFound }
 
     func controlDebugTerminals() -> JSONValue? { nil }
-}
-
-extension ControlMobileHostContext {
-    private var mobileHostStubResult: ControlCallResult {
-        .err(code: "unavailable", message: "", data: nil)
-    }
-
-    func controlMobileHostStatus(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileWorkspaceList(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalCreate(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalInput(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalReplay(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalViewport(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalScroll(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalMouse(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTerminalPaste(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileTaskAttachmentUpload(params: [String: JSONValue]) -> ControlCallResult { mobileHostStubResult }
-    func controlMobileChatSessionsDump() -> ControlCallResult { mobileHostStubResult }
 }

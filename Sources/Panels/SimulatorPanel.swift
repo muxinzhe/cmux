@@ -1,6 +1,5 @@
 import AppKit
 import Bonsplit
-import CmuxControlSocket
 import Combine
 import Foundation
 import SwiftUI
@@ -95,63 +94,6 @@ extension Workspace {
         focus: Bool = true,
         initialDividerPosition: CGFloat? = nil
     ) -> SimulatorPanel? { nil }
-}
-
-extension TerminalController: ControlSimulatorContext {
-    func controlSimulatorBeginType(
-        routing: ControlRoutingSelectors,
-        text: String
-    ) -> ControlSimulatorTypeStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginWebInspectorTargets(
-        routing: ControlRoutingSelectors
-    ) -> ControlSimulatorWebInspectorStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginWebInspectorAttach(
-        routing: ControlRoutingSelectors,
-        targetID: String
-    ) -> ControlSimulatorWebInspectorStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginWebInspectorSend(
-        routing: ControlRoutingSelectors,
-        json: String
-    ) -> ControlSimulatorWebInspectorStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginWebInspectorHighlight(
-        routing: ControlRoutingSelectors,
-        enabled: Bool
-    ) -> ControlSimulatorWebInspectorStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginWebInspectorRelease(
-        routing: ControlRoutingSelectors
-    ) -> ControlSimulatorWebInspectorStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func controlSimulatorBeginOperation(
-        routing: ControlRoutingSelectors,
-        operation: ControlSimulatorOperation
-    ) -> ControlSimulatorOperationStartResolution {
-        .failed(.simulatorNotFound)
-    }
-
-    func v2MobileSimulatorDispatch(
-        method: String,
-        params: [String: Any],
-        connectionID: UUID?
-    ) async -> V2CallResult {
-        .err(code: "unsupported", message: "Simulator is disabled in cmuxlite", data: nil)
-    }
 }
 
 extension AppDelegate {

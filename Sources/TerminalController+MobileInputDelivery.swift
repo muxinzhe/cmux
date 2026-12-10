@@ -8,8 +8,7 @@ extension TerminalController {
     /// phone stamped (not the canonical surface it resolves to), so the input
     /// lane bound to the same id and the RPCs share one ledger entry.
     func mobileInputDelivery(params: [String: Any]) -> MobileTerminalInputDelivery? {
-        guard let surfaceID = MobileHostRPCRequest.phoneNamedTerminalID(params: params) else { return nil }
-        return MobileTerminalInputDelivery.fromRPC(parameters: params, surfaceID: surfaceID)
+        nil
     }
 
     /// Checks the ledger before a write. Returns the RPC answer when the unit
@@ -72,6 +71,15 @@ extension TerminalController {
     ) -> [String: Any] {
         guard let acknowledgement else { return payload }
         return payload.merging(acknowledgement.rpcPayload) { current, _ in current }
+    }
+
+    @MainActor
+    func noteAcceptedAgentInput(surfaceID: UUID, at: Date = Date()) {
+        _ = agentChatTranscriptService?.noteExplicitInput(
+            surfaceID: surfaceID.uuidString,
+            at: at
+        )
+        FeedCoordinator.shared.noteExplicitInput(surfaceID: surfaceID, at: at)
     }
 }
 

@@ -557,67 +557,6 @@ extension TerminalController {
         }
     }
 
-    // MARK: - Mobile RPC
-
-    /// `mobile.terminal.reattach {surface_id, client_id, as_viewer}`: lifts a
-    /// disconnect and answers like `mobile.terminal.replay`.
-    func v2MobileTerminalReattach(params: [String: Any]) -> V2CallResult {
-        guard let resolved = mobileCanonicalTerminalTarget(params: params) else {
-            return .err(code: "not_found", message: "Terminal surface not found", data: nil)
-        }
-        guard let clientID = v2String(params, "client_id") else {
-            return .err(code: "invalid_params", message: "Missing client_id", data: nil)
-        }
-        let asViewer = v2Bool(params, "as_viewer") ?? false
-        let surfaceID = resolved.surfaceID
-        cloudDetachedPhonesBySurfaceID[surfaceID]?[clientID] = nil
-        if cloudDetachedPhonesBySurfaceID[surfaceID]?.isEmpty == true { cloudDetachedPhonesBySurfaceID[surfaceID] = nil }
-        if var host = localSizingHostsBySurfaceID[surfaceID] {
-            host.reattach(LocalTerminalSizingHost.phoneParticipantID(clientID: clientID), asViewer: asViewer)
-            localSizingHostsBySurfaceID[surfaceID] = host
-        }
-        var replayParams = params
-        if asViewer, cloudSizingRelaysBySurfaceID[surfaceID]?.value?.relaysPhones == true {
-            replayParams["counts_override"] = false
-        }
-        return v2MobileTerminalReplay(params: replayParams)
-    }
-
-    /// `mobile.terminal.size_policy.set {surface_id, policy}`.
-    func v2MobileTerminalSizePolicySet(params: [String: Any]) -> V2CallResult {
-        guard let resolved = mobileCanonicalTerminalTarget(params: params) else {
-            return .err(code: "not_found", message: "Terminal surface not found", data: nil)
-        }
-        guard let policy = TerminalSizingWireCoder().policy(from: params["policy"]) else {
-            return .err(code: "invalid_params", message: "Missing or invalid policy", data: nil)
-        }
-        guard policy.fixedSizeIsWithinLimit else { return Self.fixedSizeTooLarge }
-        _ = localSizingHost(surfaceID: resolved.surfaceID, create: true)
-        guard terminalSharing.setPolicy(policy, surfaceID: resolved.surfaceID) else {
-            return .err(code: "unavailable", message: "Terminal size policy is unavailable", data: nil)
-        }
-        return .ok(sizeStatePayload(surfaceID: resolved.surfaceID))
-    }
-
-    /// `mobile.terminal.participant.disconnect {surface_id, participant_id}`.
-    func v2MobileTerminalParticipantDisconnect(params: [String: Any], connectionID: UUID?) -> V2CallResult {
-        guard let resolved = mobileCanonicalTerminalTarget(params: params) else {
-            return .err(code: "not_found", message: "Terminal surface not found", data: nil)
-        }
-        guard let participantID = v2String(params, "participant_id") else {
-            return .err(code: "invalid_params", message: "Missing participant_id", data: nil)
-        }
-        let identity = localSizingIdentity()
-        let clientID = v2String(params, "client_id")
-            ?? connectionID.flatMap { MobileHostService.shared.clientIDs(forConnectionID: $0).sorted().first }
-        let deviceName = clientID.flatMap { mobileViewportReportsBySurfaceID[resolved.surfaceID]?[$0]?.deviceName }
-        let actor = TerminalDetachActor(userID: identity.userID, displayName: identity.displayName, deviceName: deviceName)
-        guard terminalSharing.disconnect(participantID: participantID, surfaceID: resolved.surfaceID, by: actor) else {
-            return .err(code: "not_found", message: "Participant not found", data: nil)
-        }
-        return .ok(sizeStatePayload(surfaceID: resolved.surfaceID))
-    }
-
     // MARK: - Socket / CLI
 
     func sizeStatePayload(surfaceID: UUID) -> [String: Any] {

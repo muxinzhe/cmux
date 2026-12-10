@@ -31,9 +31,6 @@ extension ControlDebugContext {
     func controlDebugResetFlashCounts() -> String { "ERROR: not implemented" }
     func controlDebugPanelSnapshot(arguments: String) -> String { "ERROR: not implemented" }
     func controlDebugPanelSnapshotReset(surfaceArgument: String) -> String { "ERROR: not implemented" }
-    func controlDebugShowCanvasCommandScrollHint(
-        routing: ControlRoutingSelectors
-    ) -> ControlCanvasActionResolution { .tabManagerUnavailable }
     func controlDebugTypeText(_ text: String) -> ControlDebugTypeResolution { .noWindow }
     func controlDebugTabManagerAvailable() -> Bool { false }
     func controlDebugTextBoxInlineFixture(

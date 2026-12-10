@@ -15858,7 +15858,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             ) {
                 return true
             }
-            _ = performBrowserSplitShortcut(direction: .right)
             return true
         }
 
@@ -15874,7 +15873,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             ) {
                 return true
             }
-            _ = performBrowserSplitShortcut(direction: .down)
             return true
         }
 

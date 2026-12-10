@@ -119,12 +119,6 @@ extension TerminalController: ControlDebugContext {
         panelSnapshotReset(surfaceArgument)
     }
 
-    func controlDebugShowCanvasCommandScrollHint(
-        routing: ControlRoutingSelectors
-    ) -> ControlCanvasActionResolution {
-        .notCanvasMode
-    }
-
     // MARK: - debug.type
 
     func controlDebugTypeText(_ text: String) -> ControlDebugTypeResolution {
