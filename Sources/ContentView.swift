@@ -2457,21 +2457,26 @@ struct ContentView: View {
     }
 
     private func syncFileExplorerDirectory() {
+        let sessionsAvailable = RightSidebarMode.sessions.isAvailable()
         guard let selectedId = tabManager.selectedTabId,
               let tab = tabManager.tabs.first(where: { $0.id == selectedId }) else {
             // No selection means we have no local cwd to scope by; clear so the
             // sessions panel doesn't keep filtering by a stale previous tab.
-            sessionIndexStore.setCurrentDirectoryIfChanged(nil)
+            if sessionsAvailable {
+                sessionIndexStore.setCurrentDirectoryIfChanged(nil)
+            }
             fileExplorerStore.applyWorkspaceRoot(.none)
             return
         }
 
         fileExplorerStore.showHiddenFiles = true
 
-        let directory = tab.currentDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
-        sessionIndexStore.setCurrentDirectoryIfChanged(
-            tab.usesRemoteDirectoryProvenance || directory.isEmpty ? nil : directory
-        )
+        if sessionsAvailable {
+            let directory = tab.currentDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
+            sessionIndexStore.setCurrentDirectoryIfChanged(
+                tab.usesRemoteDirectoryProvenance || directory.isEmpty ? nil : directory
+            )
+        }
         guard shouldSyncFileExplorerStore else {
             fileExplorerStore.applyWorkspaceRoot(.none)
             return

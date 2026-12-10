@@ -49,7 +49,7 @@ enum RightSidebarMode: String, CaseIterable, Codable, Sendable {
 }
 
 extension RightSidebarMode {
-    static let paneModes: [RightSidebarMode] = [.files, .find, .sessions, .machines]
+    static let paneModes: [RightSidebarMode] = [.files, .find, .machines]
 
     var canOpenAsPane: Bool {
         Self.paneModes.contains(self)

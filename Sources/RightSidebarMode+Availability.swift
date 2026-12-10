@@ -97,8 +97,10 @@ extension RightSidebarMode {
         devicesEnabled: Bool = false
     ) -> Bool {
         switch self {
-        case .files, .find, .sessions:
+        case .files, .find:
             return true
+        case .sessions:
+            return false
         case .feed:
             return feedEnabled
         case .dock:

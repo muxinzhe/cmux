@@ -14,6 +14,20 @@ final class FileExplorerStateModePersistenceTests: XCTestCase {
     private let feedEnabledKey = RightSidebarBetaFeatureSettings.feedEnabledKey
     private let legacyDockBetaKey = "rightSidebar.beta.dock.enabled"
 
+    func testUnavailableSessionsStoredModeFallsBackToFiles() {
+        withSavedRightSidebarModeDefaults {
+            let defaults = UserDefaults.standard
+            defaults.set(RightSidebarMode.sessions.rawValue, forKey: modeKey)
+
+            let state = FileExplorerState()
+
+            XCTAssertFalse(RightSidebarMode.sessions.isAvailable(defaults: defaults))
+            XCTAssertFalse(RightSidebarMode.paneModes.contains(.sessions))
+            XCTAssertEqual(state.mode, .files)
+            XCTAssertEqual(defaults.string(forKey: modeKey), RightSidebarMode.files.rawValue)
+        }
+    }
+
     func testDisabledFeedStoredModeFallsBackToFiles() {
         withSavedRightSidebarModeDefaults {
             let defaults = UserDefaults.standard

@@ -61,22 +61,21 @@ final class RightSidebarTabCustomizationTests: XCTestCase {
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .find, defaults: defaults))
         XCTAssertEqual(
             RightSidebarMode.visibleModes(defaults: defaults),
-            [.files, .sessions, .feed, .dock, .machines]
+            [.files, .feed, .dock, .machines]
         )
     }
 
     func testHidingLastVisibleTabIsRefused() {
-        // Hide every tab except Sessions through the regular tab-visibility
+        // Hide every tab except Dock through the regular tab-visibility
         // control; the Dock is no longer beta-gated.
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .files, defaults: defaults))
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .find, defaults: defaults))
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .machines, defaults: defaults))
-        XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .dock, defaults: defaults))
         XCTAssertFalse(
-            RightSidebarTabPreferences.setHidden(true, mode: .sessions, defaults: defaults),
+            RightSidebarTabPreferences.setHidden(true, mode: .dock, defaults: defaults),
             "the last visible tab must stay visible"
         )
-        XCTAssertEqual(RightSidebarMode.visibleModes(defaults: defaults), [.sessions])
+        XCTAssertEqual(RightSidebarMode.visibleModes(defaults: defaults), [.dock])
     }
 
     func testMoveReordersAndClampsAtEdges() {
@@ -188,24 +187,24 @@ final class RightSidebarTabCustomizationTests: XCTestCase {
 
     /// With Feed and Dock hidden through the regular tab-visibility controls,
     /// Cloud is the 4th visible tab, so ctrl+4 must focus it.
-    func testCloudDefaultsToControlFourWhenFeedAndDockAreHidden() {
+    func testCloudDefaultsToControlThreeWhenFeedAndDockAreHidden() {
         enableMachinesGate()
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .feed, defaults: defaults))
         XCTAssertTrue(RightSidebarTabPreferences.setHidden(true, mode: .dock, defaults: defaults))
         XCTAssertEqual(
             RightSidebarMode.visibleModes(defaults: defaults),
-            [.files, .find, .sessions, .machines]
+            [.files, .find, .machines]
         )
         XCTAssertEqual(
             KeyboardShortcutSettings.rightSidebarPositionalDefaultShortcut(for: .machines, defaults: defaults),
-            StoredShortcut(key: "4", command: false, shift: false, option: false, control: true)
+            StoredShortcut(key: "3", command: false, shift: false, option: false, control: true)
         )
     }
 
     func testAllTabsVisibleKeepsHistoricDigits() {
         enableAllModeGates()
         let expected: [(RightSidebarMode, String)] = [
-            (.files, "1"), (.find, "2"), (.sessions, "3"), (.feed, "4"), (.dock, "5"), (.machines, "6"),
+            (.files, "1"), (.find, "2"), (.feed, "3"), (.dock, "4"), (.machines, "5"),
         ]
         for (mode, digit) in expected {
             XCTAssertEqual(
@@ -224,7 +223,7 @@ final class RightSidebarTabCustomizationTests: XCTestCase {
             .unbound
         )
         XCTAssertEqual(
-            KeyboardShortcutSettings.rightSidebarPositionalDefaultShortcut(for: .sessions, defaults: defaults),
+            KeyboardShortcutSettings.rightSidebarPositionalDefaultShortcut(for: .feed, defaults: defaults),
             StoredShortcut(key: "2", command: false, shift: false, option: false, control: true)
         )
     }
