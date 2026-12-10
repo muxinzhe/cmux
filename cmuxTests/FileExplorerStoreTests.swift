@@ -588,9 +588,100 @@ struct FileExplorerStoreTests {
 
         #expect(store.provider is SSHFileExplorerProvider)
         #expect(store.rootPath == "/home/dev")
-        #expect(store.displayRootPath == "ssh://dev@ubuntu-host:2222:/home/dev")
+        #expect(store.displayRootPath == "~")
         #expect(transport.resolvedHomeConnections == [connection])
         #expect(transport.listedPaths == ["/home/dev"])
+    }
+
+    @Test
+    func testRemoteSSHWorkspaceRootFollowsReportedDirectoryAfterHomeResolution() async throws {
+        let workspaceId = UUID()
+        let transport = MockSSHFileExplorerTransport(homePath: .success("/home/dev"))
+        transport.listings["/home/dev"] = .success([
+            FileExplorerEntry(name: "project", path: "/home/dev/project", isDirectory: true),
+        ])
+        transport.listings["/srv/app"] = .success([
+            FileExplorerEntry(name: "main.go", path: "/srv/app/main.go", isDirectory: false),
+        ])
+        let connection = SSHFileExplorerConnection(
+            destination: "dev@ubuntu-host",
+            port: nil,
+            identityFile: nil,
+            sshOptions: []
+        )
+
+        let store = FileExplorerStore()
+        store.applyWorkspaceRoot(
+            .remoteSSH(
+                workspaceId: workspaceId,
+                connection: connection,
+                displayTarget: "dev@ubuntu-host",
+                rootPath: nil,
+                isAvailable: true,
+                unavailableDetail: nil
+            ),
+            sshTransport: transport
+        )
+
+        try await waitFor("initial remote home resolved") {
+            store.rootPath == "/home/dev" && store.rootNodes.map(\.name) == ["project"]
+        }
+
+        // Simulate remote shell reporting a `cd /srv/app` via `surface.report_pwd`.
+        store.applyWorkspaceRoot(
+            .remoteSSH(
+                workspaceId: workspaceId,
+                connection: connection,
+                displayTarget: "dev@ubuntu-host",
+                rootPath: "/srv/app",
+                isAvailable: true,
+                unavailableDetail: nil
+            ),
+            sshTransport: transport
+        )
+
+        try await waitFor("remote cwd updated from home to /srv/app") {
+            store.rootPath == "/srv/app" && store.rootNodes.map(\.name) == ["main.go"]
+        }
+
+        #expect(store.displayRootPath == "/srv/app")
+        #expect(transport.resolvedHomeConnections.count == 1)
+        #expect(transport.listedPaths == ["/home/dev", "/srv/app"])
+    }
+
+    @Test
+    func testPersistentSSHStartupCommandEmbedsRemoteShellIntegrationForCWDReporting() throws {
+        let commandWithRelay = TabManager.persistentSSHStartupCommand(relayPort: 54321)
+        let flagRange = try #require(commandWithRelay.range(of: "--command-b64 "))
+        let afterFlag = commandWithRelay[flagRange.upperBound...]
+        // Inside the outer `/bin/sh -c '...'`, single quotes around the base64 payload are escaped as `'\''`.
+        let quoteMarker = #"'\"'\"'"#
+        let altEscapedQuote = #"'\''"#
+        let payloadStart: Substring
+        if afterFlag.hasPrefix(altEscapedQuote) {
+            payloadStart = afterFlag.dropFirst(altEscapedQuote.count)
+        } else if afterFlag.hasPrefix(quoteMarker) {
+            payloadStart = afterFlag.dropFirst(quoteMarker.count)
+        } else {
+            payloadStart = afterFlag
+        }
+        let base64Characters = CharacterSet(
+            charactersIn: "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/="
+        )
+        let encodedPayload = String(payloadStart.prefix { scalar in
+            scalar.unicodeScalars.allSatisfy { base64Characters.contains($0) }
+        })
+        let decodedData = try #require(Data(base64Encoded: encodedPayload))
+        let decodedScript = try #require(String(data: decodedData, encoding: .utf8))
+
+        #expect(decodedScript.contains("export CMUX_SOCKET_PATH=127.0.0.1:54321"))
+        #expect(decodedScript.contains("export CMUX_SHELL_INTEGRATION_DIR=\"$HOME/.cmux/relay/54321.shell\""))
+        #expect(decodedScript.contains("cmux_workspace_id='__CMUX_WORKSPACE_ID__'"))
+        #expect(decodedScript.contains("cmux_surface_id='__CMUX_SURFACE_ID__'"))
+        #expect(decodedScript.contains("--internal-persistent-pty-exec"))
+
+        let commandWithoutRelay = TabManager.persistentSSHStartupCommand(relayPort: nil)
+        #expect(!commandWithoutRelay.contains("--command-b64"))
     }
 
     @Test
@@ -670,7 +761,7 @@ struct FileExplorerStoreTests {
 
         #expect(transport.resolvedHomeConnections == [])
         #expect(transport.listedPaths == ["/srv/app"])
-        #expect(store.displayRootPath == "ssh://dev@ubuntu-host:/srv/app")
+        #expect(store.displayRootPath == "/srv/app")
     }
 
     @Test

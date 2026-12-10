@@ -55,12 +55,12 @@ extension TabManager {
 
         let workspaceID = UUID()
         let persistentDaemonSlot = "ssh-\(workspaceID.uuidString.lowercased())"
-        let startupCommand = SSHPTYAttachStartupCommandBuilder.command(
-            sessionID: nil,
-            foregroundAuth: nil,
-            remoteCommand: nil,
-            requireExisting: false
-        )
+        let relayPort = Self.allocatePersistentSSHRelayPort(avoiding: tabs)
+        let relayID = UUID().uuidString.lowercased()
+        let relayToken = Self.generateHexToken(byteCount: 32)
+        let localSocketPath = TerminalController.shared.currentSocketPathForRemoteRestore()
+        let effectiveRelayPort = localSocketPath == nil ? nil : relayPort
+        let startupCommand = Self.persistentSSHStartupCommand(relayPort: effectiveRelayPort)
         let workspaceTitle = title?.trimmingCharacters(in: .whitespacesAndNewlines)
         let resolvedTitle = (workspaceTitle?.isEmpty == false) ? workspaceTitle! : normalizedDestination
 
@@ -74,11 +74,6 @@ extension TabManager {
             autoWelcomeIfNeeded: false
         )
 
-        let relayPort = Self.allocatePersistentSSHRelayPort(avoiding: tabs)
-        let relayID = UUID().uuidString.lowercased()
-        let relayToken = Self.generateHexToken(byteCount: 32)
-        let localSocketPath = TerminalController.shared.currentSocketPathForRemoteRestore()
-
         let configuration = WorkspaceRemoteConfiguration(
             transport: .ssh,
             terminalTransport: .ssh,
@@ -88,7 +83,7 @@ extension TabManager {
             identityFile: identityFile?.isEmpty == true ? nil : identityFile,
             sshOptions: [],
             localProxyPort: nil,
-            relayPort: localSocketPath == nil ? nil : relayPort,
+            relayPort: effectiveRelayPort,
             relayID: localSocketPath == nil ? nil : relayID,
             relayToken: localSocketPath == nil ? nil : relayToken,
             localSocketPath: localSocketPath,
@@ -109,6 +104,21 @@ extension TabManager {
         }
         TerminalController.shared.notifyRemotePTYControllerAvailabilityChanged()
         return workspace
+    }
+
+    static func persistentSSHStartupCommand(relayPort: Int?) -> String {
+        let remoteShellCommand = relayPort.map {
+            SSHPTYAttachStartupCommandBuilder.restoredRemoteShellCommand(
+                relayPort: $0,
+                configuredRemoteCommand: nil
+            )
+        }
+        return SSHPTYAttachStartupCommandBuilder.command(
+            sessionID: nil,
+            foregroundAuth: nil,
+            remoteCommand: remoteShellCommand,
+            requireExisting: false
+        )
     }
 
     private static func allocatePersistentSSHRelayPort(avoiding workspaces: [Workspace]) -> Int {

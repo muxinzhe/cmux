@@ -1318,14 +1318,13 @@ final class FileExplorerStore: ObservableObject {
     }
 
     var displayRootPath: String {
-        if rootPath.isEmpty, let cloudProvider = provider as? CloudVMFileExplorerProvider {
-            return cloudProvider.displayTarget
-        }
-        if let sshProvider = provider as? SSHFileExplorerProvider {
-            guard !rootPath.isEmpty else {
-                return "ssh://\(sshProvider.displayTarget)"
+        if rootPath.isEmpty {
+            if let cloudProvider = provider as? CloudVMFileExplorerProvider {
+                return cloudProvider.displayTarget
             }
-            return "ssh://\(sshProvider.displayTarget):\(rootPath)"
+            if let sshProvider = provider as? SSHFileExplorerProvider {
+                return sshProvider.displayTarget
+            }
         }
         return FileExplorerRootResolver.displayPath(for: rootPath, homePath: provider?.homePath)
     }

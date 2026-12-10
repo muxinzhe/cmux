@@ -14393,18 +14393,34 @@ struct CMUXCLI {
                 )
             }
         } else if usesPersistentSSHRemoteDaemon {
-            let attachScriptLines = [
-                "cmux_ssh_attach_cli=\"${CMUX_BUNDLED_CLI_PATH:-}\"",
-                "if [ -z \"$cmux_ssh_attach_cli\" ] || [ ! -x \"$cmux_ssh_attach_cli\" ]; then cmux_ssh_attach_cli=\"$(command -v cmux 2>/dev/null || true)\"; fi",
-                "if [ -z \"$cmux_ssh_attach_cli\" ]; then printf '%s\\n' '[cmux] bundled CLI not found for SSH PTY attach.' >&2; exit 127; fi",
-                "cmux_ssh_attach_session_id=\"${CMUX_SSH_PTY_SESSION_ID:-ssh-$CMUX_WORKSPACE_ID-$CMUX_SURFACE_ID}\"",
-                "cmux_ssh_attach_lifecycle_id=\"${CMUX_SSH_PTY_LIFECYCLE_ID:-$(/usr/bin/uuidgen | /usr/bin/tr '[:upper:]' '[:lower:]')}\"",
-                "exec \"$cmux_ssh_attach_cli\" --socket \"$CMUX_SOCKET_PATH\" ssh-pty-attach --wait --workspace \"$CMUX_WORKSPACE_ID\" --session-id \"$cmux_ssh_attach_session_id\" --lifecycle-id \"$cmux_ssh_attach_lifecycle_id\" --attachment-id \"${CMUX_SURFACE_ID:-}\"",
-            ]
-            let persistentAttachCommand = "/bin/sh -c \(shellQuote(attachScriptLines.joined(separator: "\n")))"
-            reusableTerminalStartupCommand = persistentAttachCommand
-            initialSSHStartupCommand = persistentAttachCommand
-            remoteTerminalSSHStartupCommand = persistentAttachCommand
+            func persistentAttachCommand(initialCommand: String?) -> String {
+                let bootstrapScript = buildInteractiveRemoteShellScript(
+                    remoteRelayPort: sshOptions.remoteRelayPort,
+                    shellFeatures: shellFeaturesValue,
+                    initialCommand: initialCommand,
+                    configuredRemoteCommand: configuredInteractiveRemoteCommand,
+                    terminfoSource: terminfoSource,
+                    terminalProfile: sshOptions.terminalProfile,
+                    protectsFromHangup: true
+                )
+                let commandB64Flag = " --command-b64 \(shellQuote(Data(bootstrapScript.utf8).base64EncodedString()))"
+                let attachScriptLines = [
+                    "cmux_ssh_attach_cli=\"${CMUX_BUNDLED_CLI_PATH:-}\"",
+                    "if [ -z \"$cmux_ssh_attach_cli\" ] || [ ! -x \"$cmux_ssh_attach_cli\" ]; then cmux_ssh_attach_cli=\"$(command -v cmux 2>/dev/null || true)\"; fi",
+                    "if [ -z \"$cmux_ssh_attach_cli\" ]; then printf '%s\\n' '[cmux] bundled CLI not found for SSH PTY attach.' >&2; exit 127; fi",
+                    "cmux_ssh_attach_session_id=\"${CMUX_SSH_PTY_SESSION_ID:-ssh-$CMUX_WORKSPACE_ID-$CMUX_SURFACE_ID}\"",
+                    "cmux_ssh_attach_lifecycle_id=\"${CMUX_SSH_PTY_LIFECYCLE_ID:-$(/usr/bin/uuidgen | /usr/bin/tr '[:upper:]' '[:lower:]')}\"",
+                    "exec \"$cmux_ssh_attach_cli\" --socket \"$CMUX_SOCKET_PATH\" ssh-pty-attach --wait --workspace \"$CMUX_WORKSPACE_ID\" --session-id \"$cmux_ssh_attach_session_id\" --lifecycle-id \"$cmux_ssh_attach_lifecycle_id\" --attachment-id \"${CMUX_SURFACE_ID:-}\"\(commandB64Flag)",
+                ]
+                return "/bin/sh -c \(shellQuote(attachScriptLines.joined(separator: "\n")))"
+            }
+            let reusableAttachCommand = persistentAttachCommand(initialCommand: nil)
+            let initialAttachCommand = sshOptions.initialCommand == nil
+                ? reusableAttachCommand
+                : persistentAttachCommand(initialCommand: sshOptions.initialCommand)
+            reusableTerminalStartupCommand = reusableAttachCommand
+            initialSSHStartupCommand = initialAttachCommand
+            remoteTerminalSSHStartupCommand = reusableAttachCommand
             launchScripts.removeUnlaunched()
         } else {
             reusableTerminalStartupCommand = remoteTerminalSSHStartupCommand
@@ -15297,7 +15313,8 @@ struct CMUXCLI {
         initialCommand: String? = nil,
         configuredRemoteCommand: String? = nil,
         terminfoSource: String? = nil,
-        terminalProfile: WorkspaceRemoteTerminalProfile = .shell
+        terminalProfile: WorkspaceRemoteTerminalProfile = .shell,
+        protectsFromHangup: Bool = false
     ) -> String {
         RemoteInteractiveShellBootstrapBuilder.script(
             remoteRelayPort: remoteRelayPort,
@@ -15308,7 +15325,8 @@ struct CMUXCLI {
             bundledZshIntegration: bundledShellIntegrationScript(named: "cmux-zsh-integration.zsh"),
             bundledBashIntegration: bundledShellIntegrationScript(named: "cmux-bash-integration.bash"),
             bundledFishIntegration: bundledShellIntegrationScript(named: "fish/config.fish"),
-            terminalProfile: terminalProfile
+            terminalProfile: terminalProfile,
+            protectsFromHangup: protectsFromHangup
         )
     }
 
