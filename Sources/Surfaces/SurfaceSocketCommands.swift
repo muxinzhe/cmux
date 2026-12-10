@@ -72,11 +72,13 @@ extension TerminalController {
             let destination = Self.surfaceDestination(surfaceResolvedParams(params), workspaceID: workspaceID)
             return v2VmCall(id: id, timeoutSeconds: 180) {
                 let catalog = await SurfaceCatalog.shared
-                let remoteView = try await catalog.remoteView(
-                    for: resource,
-                    tabID: remoteTabID,
-                    workspaceID: remoteWorkspaceID
-                )
+                let remoteView: SurfaceRemoteView? = await MainActor.run {
+                    guard remoteTabID != nil || remoteWorkspaceID != nil else { return nil }
+                    return catalog.resources[resource]?.remoteViews?.first { view in
+                        (remoteTabID == nil || view.tabID == remoteTabID)
+                            && (remoteWorkspaceID == nil || view.workspace.id == remoteWorkspaceID)
+                    }
+                }
                 let opened = try await catalog.project(
                     resource,
                     into: destination,
@@ -118,1055 +120,107 @@ extension TerminalController {
             }
 
         case "surface.new_display":
-            let options: SurfaceNewDisplayOptions
-            switch validateSurfaceNewDisplay(params, id: id) {
-            case .invalid(let response): return response
-            case .valid(let validated): options = validated
-            }
-            let destination = options.open ? surfaceNewDisplayDestination(params) : nil
-            if options.open, destination == nil { return surfaceNewDisplayWorkspaceError(id: id) }
-            return v2VmCall(
-                id: id,
-                timeoutSeconds: 240,
-                mapError: { $0 is SurfaceDisplayCreationBusy ? self.surfaceNewDisplayBusyError(id: id) : nil }
-            ) {
-                try await Self.surfaceNewDisplay(options, destination: destination)
-            }
+            return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
 
         default:
             return v2Error(id: id, code: "method_not_found", message: "Unknown method")
         }
     }
 
-    /// Handles `surface.new_display` on the suspendable socket connection task.
-    /// Only the adapter owns its deadline and error envelope; creation is shared.
     nonisolated func socketWorkerSurfaceNewDisplayResponseAsync(_ request: ControlRequest) async -> String {
-        let params = request.params.mapValues(\.foundationObject)
-        let id = request.id?.foundationObject
-        let options: SurfaceNewDisplayOptions
-        switch validateSurfaceNewDisplay(params, id: id) {
-        case .invalid(let response): return response
-        case .valid(let validated): options = validated
-        }
-        do {
-            let destination: SurfaceDestination?
-            if options.open {
-                // Resolve both workspace and pane on the main actor. The socket
-                // task suspends while queued, and the legacy helpers run inline.
-                destination = try await v2MainAsync {
-                    self.surfaceNewDisplayDestination(request.params.mapValues(\.foundationObject))
-                }
-                if destination == nil { return surfaceNewDisplayWorkspaceError(id: id) }
-            } else {
-                destination = nil
-            }
-            return try await CloudRequestBudget.live.withBudget(seconds: 240) {
-                v2Ok(id: id, result: try await Self.surfaceNewDisplay(options, destination: destination))
-            }
-        } catch let timeout as SocketMainActorHopTimeout {
-            return await socketMainHopTimeoutResponse(
-                id: request.id, method: request.method, isV2: true, error: timeout
-            )
-        } catch is SurfaceDisplayCreationBusy {
-            return surfaceNewDisplayBusyError(id: id)
-        } catch is CancellationError {
-            return v2Error(
-                id: id,
-                code: "timeout",
-                message: String(
-                    localized: "socket.surface.newDisplay.timedOut",
-                    defaultValue: "Creating the cloud display timed out. Check the catalog before retrying."
-                )
-            )
-        } catch let error as SurfaceCatalogError {
-            let code = switch error {
-            case .nothingToOpen: "not_ready"
-            case .destinationNotFound: "not_found"
-            default: "vm_error"
-            }
-            return v2Error(id: id, code: code, message: error.localizedDescription)
-        } catch {
-            return v2Error(
-                id: id,
-                code: "vm_error",
-                message: String(
-                    localized: "socket.surface.newDisplay.failed",
-                    defaultValue: "Could not create the cloud display. Check the machine status and retry."
-                )
-            )
-        }
+        v2Error(id: request.id?.foundationObject, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
-
-    private struct SurfaceNewDisplayOptions: Sendable {
-        let machine: SurfaceMachineID
-        let open: Bool
-        let focus: Bool
-    }
-
-    private enum SurfaceNewDisplayValidation {
-        case valid(SurfaceNewDisplayOptions)
-        case invalid(String)
-    }
-
-    /// Keeps validation order, localized errors, and defaults identical across adapters.
-    private nonisolated func validateSurfaceNewDisplay(_ params: [String: Any], id: Any?) -> SurfaceNewDisplayValidation {
-        guard let machineRaw = Self.surfaceString(params["machine"]), !machineRaw.isEmpty else {
-            return .invalid(v2Error(
-                id: id,
-                code: "invalid_params",
-                message: String(
-                    localized: "socket.surface.newDisplay.machineRequired",
-                    defaultValue: "surface.new_display requires `machine` (a cloud machine id)."
-                )
-            ))
-        }
-        let machine = SurfaceMachineID(rawValue: machineRaw)
-        guard machine.cloudMachineID != nil else {
-            return .invalid(v2Error(
-                id: id,
-                code: "invalid_params",
-                message: String(
-                    localized: "socket.surface.newDisplay.cloudOnly",
-                    defaultValue: "surface.new_display requires a cloud machine id; local display creation is not supported."
-                )
-            ))
-        }
-        if let response = cloudDisabledSocketError(id: id) { return .invalid(response) }
-        return .valid(SurfaceNewDisplayOptions(
-            machine: machine,
-            open: Self.surfaceBool(params["open"]) ?? true,
-            focus: Self.surfaceBool(params["focus"]) ?? false
-        ))
-    }
-
-    /// Called inline by the legacy worker and inside one async main-actor hop by sockets.
-    private nonisolated func surfaceNewDisplayDestination(_ params: [String: Any]) -> SurfaceDestination? {
-        guard let workspaceID = surfaceTargetWorkspaceID(params, strictExplicit: true) else { return nil }
-        return Self.surfaceDestination(surfaceResolvedParams(params), workspaceID: workspaceID)
-    }
-
-    private nonisolated func surfaceNewDisplayWorkspaceError(id: Any?) -> String {
-        v2Error(
-            id: id,
-            code: "invalid_params",
-            message: String(
-                localized: "socket.surface.newDisplay.workspaceRequired",
-                defaultValue: "surface.new_display: no target workspace to open into (pass `workspace_id`, select one, or send `open: false`)."
-            )
-        )
-    }
-
-    private nonisolated func surfaceNewDisplayBusyError(id: Any?) -> String {
-        v2Error(
-            id: id,
-            code: "busy",
-            message: String(
-                localized: "socket.surface.newDisplay.busy",
-                defaultValue: "A display is already being created on this machine, or the machine changed. Wait for it to finish and retry."
-            )
-        )
-    }
-
-    /// One creation/projection action for both adapters. A failed projection retains
-    /// the created resource; transport cancellation still reaches the caller.
-    private nonisolated static func surfaceNewDisplay(
-        _ options: SurfaceNewDisplayOptions,
-        destination: SurfaceDestination?
-    ) async throws -> [String: Any] {
-        let catalog = await SurfaceCatalog.shared
-        guard try await surfaceProvider(for: options.machine, catalog: catalog) != nil else {
-            throw SurfaceCatalogError.noProvider(options.machine)
-        }
-        let resource: SurfaceResource
-        do {
-            resource = try await catalog.createDisplay(on: options.machine)
-        } catch is CancellationError where !Task.isCancelled {
-            throw SurfaceDisplayCreationBusy()
-        }
-        var payload = surfaceResourcePayload(resource, projections: [])
-        payload["resource"] = resource.id.rawValue
-        payload["open"] = options.open
-        if let destination {
-            do {
-                let opened = try await catalog.project(
-                    resource.id, into: destination, focus: options.focus, reuseExisting: false
-                )
-                payload = surfaceResourcePayload(resource, projections: [opened.projection])
-                payload["resource"] = resource.id.rawValue
-                payload.merge(surfaceProjectPayload(opened.projection, reused: opened.reused)) { _, new in new }
-            } catch {
-                if error is CancellationError, Task.isCancelled { throw error }
-                payload["open"] = false
-                payload["projection_failed"] = true
-                payload["projection_error"] = surfaceDisplayProjectionFailureMessage
-            }
-        }
-        return await markBackgroundOpen(payload, focus: options.focus)
-    }
-
-    /// The catalog can cancel creation while the request itself remains live.
-    private struct SurfaceDisplayCreationBusy: Error {}
-
-    private nonisolated static let surfaceDisplayProjectionFailureMessage = String(
-        localized: "socket.surface.newDisplay.projectionFailed",
-        defaultValue: "The display was created, but it could not be opened in the selected workspace. Retry with `cmux surface open <resource>`."
-    )
-
-    // MARK: - vm.* wrappers (kept for existing callers; same catalog underneath)
 
     nonisolated func socketWorkerVMTreeResponse(id: Any?, params: [String: Any]) -> String {
-        if ManagedDevicePolicy().isEnforced(.disableCloud) || !CloudMachinesFeature.offMainIsEnabled() {
-            return v2Error(id: id, code: "cloud_disabled", message: CloudMachinesFeature.disabledMessage)
-        }
-        if Self.surfaceBool(params["sidebar"]) == true { return socketWorkerCloudSidebarResponse(id: id, params: params) }
-        let vmId = Self.surfaceString(params["id"]) ?? Self.surfaceString(params["machine"])
-        let refresh = Self.surfaceBool(params["refresh"]) ?? false
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = vmId.map { SurfaceMachineID.cloud($0) }
-            let query = await Self.surfaceCatalogQuery(catalog: .shared)
-            let export = await query.read(machine: machine, refresh: refresh)
-            return Self.surfaceCatalogPayload(export, machine: machine, cloudOnly: true)
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_open {id, terminal_id, workspace_id?, placement?, focus?, pane_id?, direction?, tab_index?}`
-    /// → `{surface_id, workspace_id, reused}`.
     nonisolated func socketWorkerVMTerminalOpenResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_open requires `id`. Run `cmux vm tree` to find one.")
-        }
-        guard let terminalId = Self.surfaceString(params["terminal_id"]), !terminalId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_open requires `terminal_id` (a `term_…` id from `cmux vm tree`).")
-        }
-        let resource = SurfaceResourceID(machine: .cloud(vmId), kind: .terminal, key: terminalId)
-        let focus = Self.surfaceBool(params["focus"]) ?? false
-        let remoteTabID = Self.surfaceString(params["remote_tab_id"])
-        let remoteWorkspaceID = Self.surfaceString(params["remote_workspace_id"])
-        guard let workspaceID = surfaceTargetWorkspaceID(params, strictExplicit: true) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_open: no target workspace (pass `workspace_id`, or select one).")
-        }
-        let destination = Self.surfaceDestination(surfaceResolvedParams(params), workspaceID: workspaceID)
-        return v2VmCall(id: id, timeoutSeconds: 180) {
-            let catalog = await SurfaceCatalog.shared
-            let remoteView = try await catalog.remoteView(
-                for: resource,
-                tabID: remoteTabID,
-                workspaceID: remoteWorkspaceID
-            )
-            let opened = try await catalog.project(
-                resource,
-                into: destination,
-                focus: focus,
-                reuseExisting: true,
-                remoteView: remoteView
-            )
-            return await Self.markBackgroundOpen(Self.surfaceProjectPayload(opened.projection, reused: opened.reused), focus: focus)
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_new {id, workspace_id?: ws_… (remote), command?, cwd?, name?, open?, local_workspace_id?, focus?, …dest}`
-    /// → `{terminal_id, workspace_id (remote ws_…), surface_id?, resource}`.
     nonisolated func socketWorkerVMTerminalNewResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_new requires `id`. Run `cmux vm ls` to find one.")
-        }
-        let remoteWorkspaceID = Self.surfaceString(params["workspace_id"])
-        let command = Self.surfaceStringArray(params["command"])
-        let cwd = Self.surfaceString(params["cwd"])
-        let name = Self.surfaceString(params["name"])
-        let open = Self.surfaceBool(params["open"]) ?? true
-        let focus = Self.surfaceBool(params["focus"]) ?? false
-        // The legacy shape names the local target `local_workspace_id`; the catalog shape
-        // uses `workspace_id` for it. Map before resolving.
-        var targetParams = params
-        targetParams["workspace_id"] = params["local_workspace_id"]
-        let workspaceID = open ? surfaceTargetWorkspaceID(targetParams, strictExplicit: true) : nil
-        if open, workspaceID == nil {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_new: no local workspace to open into (pass `local_workspace_id`, select one, or send `open: false`).")
-        }
-        let destination = workspaceID.map { Self.surfaceDestination(surfaceResolvedParams(targetParams), workspaceID: $0) }
-        return v2VmCall(id: id, timeoutSeconds: 240) {
-            var payload = try await Self.surfaceNewTerminal(
-                machine: .cloud(vmId),
-                command: command.isEmpty ? nil : command,
-                cwd: cwd,
-                name: name,
-                remoteWorkspaceID: remoteWorkspaceID,
-                destination: destination,
-                focus: focus
-            )
-            payload = await Self.markBackgroundOpen(payload, focus: focus)
-            // Legacy result: `workspace_id` is the REMOTE workspace here.
-            payload["local_workspace_id"] = payload["workspace_id"] ?? NSNull()
-            payload["workspace_id"] = payload["remote_workspace_id"] ?? NSNull()
-            return payload
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.desktop_open {id, workspace_id?, focus?, …dest}` → `{surface_id, workspace_id, url, open_url}`;
-    /// an empty object when the machine has no desktop.
     nonisolated func socketWorkerVMDesktopOpenResponse(id: Any?, params: [String: Any]) -> String {
-        if ManagedDevicePolicy().isEnforced(.disableCloud) || !CloudMachinesFeature.offMainIsEnabled() {
-            return v2Error(id: id, code: "cloud_disabled", message: CloudMachinesFeature.disabledMessage)
-        }
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.desktop_open requires `id`. Run `cmux vm ls` to find one.")
-        }
-        let resource = SurfaceResourceID(machine: .cloud(vmId), kind: .display, key: SurfaceResourceID.desktopDisplayKey)
-        let focus = Self.surfaceBool(params["focus"]) ?? false
-        guard let workspaceID = surfaceTargetWorkspaceID(params, strictExplicit: true) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.desktop_open: no target workspace (pass `workspace_id`, or select one).")
-        }
-        let destination = Self.surfaceDestination(surfaceResolvedParams(params), workspaceID: workspaceID)
-        return v2VmCall(id: id, timeoutSeconds: 180) {
-            do {
-                guard try await Self.surfaceProvider(for: resource.machine, catalog: SurfaceCatalog.shared) != nil else {
-                    throw SurfaceCatalogError.noProvider(resource.machine)
-                }
-                let opened = try await SurfaceCatalog.shared.project(resource, into: destination, focus: focus, reuseExisting: false)
-                var payload = Self.surfaceProjectPayload(opened.projection, reused: opened.reused)
-                let url = await SurfaceCatalog.shared.resources[resource]?.url ?? ""
-                payload["url"] = url
-                payload["open_url"] = url
-                return payload
-            } catch SurfaceCatalogError.unknownResource {
-                // No screen on this machine (shell-only image): the CLI renders the
-                // friendly "no desktop" line when `surface_id` is absent.
-                return [:]
-            }
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.port_open {id, port, workspace_id?, …dest}` → `{surface_id, workspace_id, url, open_url}`.
     nonisolated func socketWorkerVMPortOpenResponse(id: Any?, params: [String: Any]) -> String {
-        if ManagedDevicePolicy().isEnforced(.disableCloud) || !CloudMachinesFeature.offMainIsEnabled() {
-            return v2Error(id: id, code: "cloud_disabled", message: CloudMachinesFeature.disabledMessage)
-        }
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.port_open requires `id`. Run `cmux vm ls` to find one.")
-        }
-        guard let port = Self.surfaceInt(params["port"]), (1...65535).contains(port) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.port_open requires `port` between 1 and 65535. From the CLI, use `cmux vm open <id> <port>`.")
-        }
-        let resource = SurfaceResourceID(machine: .cloud(vmId), kind: .browser, key: SurfaceResourceID.portKey(port))
-        let focus = Self.surfaceBool(params["focus"]) ?? false
-        // Capture explicit destinations before the async catalog operation. If no
-        // destination was supplied, the catalog chooses the local workspace already
-        // showing this machine's resources instead of whichever workspace happens to
-        // be selected when the provider returns.
-        let explicitTargetKey = ["workspace_id", "pane_id", "surface_id"].first {
-            v2HasNonNullParam(params, $0)
-        }
-        let hasExplicitTarget = explicitTargetKey != nil
-        let explicitWorkspaceID = hasExplicitTarget
-            ? surfaceTargetWorkspaceID(params)
-            : nil
-        if hasExplicitTarget, explicitWorkspaceID == nil {
-            return v2Error(
-                id: id,
-                code: "invalid_params",
-                message: String(
-                    format: String(
-                        localized: "socket.vm.portOpen.invalidTarget",
-                        defaultValue: "vm.port_open: invalid explicit target `%@`."
-                    ),
-                    explicitTargetKey ?? "target"
-                )
-            )
-        }
-        let fallbackWorkspaceID = hasExplicitTarget ? nil : surfaceTargetWorkspaceID(params)
-        let resolvedParams = surfaceResolvedParams(params)
-        return v2VmCall(id: id, timeoutSeconds: 180) {
-            let catalog = await SurfaceCatalog.shared
-            // Resolve a just-created machine through the registry before opening
-            // so this command does not race the next fleet-list refresh. The
-            // catalog method below owns synthetic port insertion.
-            guard try await Self.surfaceProvider(for: resource.machine, catalog: catalog) != nil else {
-                throw SurfaceCatalogError.noProvider(resource.machine)
-            }
-            let workspaceID: UUID
-            if let explicitWorkspaceID {
-                workspaceID = explicitWorkspaceID
-            } else {
-                // Resolve on the catalog's actor before materialization. The
-                // provider call may suspend while a refresh replaces resources;
-                // carrying this value through the remainder of the request keeps
-                // the open anchored to the owner context.
-                guard let preferred = await catalog.preferredLocalWorkspaceID(
-                    for: resource,
-                    fallback: fallbackWorkspaceID
-                ) else {
-                    throw SurfaceCatalogError.destinationNotFound(
-                        SurfaceCatalog.portDestinationUnavailableMessage(machine: resource.machine)
-                    )
-                }
-                workspaceID = preferred
-            }
-            let destination = Self.surfaceDestination(resolvedParams, workspaceID: workspaceID)
-            let opened = try await catalog.openCloudPort(
-                machine: resource.machine,
-                port: port,
-                into: destination,
-                focus: focus,
-                reuseExisting: false
-            )
-            var payload = Self.surfaceProjectPayload(opened.projection, reused: opened.reused)
-            // Browser and clipboard use the same private URL. The browser
-            // shows connection controls until VPN access is ready; this read
-            // never creates a forward or requests a public preview.
-            let privateURL = await catalog.resources[resource]?.url
-            guard let provider = await catalog.provider(for: resource.machine) as? CmuxTuiSurfaceProvider else {
-                throw SurfaceCatalogError.unsupported(SurfaceCatalog.portPreviewUnavailableMessage(machineID: resource.machine.rawValue))
-            }
-            let url = try await provider.portLinkURL(port: port)
-            payload["url"] = url
-            payload["open_url"] = url
-            payload["private_url"] = privateURL ?? NSNull()
-            return payload
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.link_socket {id}` → `{socket_path, session}`.
     nonisolated func socketWorkerVMLinkSocketResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.link_socket requires `id`. Run `cmux vm ls` to find one.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let link = try await CmuxTuiSurfaceProviderRegistry.shared.linkSocketPath(machineID: vmId)
-            return ["socket_path": link.socketPath, "session": link.session]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.workspace_new {id, name?, focus?, open?}` → creates a cmux-tui workspace on the
-    /// machine and, when opened, gives it a starter terminal and projects it locally. A
-    /// headless request stages that same workspace without projecting it locally.
     nonisolated func socketWorkerVMWorkspaceNewResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_new requires `id`. Run `cmux vm ls` to find one.")
-        }
-        let name = Self.surfaceString(params["name"])
-        // `reuse`: get-or-create by exact name, so a script that runs twice does not leave
-        // two `tests` workspaces on the machine (`cmux vm workspace new --reuse`).
-        let reuse = Self.surfaceBool(params["reuse"]) ?? false
-        if reuse, name == nil {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_new: `reuse` needs a `name` to look for.")
-        }
-        return v2VmCall(
-            id: id,
-            timeoutSeconds: 240,
-            daemonUnavailableMessage: String(
-                localized: "socket.cloudVM.tuiDaemonUnavailable",
-                defaultValue: "Could not create a workspace on this Cloud VM. Wake the machine or retry `cmux vm workspace new`."
-            )
-        ) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) else {
-                throw SurfaceCatalogError.noProvider(machine)
-            }
-            let focus = Self.surfaceBool(params["focus"]) ?? false
-            // `open: false` stages the workspace on the machine only (`--no-open`).
-            let open = Self.surfaceBool(params["open"]) ?? true
-            var precreatedWorkspace: SurfaceRemoteWorkspace?
-            if reuse, let name {
-                let lookup: CloudTreeRemoteWorkspaceLookup
-                if let cloudProvider = provider as? CmuxTuiSurfaceProvider {
-                    let resolved = try await cloudProvider.getOrCreateRemoteWorkspace(name: name)
-                    if resolved.existing {
-                        lookup = .found(resolved.workspace, CloudTreeRemoteWorkspaceMembers(terminals: [], browsers: [], displays: []))
-                    } else {
-                        precreatedWorkspace = resolved.workspace
-                        lookup = .notFound
-                    }
-                } else {
-                    await provider.refresh()
-                    lookup = CloudTreeNodeBuilder.lookupRemoteWorkspace(name, on: machine, snapshot: await catalog.snapshot)
-                }
-                switch lookup {
-                case .found(let workspace, _):
-                    if !open {
-                        return [
-                            "machine": machine.rawValue,
-                            "remote_workspace_id": workspace.id,
-                            "remote_workspace_name": workspace.name,
-                            "existing": true,
-                            "opened": false,
-                        ]
-                    }
-                    let opened = try await Self.openExistingRemoteWorkspace(
-                        workspace,
-                        machine: machine,
-                        provider: provider,
-                        catalog: catalog,
-                        focus: focus
-                    )
-                    return await Self.markBackgroundOpen([
-                        "machine": machine.rawValue,
-                        "remote_workspace_id": workspace.id,
-                        "remote_workspace_name": workspace.name,
-                        "existing": true,
-                        "opened": true,
-                        "terminal_id": opened.starterTerminalID ?? NSNull(),
-                        "workspace_id": opened.workspaceID.uuidString,
-                        "surface_id": opened.projections.first?.panelID.uuidString ?? NSNull(),
-                    ], focus: focus)
-                case .ambiguous(let matches):
-                    throw SurfaceCatalogError.destinationNotFound(
-                        "several workspaces on \(vmId) are named '\(name)' (\(matches.map(\.id).joined(separator: ", "))); open one by id with `cmux vm workspace open \(vmId) <ws_…>` or pick a unique --name"
-                    )
-                case .notFound:
-                    break
-                }
-            }
-            let created = try await CloudTreeNodeActions.createWorkspaceAndOpenLocally(
-                machine: machine,
-                provider: provider,
-                catalog: catalog,
-                name: name,
-                focus: focus,
-                openLocally: open,
-                existingWorkspace: precreatedWorkspace
-            )
-            return await Self.markBackgroundOpen([
-                "machine": machine.rawValue,
-                "remote_workspace_id": created.workspace.id,
-                "remote_workspace_name": created.workspace.name,
-                "existing": false,
-                "opened": created.opened != nil,
-                "terminal_id": created.terminal.id.key,
-                "workspace_id": created.opened?.workspaceID.uuidString ?? NSNull(),
-                "surface_id": created.opened?.projections.first?.panelID.uuidString ?? NSNull(),
-            ], focus: focus)
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// Opens an existing machine workspace as a new local workspace the way
-    /// `vm.workspace_open` does, giving an EMPTY workspace a starter terminal first (the
-    /// ⌘N contract), so `vm workspace new --reuse` always lands the caller somewhere.
-    @MainActor
-    static func openExistingRemoteWorkspace(
-        _ workspace: SurfaceRemoteWorkspace,
-        machine: SurfaceMachineID,
-        provider: any SurfaceProvider,
-        catalog: SurfaceCatalog,
-        focus: Bool
-    ) async throws -> (workspaceID: UUID, projections: [SurfaceProjection], starterTerminalID: String?) {
-        var starterTerminalID: String?
-        let group: SurfaceResourceGroup
-        if let existing = try? catalog.remoteWorkspaceGroup(machine: machine, workspaceID: workspace.id), !existing.isEmpty {
-            group = existing
-        } else {
-            let terminal = try await provider.createTerminal(command: nil, cwd: nil, name: nil, remoteWorkspaceID: workspace.id)
-            starterTerminalID = terminal.id.key
-            let placement = SurfaceResourcePlacement(
-                resource: terminal.id,
-                remoteView: terminal.remoteViews?.first { $0.workspace.id == workspace.id },
-                remoteWorkspaceID: workspace.id
-            )
-            group = SurfaceResourceGroup(title: workspace.name, placements: [placement], remoteWorkspaceID: workspace.id)
-        }
-        let title = CloudTreeNodeActions.localWorkspaceTitle(
-            hostName: CloudTreeNodeActions.resolvedMachineName(machine, snapshot: catalog.snapshot),
-            group: group
-        )
-        // The machine screen's geometry, when known (nil → the grid fallback).
-        let layout = await CloudWorkspaceLayoutTranslator.fetch(machine: machine, workspaceID: workspace.id, catalog: catalog)
-        let opened = try await catalog.projectGroupAsNewLocalWorkspace(group, title: title, focus: focus, host: .app, layout: layout)
-        catalog.bindCloudWorkspace(
-            localWorkspaceID: opened.workspaceID,
-            machine: machine,
-            remoteWorkspaceID: workspace.id,
-            generatedTitle: title
-        )
-        return (opened.workspaceID, opened.projections, starterTerminalID)
-    }
-
-    /// `vm.workspace_open {id, workspace_id, here?, …dest}` → the remote workspace's terminals
-    /// and browsers. Default: a new local workspace, every one its own pane (what clicking
-    /// the row does). `here: true`: into an existing local workspace the way "Open All Here"
-    /// / "Open All in New Tabs" / a drop onto a pane edge do — one pane at the destination
-    /// (`target_workspace_id`, `pane_id` + `direction`, `placement: split|tab`), the rest as
-    /// tabs in it.
     nonisolated func socketWorkerVMWorkspaceOpenResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_open requires `id`.")
-        }
-        guard let remoteWorkspaceID = Self.surfaceString(params["workspace_id"]), !remoteWorkspaceID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_open requires `workspace_id` (a cmux-tui workspace id from `cmux vm tree`).")
-        }
-        let here = Self.surfaceBool(params["here"]) ?? false
-        // `workspace_id` is the REMOTE workspace here; the local target rides as `target_workspace_id`.
-        var destinationParams = params
-        destinationParams["workspace_id"] = params["target_workspace_id"]
-        let localWorkspaceID: UUID? = here ? surfaceTargetWorkspaceID(destinationParams, strictExplicit: true) : nil
-        if here, localWorkspaceID == nil {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_open: no target workspace for `here` (pass `target_workspace_id`, or select one).")
-        }
-        let destination = localWorkspaceID.map { Self.surfaceDestination(surfaceResolvedParams(destinationParams), workspaceID: $0) }
-        return v2VmCall(id: id, timeoutSeconds: 240) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            // Resolve the selector with the same rules as the sidebar, then build
-            // one placement-aware group. Never use the first view of a terminal:
-            // one daemon terminal may occupy several tabs in this workspace.
-            let (workspace, _) = try await Self.resolveRemoteWorkspaceForOpen(
-                remoteWorkspaceID,
-                machine: machine,
-                catalog: catalog
-            )
-            let group = try await catalog.remoteWorkspaceGroup(
-                machine: machine,
-                workspaceID: workspace.id
-            )
-            let focus = Self.surfaceBool(params["focus"]) ?? false
-            let workspaceID: UUID
-            let projections: [SurfaceProjection]
-            if let destination {
-                projections = try await catalog.projectGroup(group, into: destination, focus: focus)
-                workspaceID = destination.workspaceID
-            } else {
-                let opened = try await Self.openRemoteWorkspaceAsNewLocalWorkspace(
-                    group, workspace: workspace, machine: machine, catalog: catalog, focus: focus
-                )
-                workspaceID = opened.workspaceID
-                projections = opened.projections
-            }
-            return await Self.markBackgroundOpen([
-                "machine": machine.rawValue,
-                // The resolved `ws_…` id, not the selector as given (which may be a name).
-                "remote_workspace_id": workspace.id,
-                "remote_workspace_name": workspace.name,
-                "workspace_id": workspaceID.uuidString,
-                "surface_ids": projections.map { $0.panelID.uuidString },
-                "opened": projections.count,
-                "here": destination != nil,
-            ], focus: focus)
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// A machine workspace as a new local workspace bound to it: one pane per
-    /// terminal and browser, mirroring the machine screen's layout when the
-    /// daemon reports one. The one path behind `cmux vm workspace open` and
-    /// the Chief's result card ("Open Workspace").
-    nonisolated static func openRemoteWorkspaceAsNewLocalWorkspace(
-        _ group: SurfaceResourceGroup,
-        workspace: SurfaceRemoteWorkspace,
-        machine: SurfaceMachineID,
-        catalog: SurfaceCatalog,
-        focus: Bool
-    ) async throws -> (workspaceID: UUID, projections: [SurfaceProjection]) {
-        // The machine screen's geometry, when the daemon can report it: the new
-        // local workspace then mirrors its splits, ratios and tabs (nil → grid).
-        let layout = await CloudWorkspaceLayoutTranslator.fetch(machine: machine, workspaceID: workspace.id, catalog: catalog)
-        let title = await CloudTreeNodeActions.localWorkspaceTitle(
-            hostName: CloudTreeNodeActions.resolvedMachineName(machine, snapshot: catalog.snapshot),
-            group: group
-        )
-        let opened = try await catalog.projectGroupAsNewLocalWorkspace(
-            group,
-            title: title,
-            focus: focus,
-            host: .app,
-            layout: layout
-        )
-        await catalog.bindCloudWorkspace(
-            localWorkspaceID: opened.workspaceID,
-            machine: machine,
-            remoteWorkspaceID: workspace.id,
-            generatedTitle: title
-        )
-        return opened
-    }
-
-    /// Opens machine workspace `selector` (`ws_…` or its name) on `machine` as
-    /// a new local workspace, resolved like the sidebar row (the Chief's
-    /// result card).
-    @discardableResult
-    nonisolated static func openRemoteWorkspace(
-        _ selector: String,
-        machine machineID: String,
-        focus: Bool
-    ) async throws -> UUID {
-        let machine = SurfaceMachineID(rawValue: machineID)
-        let catalog = await SurfaceCatalog.shared
-        let (workspace, _) = try await resolveRemoteWorkspaceForOpen(selector, machine: machine, catalog: catalog)
-        let group = try await catalog.remoteWorkspaceGroup(machine: machine, workspaceID: workspace.id)
-        return try await openRemoteWorkspaceAsNewLocalWorkspace(
-            group, workspace: workspace, machine: machine, catalog: catalog, focus: focus
-        ).workspaceID
-    }
-
-    /// `vm.workspace_close {id, workspace_id}` → closes the cmux-tui workspace; its
-    /// terminals KEEP RUNNING and detach into the Terminals pool (the sidebar's "Close
-    /// Workspace (Keep Terminals)"). Use `vm.workspace_delete` to also kill them.
     nonisolated func socketWorkerVMWorkspaceCloseResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let remoteWorkspaceID = Self.surfaceString(params["workspace_id"]), !remoteWorkspaceID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_close requires `id` and `workspace_id`.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) else {
-                throw SurfaceCatalogError.noProvider(machine)
-            }
-            try await provider.closeRemoteWorkspace(id: remoteWorkspaceID)
-            return ["machine": machine.rawValue, "remote_workspace_id": remoteWorkspaceID, "closed": true]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.workspace_delete {id, workspace_id}` → kills every terminal viewed in the
-    /// workspace, then closes it — the sidebar's "Delete Workspace and Terminals…",
-    /// over the same `CloudTreeNodeActions.deleteWorkspaceAndTerminals` the row runs.
     nonisolated func socketWorkerVMWorkspaceDeleteResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let remoteWorkspaceID = Self.surfaceString(params["workspace_id"]), !remoteWorkspaceID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_delete requires `id` and `workspace_id`.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 240) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) else {
-                throw SurfaceCatalogError.noProvider(machine)
-            }
-            let closedTerminals = try await CloudTreeNodeActions.deleteWorkspaceAndTerminals(
-                machine: machine, provider: provider, catalog: catalog, workspaceID: remoteWorkspaceID
-            )
-            return ["machine": machine.rawValue, "remote_workspace_id": remoteWorkspaceID, "deleted": true, "terminals_closed": closedTerminals]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.workspace_rename {id, workspace_id, name}` → renames the cmux-tui workspace
-    /// (the sidebar's "Rename…", through the catalog's shared mutation lane).
     nonisolated func socketWorkerVMWorkspaceRenameResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let remoteWorkspaceID = Self.surfaceString(params["workspace_id"]), !remoteWorkspaceID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_rename requires `id` and `workspace_id`.")
-        }
-        guard let rawName = Self.surfaceString(params["name"]) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_rename requires `name`.")
-        }
-        let name = rawName.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !name.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.workspace_rename requires a non-empty `name`.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            try await catalog.renameRemoteWorkspace(on: machine, id: remoteWorkspaceID, name: name)
-            return ["machine": machine.rawValue, "remote_workspace_id": remoteWorkspaceID, "name": name, "renamed": true]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_rename {id, terminal_id, name}` → names the terminal's daemon tab
-    /// view(s) on the machine; every client shows it in place of the PTY title.
     nonisolated func socketWorkerVMTerminalRenameResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_rename requires `id` and `terminal_id`.")
-        }
-        guard let rawName = Self.surfaceStringPreservingEmpty(params["name"]) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_rename requires `name`.")
-        }
-        let name = CloudRemoteRenameName(rawValue: rawName).wireValue
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            try await catalog.renameTerminal(
-                on: machine,
-                id: SurfaceResourceID(machine: machine, kind: .terminal, key: terminalID),
-                name: name
-            )
-            return ["machine": machine.rawValue, "terminal_id": terminalID, "name": name, "renamed": true]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// Async socket counterpart for `vm.terminal_rename`. The legacy synchronous
-    /// entrypoint remains for in-process callers, while real socket connections use
-    /// this method so the worker pool stays available during the cloud round trip.
-    @MainActor
     func socketWorkerVMTerminalRenameResponseAsync(_ request: ControlRequest) async -> String {
-        let params = request.params.mapValues(\.foundationObject)
-        let id = request.id?.foundationObject
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_rename requires `id` and `terminal_id`.")
-        }
-        guard let rawName = Self.surfaceStringPreservingEmpty(params["name"]) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_rename requires `name`.")
-        }
-        let name = CloudRemoteRenameName(rawValue: rawName).wireValue
-        do {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = SurfaceCatalog.shared
-            try await catalog.renameTerminal(
-                on: machine,
-                id: SurfaceResourceID(machine: machine, kind: .terminal, key: terminalID),
-                name: name
-            )
-            return v2Ok(id: id, result: [
-                "machine": machine.rawValue,
-                "terminal_id": terminalID,
-                "name": name,
-                "renamed": true,
-            ])
-        } catch {
-            return cloudRenameSocketError(id: id, operation: "terminal", error: error)
-        }
+        v2Error(id: request.id?.foundationObject, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.tab_rename {id, tab_id, name}` → renames exactly one placement-local
-    /// daemon tab. Terminal identity is intentionally not accepted here because a
-    /// terminal can be present in several tabs with different names.
     nonisolated func socketWorkerVMTabRenameResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let tabID = Self.surfaceString(params["tab_id"]), !tabID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.tab_rename requires `id` and `tab_id`.")
-        }
-        guard let rawName = Self.surfaceStringPreservingEmpty(params["name"]) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.tab_rename requires `name`.")
-        }
-        let name = CloudRemoteRenameName(rawValue: rawName).wireValue
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            try await catalog.renameRemoteTab(on: machine, id: tabID, name: name)
-            return ["machine": machine.rawValue, "tab_id": tabID, "name": name, "renamed": true]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    @MainActor
     func socketWorkerVMTabRenameResponseAsync(_ request: ControlRequest) async -> String {
-        let params = request.params.mapValues(\.foundationObject)
-        let id = request.id?.foundationObject
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let tabID = Self.surfaceString(params["tab_id"]), !tabID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.tab_rename requires `id` and `tab_id`.")
-        }
-        guard let rawName = Self.surfaceStringPreservingEmpty(params["name"]) else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.tab_rename requires `name`.")
-        }
-        let name = CloudRemoteRenameName(rawValue: rawName).wireValue
-        do {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = SurfaceCatalog.shared
-            try await catalog.renameRemoteTab(on: machine, id: tabID, name: name)
-            return v2Ok(id: id, result: [
-                "machine": machine.rawValue,
-                "tab_id": tabID,
-                "name": name,
-                "renamed": true,
-            ])
-        } catch {
-            return cloudRenameSocketError(id: id, operation: "tab", error: error)
-        }
+        v2Error(id: request.id?.foundationObject, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// Socket callers need a stable, actionable message. Provider and catalog
-    /// errors can contain machine, workspace, or tunnel identifiers, so keep
-    /// those details in the local debug log only.
-    private nonisolated func cloudRenameSocketError(id: Any?, operation: String, error: Error) -> String {
-        #if DEBUG
-        cmuxDebugLog("cloud.socket.rename.failed operation=\(operation) error=\(String(reflecting: error))")
-        #endif
-        return v2Error(
-            id: id,
-            code: "vm_error",
-            message: String(
-                localized: "socket.vm.renameFailed",
-                defaultValue: "The remote name could not be changed. Refresh and try again."
-            )
-        )
-    }
-
-    /// `vm.terminal_close {id, terminal_id}` → ends that terminal on the machine.
     nonisolated func socketWorkerVMTerminalCloseResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_close requires `id` and `terminal_id`.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let machine = SurfaceMachineID(rawValue: vmId)
-            let catalog = await SurfaceCatalog.shared
-            guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) else {
-                throw SurfaceCatalogError.noProvider(machine)
-            }
-            try await provider.closeTerminal(SurfaceResourceID(machine: machine, kind: .terminal, key: terminalID))
-            return ["machine": machine.rawValue, "terminal_id": terminalID, "closed": true]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    // MARK: - Headless terminal I/O (agent primitives)
-
-    /// The cmux-tui provider for a cloud machine; the local machine and any provider
-    /// without a remote session have no headless terminal I/O.
-    nonisolated static func cloudTuiProvider(machineID: String, catalog: SurfaceCatalog) async throws -> CmuxTuiSurfaceProvider {
-        let machine = SurfaceMachineID.cloud(machineID)
-        guard let provider = try await Self.surfaceProvider(for: machine, catalog: catalog) as? CmuxTuiSurfaceProvider else {
-            throw SurfaceCatalogError.noProvider(machine)
-        }
-        return provider
-    }
-
-    /// `vm.env_set {id, entries: [{key, value}]}` → the machine's `~/.config/cmux/env`
-    /// gains (or overwrites) those variables. Values travel over the machine's link into
-    /// the in-VM `cmux env receive` (see `CloudEnvDelivery`): never through `vm.exec`, a
-    /// command line, or a terminal's visible screen. The result names keys only.
     nonisolated func socketWorkerVMEnvSetResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: String(localized: "cli.vm.env.setRequiresIdRunCmuxVmLsTo", defaultValue: "vm.env_set requires `id`. Run `cmux vm ls` to find one."))
-        }
-        guard let rawEntries = params["entries"] as? [[String: Any]], !rawEntries.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: String(localized: "cli.vm.env.setRequiresEntriesANonEmptyArrayOf", defaultValue: "vm.env_set requires `entries`: a non-empty array of {key, value}."))
-        }
-        var entries: [CloudEnvDelivery.Entry] = []
-        for raw in rawEntries {
-            // Raw strings: a value's whitespace is part of the value.
-            guard let key = raw["key"] as? String, let value = raw["value"] as? String else {
-                return v2Error(id: id, code: "invalid_params", message: String(localized: "cli.vm.env.setEveryEntryNeedsAStringKeyAnd", defaultValue: "vm.env_set: every entry needs a string `key` and a string `value`."))
-            }
-            guard CloudEnvDelivery.isValidKey(key) else {
-                return v2Error(id: id, code: "invalid_params", message: String(format: String(localized: "cli.vm.env.setInvalidVariableNameKeysMatchA", defaultValue: "vm.env_set: invalid variable name '%1$@' (keys match [A-Za-z_][A-Za-z0-9_]*)."), String(describing: key)))
-            }
-            entries.append(CloudEnvDelivery.Entry(key: key, value: value))
-        }
-        return v2VmCall(id: id, timeoutSeconds: 180) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            let outcome = try await provider.deliverEnvironment(entries)
-            var count = entries.count
-            var path: Any = NSNull()
-            if case .ok(let keys, let reported) = outcome {
-                count = keys
-                if let reported { path = reported }
-            }
-            return ["machine": vmId, "keys": entries.map(\.key), "count": count, "path": path]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_write {id, terminal_id, text?, keys?}` → types `text` (as-is, no
-    /// newline) and then presses `keys` (named: enter, escape, tab, up; chords join with
-    /// `+`: ctrl+c — verified live, `ctrl-c` is rejected) in the remote terminal.
-    /// Nothing is attached or focused; the terminal's panes, if any, simply show it.
     nonisolated func socketWorkerVMTerminalWriteResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_write requires `id` and `terminal_id`.")
-        }
-        // Raw, not `surfaceString`: leading/trailing whitespace and newlines are part of
-        // what the caller wants typed.
-        let text = (params["text"] as? String).flatMap { $0.isEmpty ? nil : $0 }
-        let keys = Self.surfaceStringArray(params["keys"]).filter { !$0.isEmpty }
-        guard (text?.isEmpty == false) || !keys.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_write needs `text` and/or `keys` (e.g. keys: [\"enter\"]).")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            if let text, !text.isEmpty {
-                try await provider.sendText(terminalID: terminalID, text: text)
-            }
-            if !keys.isEmpty {
-                try await provider.sendKeys(terminalID: terminalID, keys: keys)
-            }
-            return ["machine": vmId, "terminal_id": terminalID, "wrote": text?.count ?? 0, "keys": keys]
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_read {id, terminal_id}` → the remote terminal's visible screen:
-    /// `{text, rows, cols, cursor_row, cursor_col, cursor_visible}`.
     nonisolated func socketWorkerVMTerminalReadResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_read requires `id` and `terminal_id`.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            var screen = try await provider.readScreen(terminalID: terminalID)
-            screen["machine"] = vmId
-            screen["terminal_id"] = terminalID
-            return screen
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_wait {id, terminal_id, pattern, timeout_ms?}` → blocks until the
-    /// screen matches the regex (default 30 s): `{matched, text}`.
     nonisolated func socketWorkerVMTerminalWaitResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_wait requires `id` and `terminal_id`.")
-        }
-        // Raw: whitespace can be significant in a regex.
-        guard let pattern = params["pattern"] as? String, !pattern.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_wait requires a non-empty `pattern` (a regex matched against the screen text).")
-        }
-        let timeoutMs = CmuxTuiSurfaceProvider.clampedWaitTimeoutMs(
-            (params["timeout_ms"] as? Int) ?? Int(Self.surfaceString(params["timeout_ms"]) ?? "")
-        )
-        let socketTimeout = TimeInterval(max(60, timeoutMs / 1000 + 15))
-        return v2VmCall(id: id, timeoutSeconds: socketTimeout) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            var result = try await provider.waitForScreen(terminalID: terminalID, pattern: pattern, timeoutMs: timeoutMs)
-            result["machine"] = vmId
-            result["terminal_id"] = terminalID
-            result["pattern"] = pattern
-            return result
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_wait_exit {id, terminal_id, timeout_ms?}` → blocks until the terminal's
-    /// PROCESS exits (default 30 s, at most an hour): `{state: "exited", outcome: {kind:
-    /// exit, code} | {kind: signal, signal, core_dumped} | {kind: unknown, reason},
-    /// exited_at, …}` or `{state: "pending", lifecycle, …}` when it is still running.
     nonisolated func socketWorkerVMTerminalWaitExitResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_wait_exit requires `id` and `terminal_id`.")
-        }
-        let timeoutMs = CmuxTuiSurfaceProvider.clampedWaitTimeoutMs(
-            (params["timeout_ms"] as? Int) ?? Int(Self.surfaceString(params["timeout_ms"]) ?? "")
-        )
-        let socketTimeout = TimeInterval(max(60, timeoutMs / 1000 + 15))
-        return v2VmCall(id: id, timeoutSeconds: socketTimeout) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            var result = try await provider.waitForExit(terminalID: terminalID, timeoutMs: timeoutMs)
-            // Some daemon builds wrap read results the way mutations are wrapped.
-            if let value = result["value"] as? [String: Any] { result = value }
-            result["machine"] = vmId
-            result["terminal_id"] = terminalID
-            return result
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
-    /// `vm.terminal_output {id, terminal_id, after?, max_bytes?}` → the terminal's retained
-    /// output: `{text, start_offset, next_offset, complete}`. `after` is a `next_offset`
-    /// from an earlier call (read only what is new); `max_bytes` caps one window
-    /// (1…4 MiB, daemon default 256 KiB).
     nonisolated func socketWorkerVMTerminalOutputResponse(id: Any?, params: [String: Any]) -> String {
-        guard let vmId = Self.surfaceString(params["id"]), !vmId.isEmpty,
-              let terminalID = Self.surfaceString(params["terminal_id"]), !terminalID.isEmpty else {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_output requires `id` and `terminal_id`.")
-        }
-        let after = Self.surfaceInt(params["after"])
-        if let after, after < 0 {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_output: `after` must be a non-negative stream offset (a `next_offset` from an earlier read).")
-        }
-        let maxBytes = Self.surfaceInt(params["max_bytes"])
-        if let maxBytes, !(1...4_194_304).contains(maxBytes) {
-            return v2Error(id: id, code: "invalid_params", message: "vm.terminal_output: `max_bytes` must be between 1 and 4194304.")
-        }
-        return v2VmCall(id: id, timeoutSeconds: 120) {
-            let provider = try await Self.cloudTuiProvider(machineID: vmId, catalog: await SurfaceCatalog.shared)
-            var result = try await provider.readOutput(terminalID: terminalID, after: after, maxBytes: maxBytes)
-            if let value = result["value"] as? [String: Any] { result = value }
-            result["machine"] = vmId
-            result["terminal_id"] = terminalID
-            return result
-        }
+        _ = params; return v2Error(id: id, code: "cloud_disabled", message: ManagedCloudPolicy.disabledMessage)
     }
 
     // MARK: - Shared pieces
 
-    /// The catalog's provider for `machine`; a cloud machine the catalog has not seen yet
-    /// (just created) gets one fleet re-read before the caller reports "no provider".
     nonisolated static func surfaceProvider(for machine: SurfaceMachineID, catalog: SurfaceCatalog) async throws -> (any SurfaceProvider)? {
         let query = await surfaceCatalogQuery(catalog: catalog)
         return await query.provider(for: machine)
@@ -1180,45 +234,9 @@ extension TerminalController {
                 projections: projections,
                 workspacesByID: owners
             )
-        }) { machineID in
-            _ = await CmuxTuiSurfaceProviderRegistry.shared.providerRefreshingIfMissing(machineID: machineID)
-        }
+        }) { _ in }
     }
 
-    /// `vm.workspace_open`'s workspace resolution — the sidebar row's own
-    /// (`CloudTreeNodeBuilder.lookupRemoteWorkspace`), so `cmux vm workspace open`
-    /// and a click on the row open the same set. A `ws_…` id or an unambiguous
-    /// name; an existing workspace with nothing in it is an error that says so
-    /// (the row opens nothing for it either, D9) and names the verb that starts
-    /// a terminal there.
-    nonisolated static func resolveRemoteWorkspaceForOpen(
-        _ selector: String,
-        machine: SurfaceMachineID,
-        catalog: SurfaceCatalog
-    ) async throws -> (SurfaceRemoteWorkspace, CloudTreeRemoteWorkspaceMembers) {
-        let snapshot = await catalog.snapshot
-        let machineID = machine.rawValue
-        switch CloudTreeNodeBuilder.lookupRemoteWorkspace(selector, on: machine, snapshot: snapshot) {
-        case .found(let workspace, let members):
-            guard !members.isEmpty else {
-                throw SurfaceCatalogError.nothingToOpen(
-                    "workspace \(workspace.name) (\(workspace.id)) on \(machineID) is empty; `cmux vm open \(machineID)/\(workspace.id)` starts a terminal there"
-                )
-            }
-            return (workspace, members)
-        case .ambiguous(let matches):
-            throw SurfaceCatalogError.destinationNotFound(
-                "workspace '\(selector)' on \(machineID) is ambiguous (\(matches.map(\.id).joined(separator: ", "))); pass the ws_… id from `cmux vm tree \(machineID)`"
-            )
-        case .notFound:
-            throw SurfaceCatalogError.destinationNotFound("workspace \(selector) on \(machineID) (see `cmux vm tree \(machineID)`)")
-        }
-    }
-
-    /// The local workspace an open lands in: `workspace_id` (UUID or `workspace:N` ref), else
-    /// the workspace of a given `pane_id`/`surface_id`, else the selected workspace. When
-    /// `strictExplicit` is true, an explicit but stale/malformed pane or surface is rejected
-    /// instead of silently falling through to the selected workspace (used by `vm.port_open`).
     nonisolated func surfaceTargetWorkspaceID(_ params: [String: Any], strictExplicit: Bool = true) -> UUID? {
         if strictExplicit {
             var explicitWorkspaceID: UUID?
@@ -1380,6 +398,37 @@ extension TerminalController {
                     observation: cloudStateObservations[state.machine] ?? .current
                 )
             },
+        ]
+    }
+
+    nonisolated static func surfaceMachinePayload(_ info: SurfaceMachineInfo) -> [String: Any] {
+        let kind: String
+        switch info.id {
+        case .local: kind = "local"
+        case .cloud: kind = "cloud"
+        case .ssh: kind = "ssh"
+        case .device: kind = "device"
+        }
+        return [
+            "id": info.id.rawValue,
+            "local": info.id.isLocal,
+            "kind": kind,
+            "presence": NSNull(),
+            "port_discovery_state": info.portDiscoveryState.wireValue,
+            "name": info.name,
+            "status": info.status,
+            "image": info.image ?? NSNull(),
+            "has_desktop": false,
+            "memory_mb": NSNull(),
+            "cpus": NSNull(),
+            "disk_mb": NSNull(),
+            "link_state": info.linkState.rawValue,
+            "link_error": info.linkError ?? NSNull(),
+            "link_error_message": NSNull(),
+            "cpu_percent": NSNull(),
+            "memory_used_mb": NSNull(),
+            "disk_used_mb": NSNull(),
+            "remote_workspaces": info.remoteWorkspaces.map { $0.map(surfaceRemoteWorkspacePayload) } ?? NSNull(),
         ]
     }
 

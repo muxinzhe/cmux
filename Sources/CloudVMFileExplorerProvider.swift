@@ -31,7 +31,7 @@ final class CloudVMFileExplorerProvider: RemoteFileExplorerProvider, Sendable {
         self.displayTarget = displayTarget
         self.homePath = homePath
         self.isAvailable = isAvailable
-        self.service = CloudFileExplorerService(commandRunner: commandRunner ?? LiveCloudFileExplorerCommandRunner(target: target))
+        self.service = CloudFileExplorerService(commandRunner: commandRunner ?? DisabledCloudFileExplorerCommandRunner())
     }
 
     private init(provider: CloudVMFileExplorerProvider, homePath: String) {

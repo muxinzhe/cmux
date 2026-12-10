@@ -183,3 +183,80 @@ public enum ManagedIrohNetworkingPolicy: Sendable {
         )
     }
 }
+
+/// Cloud Machines feature gate — permanently disabled in cmuxlite.
+public enum CloudMachinesFeature: Sendable {
+    public static var isEnabled: Bool { false }
+    public static var isAvailable: Bool { false }
+    public static func offMainIsEnabled() -> Bool { false }
+    public static func offMainIsAvailable() -> Bool { false }
+    public static var disabledMessage: String { ManagedCloudPolicy.disabledMessage }
+}
+
+/// Minimal URL callback scheme helper retained for SSH / local deep links.
+public enum AuthEnvironment: Sendable {
+    public static var callbackScheme: String {
+        callbackScheme(
+            environment: ProcessInfo.processInfo.environment,
+            bundleIdentifier: Bundle.main.bundleIdentifier
+        )
+    }
+
+    public static func callbackScheme(
+        environment: [String: String],
+        bundleIdentifier: String?
+    ) -> String {
+        #if DEBUG
+        return callbackScheme(environment: environment, bundleIdentifier: bundleIdentifier, isDebugBuild: true)
+        #else
+        return callbackScheme(environment: environment, bundleIdentifier: bundleIdentifier, isDebugBuild: false)
+        #endif
+    }
+
+    public static func callbackScheme(
+        environment: [String: String],
+        bundleIdentifier: String?,
+        isDebugBuild: Bool
+    ) -> String {
+        if let overridden = environment["CMUX_AUTH_CALLBACK_SCHEME"]?
+            .trimmingCharacters(in: .whitespacesAndNewlines),
+           !overridden.isEmpty {
+            return overridden
+        }
+        if isDebugBuild {
+            if let tag = environment["CMUX_TAG"]?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !tag.isEmpty,
+               let schemeTag = sanitizedCallbackSchemeTag(tag) {
+                return "cmuxlite-dev-\(schemeTag)"
+            }
+            return "cmuxlite-dev"
+        }
+        if bundleIdentifier == "com.cmuxlite.app.nightly" || bundleIdentifier == "com.cmuxterm.app.nightly" {
+            return "cmuxlite-nightly"
+        }
+        if bundleIdentifier == "com.cmuxlite.app.rc" || bundleIdentifier == "com.cmuxterm.app.rc" {
+            return "cmuxlite-rc"
+        }
+        return "cmuxlite"
+    }
+
+    private static func sanitizedCallbackSchemeTag(_ rawTag: String) -> String? {
+        let lowercased = rawTag.lowercased()
+        var result = ""
+        var previousWasHyphen = false
+        for scalar in lowercased.unicodeScalars {
+            let isAllowed = (scalar.value >= 97 && scalar.value <= 122)
+                || (scalar.value >= 48 && scalar.value <= 57)
+            if isAllowed {
+                result.unicodeScalars.append(scalar)
+                previousWasHyphen = false
+            } else if !previousWasHyphen {
+                result.append("-")
+                previousWasHyphen = true
+            }
+        }
+        result = result.trimmingCharacters(in: CharacterSet(charactersIn: "-"))
+        return result.isEmpty ? nil : result
+    }
+}

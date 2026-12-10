@@ -17,5 +17,3 @@ extension RemoteTuiLinkManaging {
         try await browserProxy(machineID: machineID, remoteNetwork: false)
     }
 }
-
-extension CloudMachineLinkManager: RemoteTuiLinkManaging {}

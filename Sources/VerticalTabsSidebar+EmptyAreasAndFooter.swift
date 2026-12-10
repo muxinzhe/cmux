@@ -339,31 +339,7 @@ struct SidebarCloudButton: View {
     private let title = String(localized: "sidebar.cloud.button", defaultValue: "Cloud")
 
     var body: some View {
-        if showsCloudDeviceIcons, CloudMachinesFeature.isAvailable {
-            Button {
-                AppDelegate.shared?.performSidebarCloudButtonAction(preferredWindow: anchorView?.window)
-            } label: {
-                SidebarFooterCircularIcon(
-                    systemName: "cloud",
-                    style: SidebarFooterCircularIconStyle.standard.resized(to: SidebarFooterButtonMetrics.cloudIconSize)
-                )
-                .frame(
-                    width: SidebarFooterButtonMetrics.buttonSize,
-                    height: SidebarFooterButtonMetrics.buttonSize
-                )
-            }
-            .buttonStyle(SidebarFooterIconButtonStyle())
-            .frame(
-                width: SidebarFooterButtonMetrics.buttonSize,
-                height: SidebarFooterButtonMetrics.buttonSize
-            )
-            .background(TitlebarControlAnchorView { anchorView = $0 })
-            .safeHelp(title)
-            .hintableAccessibilityLabel(title)
-            .accessibilityIdentifier("SidebarCloudButton")
-            .padding(.leading, SidebarFooterButtonMetrics.cloudLeadingInset)
-            .onAppear { ProductAnalytics.app.track(.cloudButtonShown) }
-        }
+        EmptyView()
     }
 }
 

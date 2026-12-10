@@ -992,7 +992,6 @@ final class BrowserPanel: Panel, ObservableObject {
     let usesTransparentBackground: Bool
     let bypassesRemoteWorkspaceProxy: Bool
     let portalAnchorView = NSView()
-    let cloudAccess = CloudBrowserAccessState()
     lazy var designModeController = BrowserDesignModeController(surfaceID: id)
 
     var onMediaActivityChanged: ((BrowserMediaActivity) -> Void)?
@@ -1186,7 +1185,6 @@ final class BrowserPanel: Panel, ObservableObject {
     func restoreSessionSnapshot(_ snapshot: SessionBrowserPanelSnapshot) {}
     func prepareCloudBrowserStore(resource: SurfaceResourceID, teamID: String?, restoreURL: URL?) {}
     func configureCloudBrowser(resource: SurfaceResourceID, teamID: String?, restoreURL: URL?) {}
-    func bindCloudBrowserNavigation(resource: SurfaceResourceID, route: CloudPortRoutePlan?, teamID: String?) {}
     enum BrowserNavigationDialogOwner: Sendable {
         case user
         case automation

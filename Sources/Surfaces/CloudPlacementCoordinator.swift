@@ -24,22 +24,6 @@ final class CloudPlacementCoordinator {
     private var receipts: [SurfaceResourceID: [UUID: SurfaceRemotePlacement]] = [:]
     private var movedTabs: [SurfaceMachineID: [String: String]] = [:]
     private var closedTabs: [SurfaceMachineID: [String: String]] = [:]
-    /// Displays this Mac removed from a Cloud workspace (a closed pane or the
-    /// sidebar's X) whose membership may still be in the accepted graph.
-    /// Reconciliation must not rebuild them from any client's token. An entry
-    /// is released once a fetched graph holds none for that display in that
-    /// workspace, or holds one the removal did not delete (another client put
-    /// it back), or when this Mac opens the display there again.
-    var closedDisplays: [ClosedCloudDisplay: ClosedCloudDisplayRemoval] = [:]
-    /// Bumped whenever this Mac opens a pane of a display, so a close or a
-    /// removal retry that started before the reopen leaves it alone.
-    var displayReopenGenerations: [SurfaceResourceID: UInt64] = [:]
-    var retryingDisplayRemovals: Set<String> = []
-    var displayRemovalAttempts: [String: Int] = [:]
-    /// View IDs of display panes this process recorded. Another cmux on this
-    /// Mac shares the client ID, so only these tokens are this process's to prune.
-    var ownedDisplayViewIDs: Set<String> = []
-    static let maxDisplayRemovalAttempts = 3
     private var confirmationCursors: [SurfaceMachineID: [String: CloudVMCursor]] = [:]
     private(set) var failures: [SurfaceResourceID: String] = [:]
 
@@ -133,11 +117,8 @@ final class CloudPlacementCoordinator {
 
     func projectionDidMove(_ projection: SurfaceProjection, catalog: SurfaceCatalog) {
         if projection.isLocalWorkspaceView {
-            // Local preview membership follows the current binding, including removal
-            // when the pane moves into an unbound viewer workspace.
             let current = projectionInCurrentWorkspace(projection)
             catalog.setRemotePlacement(for: projection, workspaceID: current.remoteWorkspaceID, tabID: nil)
-            syncCloudDisplayMembership(projection: projection, catalog: catalog)
             return
         }
         guard let target = boundRemoteWorkspaceID(forLocalWorkspace: projection.workspaceID, on: projection.resource.machine),
@@ -217,7 +198,6 @@ final class CloudPlacementCoordinator {
                   let screen = state.lookupIndex.screen(id: pane.screenID) else { return false }
             return screen.workspaceID == workspaceID
         }
-        settleClosedDisplays(state, catalog: catalog)
         // Receipts for panes closed before confirmation need no retained local state.
         let liveTabIDs = Set(catalog.projections.filter { $0.resource.machine == state.machine }.compactMap(\.remoteTabID))
         confirmationCursors[state.machine] = confirmationCursors[state.machine]?.filter { liveTabIDs.contains($0.key) }
@@ -237,18 +217,13 @@ final class CloudPlacementCoordinator {
         on machine: SurfaceMachineID,
         workspaceID fallbackWorkspaceID: String? = nil
     ) -> Bool {
-        if placement.resource.kind == .display, placement.remoteTabID == nil || placement.cloudDisplayMembershipViewID != nil,
-           let workspaceID = placement.remoteWorkspaceID ?? fallbackWorkspaceID,
-           closedDisplays[ClosedCloudDisplay(machine: machine, workspaceID: workspaceID, displayID: placement.resource.key)] != nil {
-            return true
-        }
+        _ = fallbackWorkspaceID
         guard let tabID = placement.remoteTabID, let workspaceID = placement.remoteWorkspaceID else { return false }
         return closedTabs[machine]?[tabID] == workspaceID
     }
 
     func projectionDidEnd(_ projection: SurfaceProjection, reason: SurfaceProjectionEndReason, catalog: SurfaceCatalog) {
         if projection.isLocalWorkspaceView {
-            syncCloudDisplayMembershipEnd(projection: projection, reason: reason, catalog: catalog)
             return
         }
         guard reason == .paneClosed,

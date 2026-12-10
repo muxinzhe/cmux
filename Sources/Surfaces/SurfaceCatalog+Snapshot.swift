@@ -28,25 +28,17 @@ extension SurfaceCatalog {
     /// enumerate destructive operations. Presentation still withholds a stale
     /// graph's cwd, and stale machines are flagged, exactly as `snapshot` does.
     var authoritativeSnapshot: SurfaceCatalogSnapshot {
-        let displayCreationMachines = Set(machines.keys.filter { machine in
-            guard let provider = provider(for: machine) as? CmuxTuiSurfaceProvider else { return false }
-            // Keep the action live after a failed or stale discovery. The
-            // provider retries the guest probe when the user clicks New
-            // Display, instead of converting a transient probe failure into a
-            // permanently disabled row.
-            return provider.supportsDisplayCreation
-        })
-        return SurfaceCatalogSnapshot(
+        SurfaceCatalogSnapshot(
             machines: machines.values.map(authoritativeMachineInfo).sorted {
                 if $0.id.isLocal != $1.id.isLocal { return $0.id.isLocal }
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             },
-            resources: resources.values.map(resourceForPresentation).sorted { $0.catalogPrecedes($1) },
+            resources: resources.values.map(resourceForPresentation).sorted { $0.id.rawValue < $1.id.rawValue },
             projections: projections.sorted { $0.panelID.uuidString < $1.panelID.uuidString },
             staleMachineIDs: Set(cloudStateObservations.filter { $0.value.freshness != .current }.keys),
-            displayCreationMachines: displayCreationMachines.isEmpty ? nil : displayCreationMachines,
-            pendingDisplayCreations: activeDisplayCreations.isEmpty ? nil : activeDisplayCreations,
-            cloudDisplayMemberships: cloudDisplayMemberships()
+            displayCreationMachines: nil,
+            pendingDisplayCreations: nil,
+            cloudDisplayMemberships: []
         )
     }
 
@@ -61,16 +53,7 @@ extension SurfaceCatalog {
     }
 
     private func applyPendingWorkspaceCreations(to result: inout SurfaceCatalogSnapshot) {
-        var pending: [SurfaceMachineID: [String: UUID]] = [:]
-        for operation in cloudWorkspaceCreationCoordinator.operations.values {
-            guard let receipt = operation.receipt, let reservation = operation.reservation,
-                  let index = result.machines.firstIndex(where: { $0.id == operation.machine }) else { continue }
-            pending[operation.machine, default: [:]][receipt.workspace.id] = reservation.workspaceID
-            if result.machines[index].remoteWorkspaces?.contains(where: { $0.id == receipt.workspace.id }) != true {
-                result.machines[index].remoteWorkspaces = (result.machines[index].remoteWorkspaces ?? []) + [receipt.workspace]
-            }
-        }
-        result.pendingWorkspaceCreations = pending.isEmpty ? nil : pending
+        result.pendingWorkspaceCreations = nil
     }
 
     /// Hides workspaces admitted for deletion. Shared browser/display resources

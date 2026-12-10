@@ -30,8 +30,16 @@ extension TerminalController {
         )
     }
 
-    /// This Mac's sizing `device_id`, derived once from its host identity.
-    static let localSizingDeviceID = TerminalSharingIdentity.sizingDeviceID(installID: MobileHostIdentity.deviceID())
+    /// This Mac's sizing `device_id`, derived once from a local install ID.
+    static let localSizingDeviceID: String = {
+        let key = "cmux.localSizingInstallID"
+        let id = UserDefaults.standard.string(forKey: key) ?? {
+            let fresh = UUID().uuidString.lowercased()
+            UserDefaults.standard.set(fresh, forKey: key)
+            return fresh
+        }()
+        return TerminalSharingIdentity.sizingDeviceID(installID: id)
+    }()
 
     // MARK: - Engine resolution
 

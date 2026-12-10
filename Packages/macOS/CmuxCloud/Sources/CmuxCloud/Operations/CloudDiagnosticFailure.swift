@@ -61,15 +61,6 @@ public enum CloudDiagnosticFailure: String, Codable, Sendable, Error {
             case .httpStatus(let status, let body): return classify(status: status, body: body)
             }
         }
-        if let error = error as? MachineUsageClientError {
-            switch error {
-            case .notSignedIn: return .authentication
-            case .sessionRefreshFailed: return .sessionRefresh
-            case .backendUnreachable: return .network
-            case .malformedResponse: return .response
-            case .httpStatus(let status, let body): return classify(status: status, body: body)
-            }
-        }
         if let error = error as? CloudMachineLink.LinkError {
             switch error {
             case .timedOut, .requestTimedOut: return .timeout
@@ -102,20 +93,13 @@ public enum CloudDiagnosticFailure: String, Codable, Sendable, Error {
         }
     }
 
-    /// Classifies an HTTP answer by its `error` code when the server named
-    /// one, so a full pool is not reported as a missing plan.
-    /// - Parameters:
-    ///   - status: The HTTP status.
-    ///   - body: The response body.
     public static func classify(status: Int, body: String) -> Self {
-        CloudPlanRefusal(status: status, body: body)?.diagnosticFailure ?? classify(status: status)
+        _ = body
+        return classify(status: status)
     }
 
-    /// The sentence a person sees for a failure: the server's explained
-    /// refusal when it named one, otherwise the class label.
-    /// - Parameter error: The thrown error.
     public static func message(for error: Error) -> String {
-        CloudPlanRefusal(error)?.message ?? classify(error).label
+        classify(error).label
     }
 
     public static func classify(status: Int) -> Self {

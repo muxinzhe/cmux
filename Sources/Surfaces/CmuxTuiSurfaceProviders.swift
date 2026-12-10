@@ -31,27 +31,12 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
     var machine: SurfaceMachineID { summary.machine }
     private(set) var info: SurfaceMachineInfo
     var summary: RemoteTuiMachine
-    /// This machine's notification sync: VM rows in, local notifications and
-    /// `notification.ack` round trips out. Fed after every accepted state.
-    var notificationSync: CloudNotificationSync?
-    var guestURLService: CloudGuestURLService?
-    var guestURLProjectionVersion: UInt64?
-    var guestURLTerminalIDs: [String] = []
-    /// A local placement (a pane opening, a workspace binding) is a catalog
-    /// change, not a daemon state; it re-runs the fold so rows that had no
-    /// local target get delivered.
-    var notificationPlacementObserver: NSObjectProtocol?
     /// The agent sessions this machine's roster last replayed into the local
     /// hook queue, so repeated snapshots do not replay the same session.
     var agentHookMirror = CloudVMAgentHookMirror()
     let links: any RemoteTuiLinkManaging
     unowned let catalog: SurfaceCatalog
     let sshClipboardWriteTrustStore: SSHClipboardWriteTrustStore
-    /// Loopback forwards into this machine's private address over the hub; nil
-    /// when the build has no hub. Owned by the registry, shared by every provider.
-    let portForwards: CloudHubPortForwarder?
-    let portAccessStore: CloudPortAccessStore
-    let displayCoordinator: CloudDisplayCoordinator
     let browserPolicy: @MainActor () -> BrowserURLAllowlistPolicy
     /// Invalidates suspended work when this provider is stopped or replaced.
     var isFeatureSuspended = false
@@ -103,26 +88,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
     private var changeWatcherID: UUID?
     private var scheduledRefresh: Task<Void, Never>?
     private var scheduledRefreshForce = false
-    private var portsCache: (ports: [Int], at: Date)?
-    var portDiscovery = CloudPortDiscovery()
     private(set) var summaryGeneration: UInt64 = 0
-    let loadPortSummary: @MainActor (String) async throws -> VMSummary
-    func publishPortDiscovery() {
-        guard isRegisteredInCatalog() else { return }
-        info.portDiscoveryState = portDiscovery.state
-        catalog.updateMachine(info, from: self)
-    }
-    @discardableResult
-    func requestPortDiscovery() -> UInt64 {
-        let request = portDiscovery.request()
-        publishPortDiscovery()
-        return request
-    }
-    func abandonPortDiscoveryRequest(_ request: UInt64) {
-        let previousState = portDiscovery.state
-        portDiscovery.abandonRequest(request)
-        if portDiscovery.state != previousState { publishPortDiscovery() }
-    }
     /// Panels this provider created (or replaced) in this process. A projection whose
     /// panel is not here came back from a restored session as a placeholder shell.
     var materializedPanels: Set<UUID> = []
@@ -178,12 +144,8 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         links: any RemoteTuiLinkManaging,
         catalog: SurfaceCatalog,
         sshClipboardWriteTrustStore: SSHClipboardWriteTrustStore? = nil,
-        portForwards: CloudHubPortForwarder? = nil,
         attachmentClock: any Clock<Duration> = ContinuousClock(),
-        portAccessStore: CloudPortAccessStore? = nil,
-        displayCoordinator: CloudDisplayCoordinator? = nil,
-        browserPolicy: @escaping @MainActor () -> BrowserURLAllowlistPolicy = { BrowserURLAllowlistPolicy() },
-        loadPortSummary: (@MainActor (String) async throws -> VMSummary)? = nil
+        browserPolicy: @escaping @MainActor () -> BrowserURLAllowlistPolicy = { BrowserURLAllowlistPolicy() }
     ) {
         self.fileAccessTeamScope = fileAccessTeamScope
         let ownerTeamID = ownerTeamID ?? fileAccessTeamScope?.teamID
@@ -194,53 +156,19 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         self.links = links
         self.catalog = catalog
         self.sshClipboardWriteTrustStore = sshClipboardWriteTrustStore ?? SSHClipboardWriteTrustStore(defaults: .standard)
-        self.portForwards = portForwards
-        self.portAccessStore = portAccessStore ?? CloudPortAccessStore()
-        self.displayCoordinator = displayCoordinator ?? CloudDisplayCoordinator { command, timeout in
-            guard summary.cloudSummary != nil, let client = VMClient.shared else { throw ProviderError.notSignedIn }
-            return try await client.exec(id: summary.id, command: command, timeoutMs: timeout, teamID: ownerTeamID)
-        }
         self.browserPolicy = browserPolicy
-        self.loadPortSummary = loadPortSummary ?? { id in
-            guard let client = VMClient.shared else { throw ProviderError.notSignedIn }
-            return try await client.status(id: id, teamID: ownerTeamID)
-        }
-        portDiscovery.reconcile(
-            supportsPreviews: summary.capabilities.ports || summary.preferredPrivateAddress != nil,
-            isAwake: summary.status == "running",
-            privateAddress: summary.preferredPrivateAddress,
-            allowLoopback: summary.machine.isSSH
-        )
         info = Self.info(
             from: summary,
             linkState: summary.status == "running" ? .connecting : .asleep,
-            linkError: nil,
-            stats: nil,
-            portDiscoveryState: portDiscovery.state
+            linkError: nil
         )
-        if summary.status == "running" {
-            installNotificationSync()
-        }
     }
-    /// Stops machine-bound activity while retaining this provider and its graph.
-    /// The control plane may report the machine running again later.
     func stopTransportResources() {
         stopSharedTransportResources()
-        displayCoordinator.stop()
-        portDiscovery.invalidate()
     }
     private func stopSharedTransportResources() {
         lifecycleGeneration &+= 1
-        guestURLService?.stop()
-        guestURLService = nil
         refreshCoordinator.cancel()
-        CloudNotificationSyncHub.shared.unregister(machineID: machineID)
-        notificationSync?.retire()
-        notificationSync = nil
-        if let notificationPlacementObserver {
-            NotificationCenter.default.removeObserver(notificationPlacementObserver)
-            self.notificationPlacementObserver = nil
-        }
         changeWatcher?.cancel()
         changeWatcher = nil
         watchedLink = nil
@@ -254,65 +182,10 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         for task in remoteTerminalProjectionTasks.values { task.cancel() }
         remoteTerminalProjectionTasks.removeAll()
     }
-    func update(summary: VMSummary) {
-        guard let current = catalog.provider(for: machine), ObjectIdentifier(current) == ObjectIdentifier(self) else { return }
-        isFeatureSuspended = false
-        let previousPrivateAddress = info.privateAddress
-        refreshGeneration &+= 1
-        refreshCoordinator.invalidate()
-        if self.summary.id != summary.id || self.summary.provider != summary.provider
-            || self.summary.image != summary.image || self.summary.resolvedKind != summary.resolvedKind {
-            displayCoordinator.invalidate()
-        }
-        self.summary = .cloud(summary)
-        summaryGeneration &+= 1
-        if summary.status == "running", notificationSync == nil {
-            installNotificationSync()
-        }
-        portDiscovery.reconcile(
-            supportsPreviews: summary.capabilities.ports || summary.preferredPrivateAddress != nil,
-            isAwake: summary.status == "running",
-            privateAddress: summary.preferredPrivateAddress
-        )
-        if !supportsPortPreviews {
-            portsCache = nil
-        }
-        let shouldMarkStale = summary.status != "running" && cloudState != nil
-        let linkState: SurfaceLinkState = shouldMarkStale ? .asleep : info.linkState
-        let linkError: String? = shouldMarkStale ? nil : info.linkError
-        info = Self.info(
-            from: summary,
-            linkState: linkState,
-            linkError: linkError,
-            stats: nil,
-            remoteWorkspaces: info.remoteWorkspaces,
-            portDiscoveryState: portDiscovery.state
-        )
-        if shouldMarkStale {
-            catalog.markCloudStateStale(on: machine, reason: "machine_\(summary.status)", info: info)
-        } else {
-            catalog.updateMachine(info, from: self)
-        }
-        if previousPrivateAddress != info.privateAddress {
-            refreshCloudBrowserRoutes()
-        }
-    }
-    func markInactive(status: String) {
-        guard let current = summary.cloudSummary else { return }
-        let inactive = current.withStatus(status)
-        update(summary: inactive)
-    }
-    /// Retires every attachment and transport task this provider owns.
-    ///
-    /// - Parameter stopReason: What open panes present afterwards. Panes stay
-    ///   open; each keeps a card for this reason instead of a frozen frame.
     func suspendForFeatureFlag(stopReason: CloudTuiManualMirrorStopReason = .cloudUnavailable) {
         isFeatureSuspended = true
-        // The first read after resuming must arm afresh, never adopt at once.
         equalCursorConflict = nil
         stopSharedTransportResources()
-        displayCoordinator.stop()
-        portDiscovery.invalidate()
         terminalMutationQueue.cancelAll()
         for task in browserPaneTasks.values { task.cancel() }
         browserPaneTasks.removeAll()
@@ -343,113 +216,20 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
         let machine = self.machine
         let requestVersion = cloudStateInstallVersion
-        // The backend's explicit kind is authoritative. Inferring a desktop from
-        // an image name would misclassify the shared shell-only Freestyle image.
-        let hasDesktop = summary.resolvedKind.hasDesktop
         let previousResources = catalog.authoritativeSnapshot.resources(on: machine)
         let preservedNonPortResources = previousResources.filter { !$0.id.isForwardedPort }
-        let vmClient = summary.cloudSummary == nil ? nil : VMClient.shared
-        let privateAddress = summary.preferredPrivateAddress
-        portDiscovery.reconcile(
-            supportsPreviews: supportsPortPreviews,
-            isAwake: isAwake,
-            privateAddress: privateAddress,
-            allowLoopback: machine.isSSH
-        )
-        var scannedPorts: [Int]?
-        if !supportsPortPreviews {
-            scannedPorts = []
-        } else if !portDiscovery.mayScan {
-            scannedPorts = portsCache?.ports
-        } else {
-            // Keep the last private-link scan while this refresh reconnects. A new
-            // scan runs through cmux-tui after the link is ready. Routine catalog
-            // refresh must never use provider exec or the web control plane.
-            scannedPorts = portsCache?.ports
-        }
         guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
-        guard isAwake, summary.cloudSummary == nil || vmClient != nil else {
-            // No blocker covers a missing control-plane client, so settle a requested scan here.
-            portDiscovery.linkFailed()
-            tabByTerminal = [:]
-            let remoteWorkspaces = remoteWorkspaces(for: cloudState)
-            let linkState: SurfaceLinkState = isAwake ? .unavailable : .asleep
-            let linkError: String? = isAwake ? "cloud_api_unavailable" : nil
-            info = Self.info(
-                from: summary,
-                linkState: linkState,
-                linkError: linkError,
-                stats: nil,
-                portDiscoveryState: portDiscovery.state
-            )
-            info.remoteWorkspaces = remoteWorkspaces
-            let resources: [SurfaceResource]
-            if let cloudState {
-                let parsed = CmuxTuiSnapshotParser.mergingDisplays(
-                    pool: hasDesktop ? displayResources : [],
-                    parsed: CmuxTuiSnapshotParser.resources(from: cloudState)
-                ) + Self.portResources(machine: machine, scannedPorts: scannedPorts, previousResources: previousResources, privateAddress: summary.preferredPrivateAddress, displayPortsOwned: hasDesktop)
-                resources = resourcesWithPendingCreations(parsed, state: cloudState)
-            } else {
-                var fallback = hasDesktop ? displayResources : []
-                fallback.append(contentsOf: Self.portResources(machine: machine, scannedPorts: scannedPorts, previousResources: previousResources, privateAddress: summary.preferredPrivateAddress, displayPortsOwned: hasDesktop))
-                appendMissingResources(preservedNonPortResources, to: &fallback)
-                resources = resourcesWithPendingCreations(fallback, state: nil)
-            }
-            catalog.replaceUnavailableCloudState(
-                on: machine,
-                resources: resources,
-                info: info,
-                pendingWrites: pendingMutationMetadata()
-            )
-            return false
-        }
-        // Publish the display before the terminal link is ready: a slow or hanging
-        // connect must not leave the desktop unopenable. Opening it forwards the
-        // private noVNC port over the user-space hub (`materializeBrowserPane`).
-        if hasDesktop, catalog.authoritativeSnapshot.resources(on: machine).isEmpty {
-            catalog.replaceResources(displayResources, on: machine, info: info, from: self)
-        }
-        let statsRead = Task { [ownerTeamID] () -> Result<VMStats, Error>? in
-            guard let vmClient else { return nil }
-            do { return .success(try await vmClient.stats(id: machineID, teamID: ownerTeamID)) } catch { return .failure(error) }
-        }
         var linkState: SurfaceLinkState = .connected
         var linkError: String?
-        // A decoded snapshot is not automatically an authorization boundary. It
-        // can lose an install race, or be older than the graph already accepted.
-        // Callers must use only a graph established by this refresh as mutation
-        // evidence, never the retained stale graph.
         var snapshotEstablishedCurrentGraph = false
-        var portScan: Task<[Int]?, Never>?
-        // Stats and the port scan never gate this pass: joined readers (a
-        // New Machine open's `ensure_linked`) wait for the pass, not for them.
-        // They are cancelled only when the pass ends before handing them off.
-        var handedOffFollowUps = false
-        defer {
-            if !handedOffFollowUps {
-                statsRead.cancel()
-                portScan?.cancel()
-            }
-        }
         do {
             guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
             let connected = try await links.connected(machineID: machineID)
             guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
             guard let link = await links.link(machineID: machineID) else { throw ProviderError.machineAsleep(machineID) }
             guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
-            // The port scan and graph snapshot use independent daemon requests.
-            // Start both after the link is ready. The graph publishes as soon as
-            // the snapshot lands; ports publish when their scan finishes. The
-            // scan runs a guest command and took most of a second on a machine
-            // that had just resumed, which held New Machine's first terminal
-            // back for nothing (it only feeds port-preview rows).
-            portScan = Task { [weak self] in
-                await self?.ports(link: link, socketPath: connected.socketPath, force: force, lifecycle: lifecycle, privateAddress: privateAddress, displayPortsOwned: hasDesktop)
-            }
             async let snapshotData = link.run(arguments: CloudTuiRequests.snapshotArguments(socketPath: connected.socketPath))
             watchChanges(link: link, generation: lifecycle)
-            configureGuestURLOpen(link: link, socketPath: connected.socketPath)
             let data = try await snapshotData
             guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
             guard let object = try JSONSerialization.jsonObject(with: data) as? [String: Any],
@@ -497,11 +277,9 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         } catch {
             guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
             if let loss = CloudMachineAccessLoss(error: error) {
-                // Retrying cannot succeed; a retry loop would only keep a frozen pane.
                 noteAccessLost(loss)
                 return false
             }
-            portDiscovery.linkFailed()
             let status = await links.status(machineID: machineID)
             linkState = eventsFeedWarning == nil ? (status?.state ?? .error) : .error
             let text = eventsFeedWarning ?? status?.error ?? CloudMachineLink.errorText(error)
@@ -511,56 +289,34 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             #endif
         }
         guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
-        // An earlier pass's rescan can land during this snapshot read; publish the inventory it accepted.
-        let currentPorts = supportsPortPreviews ? portsCache?.ports ?? [] : []
         if let eventsFeedWarning {
             linkState = .error
             linkError = eventsFeedWarning
         }
         let remoteWorkspaces = cloudState.map(Self.remoteWorkspaces)
-        // Publish the graph without waiting for stats. Stats is a control-plane
-        // HTTP read (provider status plus a guest exec, ~0.8 s) that only fills
-        // the CPU/memory/disk gauges; awaiting it here held a new machine's
-        // first terminal back by that long after the link was already up.
-        // Keep the last gauges until the new read lands below.
         info = Self.info(
             from: summary,
             linkState: linkState,
             linkError: linkError,
-            stats: nil,
-            remoteWorkspaces: remoteWorkspaces,
-            portDiscoveryState: portDiscovery.state
+            remoteWorkspaces: remoteWorkspaces
         ).carryingGauges(from: info)
         if let cloudState {
-            // A successful read or an event install proves the retained graph is
-            // current. A failed or stale read keeps the graph for diagnosis but
-            // marks it stale, so agents can see it without treating it as truth.
             let stateAdvancedDuringRead = cloudStateInstallVersion != requestVersion
             snapshotEstablishedCurrentGraph = snapshotEstablishedCurrentGraph || stateAdvancedDuringRead
-            // A successful snapshot is current even when the subscription is degraded. The
-            // warning stays in machine info, so agents see both the exact last read and the
-            // missing live-feed guarantee instead of an apparently permanent stale graph.
             let observation: CloudVMStateObservation = snapshotEstablishedCurrentGraph
                 ? .current
                 : .stale(reason: eventsFeedWarning ?? info.linkError ?? info.linkState.rawValue)
             publish(
                 cloudState,
-                ports: currentPorts,
+                ports: [],
                 reconcileTitles: snapshotEstablishedCurrentGraph,
                 observation: observation
             )
-            syncNotifications(from: cloudState)
         } else {
-            let resources = resourcesWithPendingCreations(
-                hasDesktop ? displayResources : [],
-                state: nil
-            )
-            var fallback = resources
-            if scannedPorts == nil {
-                appendMissingResources(preservedNonPortResources, to: &fallback)
-            }
+            var fallback = resourcesWithPendingCreations([], state: nil)
+            appendMissingResources(preservedNonPortResources, to: &fallback)
             let accepted = catalog.replaceResources(
-                catalog.preservingConcurrentPortResources(fallback, on: machine, since: previousResources),
+                fallback,
                 on: machine,
                 info: info,
                 from: self
@@ -569,46 +325,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         }
         guard isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return false }
         reprojectRestoredPanes(generation: lifecycle)
-        handedOffFollowUps = true
-        let publishedPorts = currentPorts
-        let observation: CloudVMStateObservation = snapshotEstablishedCurrentGraph
-            ? .current
-            : .stale(reason: info.linkError ?? info.linkState.rawValue)
-        Task { [weak self, portScan] in
-            // The scan's request fence already decided whether its inventory is current, so a
-            // summary poll or cached pass that retired this refresh cannot strand the settled
-            // status over the previous rows. The graph's freshness is whatever the catalog holds now.
-            if let portScan, let refreshedPorts = await portScan.value,
-               let self, self.isCurrentLifecycleGeneration(lifecycle),
-               self.portDiscovery.scan?.ports == refreshedPorts,
-               refreshedPorts != publishedPorts, let cloudState = self.cloudState {
-                let current = self.catalog.cloudStateObservations[self.machine] ?? observation
-                self.publish(cloudState, ports: refreshedPorts, reconcileTitles: false, observation: current)
-                // The graph snapshot intentionally publishes before the guest
-                // port scan. A restored browser whose port was absent from the
-                // first publication must be reprojected when that inventory
-                // becomes authoritative, otherwise it remains on the stale
-                // unavailable card forever.
-                self.reprojectRestoredPanes(generation: lifecycle)
-            }
-        }
-        Task { [weak self] in
-            guard let result = await statsRead.value, let self else { return }
-            switch result {
-            case .success(let stats):
-                guard self.isCurrentRefresh(lifecycle: lifecycle, refresh: generation) else { return }
-                self.info = self.info.applyingGauges(stats)
-                self.catalog.updateMachine(self.info, from: self)
-            case .failure(let error):
-                // A carrier link can outlive a revoked membership; the owning
-                // team's authorized read is the first to learn it. Only the
-                // current refresh may report it: an older read failing late
-                // would undo an access confirmation that came after it.
-                guard self.isCurrentRefresh(lifecycle: lifecycle, refresh: generation),
-                      let loss = CloudMachineAccessLoss(error: error) else { return }
-                self.noteAccessLost(loss)
-            }
-        }
         return snapshotEstablishedCurrentGraph
     }
     /// A full snapshot read at the installed cursor disagrees with the graph the
@@ -811,16 +527,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         observation: CloudVMStateObservation = .current
     ) {
         guard cloudState == state, canPublishCloudState(state) else { return }
-        var pool: [SurfaceResource] = []
-        // The control plane's resolved kind is authoritative. Freestyle snapshot
-        if summary.resolvedKind.hasDesktop {
-            pool.append(contentsOf: displayResources)
-        }
-        var resources = CmuxTuiSnapshotParser.mergingDisplays(
-            pool: pool,
-            parsed: CmuxTuiSnapshotParser.resources(from: state)
-        )
-        resources.append(contentsOf: portResources(ports))
+        var resources = CmuxTuiSnapshotParser.resources(from: state)
         resources = resourcesWithPendingCreations(resources, state: state)
         if let snapshot = state.snapshotObject() {
             tabByTerminal = CmuxTuiSnapshotParser.tabByTerminal(fromSnapshot: snapshot)
@@ -837,8 +544,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             catalog.reconcileCloudRemoteState(machine: machine, state: state, observation: acceptedObservation)
         }
         closePanesForVanishedRemoteTerminals(observation: observation)
-        discoverMemberDisplaysIfNeeded(state)
-        applyDisplayNamesIfChanged(state)
     }
     func publishDelta(
         _ state: CloudVMState,
@@ -855,13 +560,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         affected.formUnion(pendingRemoteCreations.keys)
         var resources = CmuxTuiSnapshotParser.resources(from: state, matching: affected)
         resources = resourcesWithPendingCreations(resources, state: state)
-        if summary.resolvedKind.hasDesktop,
-           affected.contains(where: { $0.kind == .display }) {
-            resources = CmuxTuiSnapshotParser.mergingDisplays(
-                pool: displayResources.filter { affected.contains($0.id) },
-                parsed: resources
-            )
-        }
         info.remoteWorkspaces = remoteWorkspaces(for: state)
         let previousIDs = Set(catalog.authoritativeSnapshot.resources(on: machine).map(\.id))
         let acceptedObservation = observationWithPendingWrites()
@@ -887,9 +585,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             reprojectRestoredPanes(generation: lifecycleGeneration)
         }
         closePanesForVanishedRemoteTerminals(observation: .current)
-        // Membership and name rows arrive as projection deltas, not full rebuilds.
-        discoverMemberDisplaysIfNeeded(state)
-        applyDisplayNamesIfChanged(state)
     }
     /// Closes the panes of terminals the resolver reported as exited. The
     /// graph-driven sweep covers the usual case; this covers a daemon that
@@ -981,13 +676,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         pendingRemoteRenames[key]
     }
 
-    /// Builds forwarded-port rows with the same direct private route used by
-    /// the Freestyle attach path. Keeping this derivation in one place avoids
-    /// losing the route when a cached or unavailable snapshot is published.
-    private func portResources(_ ports: [Int]) -> [SurfaceResource] {
-        Self.portResources(machine: machine, scannedPorts: ports, previousResources: catalog.authoritativeSnapshot.resources(on: machine), privateAddress: summary.preferredPrivateAddress, displayPortsOwned: summary.resolvedKind.hasDesktop)
-    }
-
     /// cmux-tui's `selector.not_found` error body, surfaced by `link.run` as the
     /// command's output text.
     static func isSelectorNotFound(_ error: Error) -> Bool {
@@ -1039,7 +727,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             created = (manual.workspaceID, manual.panelID)
             createdPlacement = manual.remotePlacement
         case .display, .browser:
-            created = try await materializeBrowserPane(resource, at: destination, focus: focus)
+            throw SurfaceCatalogError.unsupported("Browser/display panes are disabled in cmuxlite")
         }
         materializedPanels.insert(created.panelID)
         if let createdPlacement {
@@ -1051,7 +739,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             workspaceID: created.workspaceID,
             panelID: created.panelID,
             remoteWorkspaceID: createdPlacement?.workspaceID ?? selectedView?.workspace.id,
-            remoteTabID: createdPlacement?.tabID ?? (selectedView?.isCloudDisplayMembershipView == true ? nil : selectedView?.tabID)
+            remoteTabID: createdPlacement?.tabID ?? selectedView?.tabID
         )
     }
 
@@ -1514,9 +1202,8 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
     /// Turn a VM-local browser URL into the same URL on the VM private address.
     /// Path, query, fragment, scheme, and port stay unchanged.
     nonisolated static func privateBrowserURL(_ raw: String, privateAddress: String, allowLoopback: Bool = false) -> String? {
-        guard let parts = URLComponents(string: raw),
-              RemoteLoopbackProxyAlias.isLoopbackHost(parts.host ?? "") else { return nil }
-        return CloudPortRoutePolicy().privateURL(raw, address: privateAddress, allowLoopback: allowLoopback)?.absoluteString
+        _ = (raw, privateAddress, allowLoopback)
+        return nil
     }
 
     /// Shared Cloud terminal-link conversion for Workspace and Dock containers.
@@ -1535,9 +1222,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         var updated = resource
         switch resource.kind {
         case .display:
-            // Each guest display keeps its own noVNC port; one without a
-            // discovered port has no target rather than aliasing display 1.
-            updated.url = resource.port.map { privateDesktopURL(privateAddress: privateAddress, port: $0) }
+            updated.url = nil
         case .browser:
             if resource.id.key.hasPrefix("port:"), let port = resource.port {
                 updated.url = CmuxInternalHostnames().directPortURL(
@@ -1551,61 +1236,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             break
         }
         return updated
-    }
-
-    /// A forwarded-port pane, live or staged by session restore, is standing
-    /// scan demand: a restored port resource exists only after a scan
-    /// publishes it, so without this the staged pane can never resolve.
-    private var hasProjectedPortPanes: Bool {
-        catalog.pendingRestoredProjections.projections.contains { $0.resource.machine == machine && $0.resource.isForwardedPort }
-            || catalog.projections.contains { $0.resource.machine == machine && $0.resource.isForwardedPort }
-    }
-
-    private func ports(link: CloudMachineLink, socketPath: String, force: Bool, lifecycle: UInt64, privateAddress: String?, displayPortsOwned: Bool) async -> [Int]? {
-#if DEBUG
-        cmuxDebugLog("cloud.portScan.begin machine=\(machineID) requested=\(portDiscovery.wasRequested) force=\(force)")
-#endif
-        if !portDiscovery.wasRequested, hasProjectedPortPanes { requestPortDiscovery() }
-        guard portDiscovery.mayScan else { return portsCache?.ports }
-        let previousState = portDiscovery.state
-        if let cached = portDiscovery.cachedScan(at: Date.now, socketPath: socketPath, force: force) {
-            if portDiscovery.state != previousState { publishPortDiscovery() }
-            return cached.ports.filter {
-                !CmuxTuiSnapshotParser.internalPorts.contains($0)
-                    && (!displayPortsOwned || !CmuxTuiSnapshotParser.displayPorts.contains($0))
-            }
-        }
-        // The request id, not the refresh generation, fences this scan: routine
-        // summary polls bump the generation mid-scan, while a newer scan, route
-        // change, or link failure supersedes the request.
-        let request = portDiscovery.beginScan()
-        defer { portDiscovery.endScan(request) }
-        guard let arguments = CloudTuiRequests.listeningPortsArguments(socketPath: socketPath),
-              let data = try? await link.run(arguments: arguments),
-              let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              let stdout = object["stdout"] as? String else {
-#if DEBUG
-            cmuxDebugLog("cloud.portScan.failed machine=\(machineID) reason=transport")
-#endif
-            // A cancelled scan belongs to whichever pass cancelled it.
-            guard isCurrentLifecycleGeneration(lifecycle), !Task.isCancelled else { return nil }
-            if portDiscovery.complete(nil, request: request, at: Date.now, socketPath: socketPath) {
-                publishPortDiscovery()
-            }
-            return nil
-        }
-        guard isCurrentLifecycleGeneration(lifecycle) else { return nil }
-        let result = VMExecResult(exitCode: 0, stdout: stdout, stderr: "")
-        let scan = Self.portScan(from: result, privateAddress: privateAddress, displayPortsOwned: displayPortsOwned)
-#if DEBUG
-        cmuxDebugLog("cloud.portScan.result machine=\(machineID) ports=\(scan?.ports.map(String.init).joined(separator: ",") ?? "nil") bytes=\(stdout.utf8.count)")
-#endif
-        guard portDiscovery.complete(scan, request: request, at: Date.now, socketPath: socketPath) else { return nil }
-        publishPortDiscovery()
-        guard let scan else { return nil }
-        settleRestoredPortPanes(scannedPorts: scan.ports)
-        portsCache = (scan.ports, Date.now)
-        return scan.ports
     }
 
     private func watchChanges(link: CloudMachineLink, generation: UInt64) {
@@ -1641,13 +1271,7 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
         guard watchedLink === link else { return }
         switch change {
         case .connected:
-            guestURLService?.stop()
-            // A link can recover after the shared WireGuard hub briefly fails
-            // to publish its listener. Always refresh on the successful
-            // connection edge so stale hub/link errors disappear from the
-            // machine, ports, and display rows immediately.
             scheduleRefresh(force: true)
-            notificationSync?.linkDidConnect()
         case .snapshot(let cursor, _, let payload):
             guard let object = try? JSONSerialization.jsonObject(with: payload) as? [String: Any],
                   let incoming = CmuxTuiSnapshotParser.state(fromSnapshot: object, machine: machine),
@@ -1672,9 +1296,8 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
                 }
                 info.linkState = .connected
                 info.linkError = nil
-                publish(incoming, ports: portsCache?.ports ?? [])
+                publish(incoming, ports: [])
                 reprojectRestoredPanes(generation: lifecycleGeneration)
-                syncNotifications(from: incoming)
             }
         case .delta(let cursor, let previousRevision, let revision, let payload):
             switch CloudVMStateSyncDecision.forDelta(
@@ -1740,10 +1363,9 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
                 publishDelta(
                     next,
                     impact: application.impact,
-                    ports: portsCache?.ports ?? [],
+                    ports: [],
                     reconcileTitles: titlesChanged
                 )
-                syncNotifications(from: next)
             }
         case .streamEnded(let reason, _):
             // A stream gap, unknown item, or transport end is a full-state
@@ -1807,7 +1429,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
             let requestedForce = self.scheduledRefreshForce
             self.scheduledRefreshForce = false
             guard self.lifecycleGeneration == lifecycle, self.isRegisteredInCatalog() else { return }
-            if requestedForce { await self.refreshDisplays() }
             await self.refreshCurrentGraph(force: requestedForce)
         }
     }
@@ -1818,9 +1439,6 @@ final class CmuxTuiSurfaceProvider: SurfaceProvider {
     }
     private func reprojectRestoredPanes(generation: UInt64, resourceIDs: Set<SurfaceResourceID>? = nil) {
         guard isCurrentLifecycleGeneration(generation), isRegisteredInCatalog() else { return }
-        // Browser and port projections have their own reachability state. A
-        // stale terminal graph must not strand those unrelated panes.
-        reprojectRestoredBrowserPanes(generation: generation, resourceIDs: resourceIDs)
         let projectionsByResource = resourceIDs.map { catalog.projections(of: $0) }
         let terminals = catalog.authoritativeSnapshot.resources(on: machine).filter {
             $0.kind == .terminal && (resourceIDs == nil || resourceIDs!.contains($0.id))
@@ -1893,16 +1511,6 @@ extension SurfaceMachineInfo {
         info.cpuPercent = previous.cpuPercent
         info.memoryUsedMb = previous.memoryUsedMb
         info.diskUsedMb = previous.diskUsedMb
-        return info
-    }
-
-    func applyingGauges(_ stats: VMStats) -> SurfaceMachineInfo {
-        var info = self
-        info.memoryMb = stats.memoryTotalMb
-        info.diskMb = stats.diskTotalMb
-        info.cpuPercent = stats.cpuPercent
-        info.memoryUsedMb = stats.memoryUsedMb
-        info.diskUsedMb = stats.diskUsedMb
         return info
     }
 }

@@ -32,6 +32,6 @@ extension ProductAnalytics {
     /// analytics or campaign markers; its first launch is not reported now.
     static func isPreexistingInstall(defaults: UserDefaults) -> Bool {
         defaults.string(forKey: "posthog.lastActiveDayUTC") != nil
-            || defaults.string(forKey: CloudWelcomeWindowController.seenVersionDefaultsKey) != nil
+            || defaults.string(forKey: "cmux.cloudWelcome.seenVersion") != nil
     }
 }

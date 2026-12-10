@@ -85,7 +85,6 @@ final class HiveComputersService {
 @Observable
 final class DevicesPanelViewModel {
     var preferences: DevicesPreferencesModel? { nil }
-    var revealRequest: CloudTreeRevealRequest? { nil }
     var isRefreshing = false
 
     init(registry: DeviceSurfaceProviderRegistry? = nil, windowID: UUID? = nil) {}
@@ -142,10 +141,10 @@ final class DeviceWorkspaceCreationCoordinator {
 
 @MainActor
 func makeDeviceWorkspaceCreationCoordinator(
-    operations: CloudWorkspaceOperationController,
     catalog: SurfaceCatalog
 ) -> DeviceWorkspaceCreationCoordinator {
-    DeviceWorkspaceCreationCoordinator()
+    _ = catalog
+    return DeviceWorkspaceCreationCoordinator()
 }
 
 extension SurfaceCatalog {

@@ -14,7 +14,7 @@ import Observation
 @Observable
 final class SurfaceCatalog {
     private typealias MaterializationKey = SurfaceProjectionMaterialization.Key
-    static let shared = SurfaceCatalog(sidebarOrganization: CloudSidebarOrganizationStore(defaults: .standard))
+    static let shared = SurfaceCatalog()
     /// A provider call with no remaining caller must not occupy a resource forever when the
     /// provider ignores task cancellation. The deadline starts only after the last caller
     /// detaches, so a slow but observed materialization is still allowed to finish normally.
@@ -50,13 +50,6 @@ final class SurfaceCatalog {
     var activeDisplayCreations: Set<SurfaceMachineID> = []
     /// Remote rename intents shared by all local windows.
     let cloudRenameCoordinator = CloudRenameCoordinator()
-    let sidebarOrganization: CloudSidebarOrganizationStore
-    @ObservationIgnored
-    lazy var sidebarNotifications = CloudSidebarNotificationCoordinator { [weak self] machine, resources in
-        self?.flushSidebarNotifications(on: machine, resources: resources)
-    }
-    @ObservationIgnored
-    lazy var cloudWorkspaceCreationCoordinator = CloudWorkspaceCreationCoordinator(catalog: self)
     let cloudWorkspaceProjectionCoordinator: CloudWorkspaceProjectionCoordinator
     /// Writes native Cloud arrangements back to the machine's layout document.
     let cloudWorkspaceLayoutSyncCoordinator = CloudWorkspaceLayoutSyncCoordinator()
@@ -96,7 +89,6 @@ final class SurfaceCatalog {
         materializationClock: any Clock<Duration> = ContinuousClock(),
         cloudWorkspaceRenameService: CloudWorkspaceRenameService = CloudWorkspaceRenameService(),
         cloudPlacementCoordinator: CloudPlacementCoordinator? = nil,
-        sidebarOrganization: CloudSidebarOrganizationStore? = nil,
         cloudWorkspaceProjectionCoordinator: CloudWorkspaceProjectionCoordinator? = nil
     ) {
         precondition(abandonedMaterializationTimeout > .zero)
@@ -108,7 +100,6 @@ final class SurfaceCatalog {
         self.completedMaterializationRetention = completedMaterializationRetention
         self.maximumTrackedMaterializations = maximumTrackedMaterializations
         self.materializationClock = materializationClock
-        self.sidebarOrganization = sidebarOrganization ?? CloudSidebarOrganizationStore()
         self.cloudWorkspaceRenameService = cloudWorkspaceRenameService
         self.cloudPlacementCoordinator = cloudPlacementCoordinator ?? CloudPlacementCoordinator()
         self.cloudWorkspaceProjectionCoordinator = cloudWorkspaceProjectionCoordinator ?? CloudWorkspaceProjectionCoordinator(
@@ -156,7 +147,6 @@ final class SurfaceCatalog {
     func register(_ provider: any SurfaceProvider) {
         if let previous = providers[provider.machine], previous !== provider {
             cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != provider.machine }
-            cloudWorkspaceCreationCoordinator.cancel(machine: provider.machine)
             cloudWorkspaceProjectionCoordinator.cancel(machine: provider.machine)
             let inFlightKeys = inFlightProjects.keys.filter { $0.machine == provider.machine }
             for key in inFlightKeys {
@@ -172,12 +162,10 @@ final class SurfaceCatalog {
     }
 
     func unregister(machine: SurfaceMachineID) {
-        cloudWorkspaceCreationCoordinator.cancel(machine: machine)
         let inFlightKeys = inFlightProjects.keys.filter { $0.machine == machine }
         for key in inFlightKeys {
             cancelInFlightProject(key, error: SurfaceCatalogError.unknownResource(key.resource))
         }
-        closeURLBackedPanes(on: machine)
         cloudWorkspaceDeletionLedger.remove(machine: machine)
         providers[machine] = nil
         cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != machine }
@@ -235,12 +223,10 @@ final class SurfaceCatalog {
     /// reconnect timeout.
     func refresh(machine: SurfaceMachineID, force: Bool = false) async {
         guard let provider = providers[machine] else { return }
-        if force { requestPortDiscovery(for: machine) }
         await provider.refresh(force: force)
     }
     func refreshAll(force: Bool = false) async {
         for provider in providers.values {
-            if force { requestPortDiscovery(for: provider.machine) }
             await provider.refresh(force: force)
         }
     }
@@ -481,7 +467,6 @@ final class SurfaceCatalog {
             cloudWorkspaceDeletionLedger.reconcile(state)
         }
         machines[state.machine] = machineInfoPreservingCanonicalCloudState(info, state: state)
-        cloudWorkspaceCreationCoordinator.reconcile(state)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: state.machine)
         syncCloudTerminalTabIcons(on: state.machine, affected: changed)
         updateCloudDirectoryMetadata(on: state.machine, affectedResourceIDs: freshnessChanged ? nil : affectedResourceIDs)
@@ -525,7 +510,6 @@ final class SurfaceCatalog {
             cloudWorkspaceDeletionLedger.reconcile(state)
         }
         machines[state.machine] = machineInfoPreservingCanonicalCloudState(info, state: state)
-        cloudWorkspaceCreationCoordinator.reconcile(state)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: state.machine)
         syncCloudTerminalTabIcons(on: state.machine, affected: changed)
         updateCloudDirectoryMetadata(on: state.machine)
@@ -638,64 +622,29 @@ final class SurfaceCatalog {
         // different placement after a concurrent daemon update.
         let resolvedRemoteView: SurfaceRemoteView?
         if let remoteView {
-            if let membershipViewID = remoteView.cloudDisplayMembershipViewID {
-                guard resource.kind == .display,
-                      let current = cloudDisplayMembershipView(
-                          for: id,
-                          workspaceID: remoteView.workspace.id,
-                          viewID: membershipViewID
-                      ) else {
-                    throw SurfaceCatalogError.unavailable(
-                        id,
-                        reason: "Cloud display membership is no longer present"
-                    )
-                }
-                resolvedRemoteView = current
-            } else {
-                guard let current = resource.remoteViews?.first(where: { $0.tabID == remoteView.tabID }) else {
-                    throw SurfaceCatalogError.unavailable(
-                        id,
-                        reason: "remote tab \(remoteView.tabID) is no longer present"
-                    )
-                }
-                guard current.workspace.id == remoteView.workspace.id else {
-                    throw SurfaceCatalogError.unavailable(
-                        id,
-                        reason: "remote tab \(remoteView.tabID) moved to workspace \(current.workspace.id)"
-                    )
-                }
-                resolvedRemoteView = current
+            guard let current = resource.remoteViews?.first(where: { $0.tabID == remoteView.tabID }) else {
+                throw SurfaceCatalogError.unavailable(
+                    id,
+                    reason: "remote tab \(remoteView.tabID) is no longer present"
+                )
             }
+            guard current.workspace.id == remoteView.workspace.id else {
+                throw SurfaceCatalogError.unavailable(
+                    id,
+                    reason: "remote tab \(remoteView.tabID) moved to workspace \(current.workspace.id)"
+                )
+            }
+            resolvedRemoteView = current
         } else {
             resolvedRemoteView = nil
         }
-        let loadingReservation = CloudMachineLoadingReservation(id, at: destination, remoteView: resolvedRemoteView)
-        let materializationKey = MaterializationKey(resource: id, remoteTabID: resolvedRemoteView?.tabID, workspaceID: reuseInWorkspace, loadingPanelID: loadingReservation?.panelID)
+        let materializationKey = MaterializationKey(resource: id, remoteTabID: resolvedRemoteView?.tabID, workspaceID: reuseInWorkspace, loadingPanelID: nil)
         if reuseExisting, let existing = projections.first(where: {
             guard $0.resource == id, reuseInWorkspace == nil || $0.workspaceID == reuseInWorkspace else { return false }
-            // An explicit remote view is a placement identity. Reusing a pane
-            // attached to a different tab would make a later rename hit the
-            // wrong daemon object.
-            // An explicit placement must match an explicit projection. A legacy
-            // projection with no tab id is not safe to reuse because it may be
-            // showing another tab of the same terminal.
-            if let resolvedRemoteView, resolvedRemoteView.isCloudDisplayMembershipView {
-                return $0.remoteTabID == nil && $0.remoteWorkspaceID == resolvedRemoteView.workspace.id
-            }
             return resolvedRemoteView == nil || $0.remoteTabID == resolvedRemoteView?.tabID
         }) {
             try claimCompletedMaterializationIfNeeded(materializationKey, projection: existing)
-            if let loadingReservation, existing.panelID != loadingReservation.panelID {
-                guard Workspace.liveWorkspace(id: loadingReservation.workspaceID)?.discardCloudMachineLoadingPanel(panelID: loadingReservation.panelID, machineID: loadingReservation.machineID) == true else { throw CancellationError() }
-            }
             let resolved = attachRemoteView(resolvedRemoteView, to: existing)
-            if resource.kind != .terminal,
-               let provider = providers[id.machine] as? CmuxTuiSurfaceProvider,
-               let browser = SurfacePaneFactory.browserPanel(panelID: resolved.panelID, in: resolved.workspaceID),
-               (browser.cloudAccess.model == nil || browser.cloudAccess.model?.phase == .closed),
-               let raw = resource.url, let url = URL(string: raw) {
-                provider.configureBrowser(browser, url: url)
-            }
             if focus { focusProjection?(resolved) }
             return (resolved, true)
         }
@@ -715,7 +664,7 @@ final class SurfaceCatalog {
                     destination: destination,
                     focus: focus,
                     waiterID: waiterID,
-                    adopting: reservation, loadingReservation: loadingReservation
+                    adopting: reservation
                 )
             } onCancel: { [weak self] in
                 guard let self else { return }
@@ -732,7 +681,7 @@ final class SurfaceCatalog {
             )
         }
 
-        let projection = try await provider.materializeValidated(resource, remoteView: resolvedRemoteView, at: destination, focus: focus, adopting: reservation, loadingReservation: loadingReservation)
+        let projection = try await provider.materializeValidated(resource, remoteView: resolvedRemoteView, at: destination, focus: focus, adopting: reservation)
         try validateMaterializationOwnership(projection, provider: provider)
         guard !Task.isCancelled, providers[id.machine] === provider,
               !isDeletingCloudResource(id, remoteWorkspaceID: resolvedRemoteView?.workspace.id) else {
@@ -771,8 +720,7 @@ final class SurfaceCatalog {
         destination: SurfaceDestination,
         focus: Bool,
         waiterID: UUID,
-        adopting reservation: CloudTerminalPaneReservation? = nil,
-        loadingReservation: CloudMachineLoadingReservation?
+        adopting reservation: CloudTerminalPaneReservation? = nil
     ) async throws -> SurfaceProjectionMaterialization.Result {
         try await withCheckedThrowingContinuation { continuation in
             guard !Task.isCancelled else {
@@ -809,7 +757,7 @@ final class SurfaceCatalog {
             let task = Task { @MainActor [weak self] in
                 do {
                     try self?.validateOwnership(of: [id], at: destination)
-                    let projection = try await provider.materializeValidated(resource, remoteView: remoteView, at: destination, focus: focus, adopting: reservation, loadingReservation: loadingReservation)
+                    let projection = try await provider.materializeValidated(resource, remoteView: remoteView, at: destination, focus: focus, adopting: reservation)
                     try self?.validateMaterializationOwnership(projection, provider: provider)
                     self?.finishInFlightProject(key, token: token, provider: provider, result: .success(projection))
                 } catch {
@@ -1157,6 +1105,64 @@ final class SurfaceCatalog {
     }
 
     /// Records a materialized pane and reconciles it with the installed graph.
+    func remoteView(
+        for resource: SurfaceResourceID,
+        tabID: String?,
+        workspaceID: String?
+    ) throws -> SurfaceRemoteView? {
+        guard tabID != nil || workspaceID != nil,
+              let views = resources[resource]?.remoteViews, !views.isEmpty else { return nil }
+        if let tabID {
+            guard let view = views.first(where: { $0.tabID == tabID }) else {
+                throw SurfaceCatalogError.unavailable(resource, reason: "remote tab \(tabID) is no longer present")
+            }
+            return view
+        }
+        if let workspaceID {
+            let matches = views.filter { $0.workspace.id == workspaceID }
+            if matches.count == 1 { return matches[0] }
+        }
+        return nil
+    }
+
+    func remoteView(
+        for placement: SurfaceResourcePlacement,
+        fallbackWorkspaceID: String? = nil
+    ) throws -> SurfaceRemoteView? {
+        try remoteView(
+            for: placement.resource,
+            tabID: placement.remoteTabID,
+            workspaceID: placement.remoteWorkspaceID ?? fallbackWorkspaceID
+        )
+    }
+
+    func resolveRemoteView(
+        for member: SurfaceResourcePlacement,
+        fallbackWorkspaceID: String?
+    ) throws -> SurfaceRemoteView? {
+        guard resources[member.resource] != nil else { return nil }
+        return try remoteView(for: member, fallbackWorkspaceID: fallbackWorkspaceID)
+    }
+
+    func recordCloudProjection(_ projection: SurfaceProjection) {
+        let resolved = projection.remoteWorkspaceID == nil
+            ? cloudPlacementCoordinator.projectionInCurrentWorkspace(projection)
+            : projection
+        insertSupersedingLocalPlaceholder(resolved)
+        guard resolved.isLocalWorkspaceView else { return }
+        cloudPlacementCoordinator.projectionDidMove(resolved, catalog: self)
+    }
+
+    func recordMaterializedProjection(_ projection: SurfaceProjection) {
+        record(projection)
+        replayMaterializedCloudPlacement(projection)
+    }
+
+    func replayMaterializedCloudPlacement(_ projection: SurfaceProjection) {
+        guard !projection.isLocalWorkspaceView else { return }
+        cloudPlacementCoordinator.projectionDidMove(projection, catalog: self)
+    }
+
     func record(_ projection: SurfaceProjection) {
         consumePendingProjectionIfMaterialized(projection)
         recordCloudProjection(projection)
@@ -1230,7 +1236,6 @@ final class SurfaceCatalog {
     /// A pane went away. Remote resources live on; a pane closed on purpose inside a
     /// mirrored workspace also closes its machine tab (`CloudPlacementCoordinator`).
     func endProjections(panelID: UUID, reason: SurfaceProjectionEndReason = .paneClosed) {
-        cloudWorkspaceCreationCoordinator.projectionDidEnd(panelID: panelID)
         let pending = pendingRestoredProjections.projection(forPanel: panelID)
         let pendingMachine = pending?.resource.machine
         let removedPending = pendingRestoredProjections.remove(panelID: panelID)
@@ -1317,7 +1322,7 @@ final class SurfaceCatalog {
     private func attachRemoteView(_ view: SurfaceRemoteView?, to projection: SurfaceProjection) -> SurfaceProjection {
         guard let view else { return projection }
         // A display membership view attaches only to a tabless preview.
-        let tabID = view.isCloudDisplayMembershipView ? nil : view.tabID
+        let tabID = view.tabID
         guard projection.remoteTabID == nil || projection.remoteTabID == tabID else { return projection }
         var updated = projection
         updated.remoteWorkspaceID = view.workspace.id

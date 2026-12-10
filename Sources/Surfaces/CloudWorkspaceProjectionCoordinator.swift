@@ -124,11 +124,7 @@ final class CloudWorkspaceProjectionCoordinator {
     ) -> Bool {
         guard retainsProjection(projection, in: state) else { return false }
         guard projection.resource.kind == .display, projection.remoteTabID == nil else { return true }
-        return catalog.cloudDisplayMemberships().contains {
-            $0.machine == projection.resource.machine
-                && $0.displayID == projection.resource.key
-                && $0.workspaceID == projection.remoteWorkspaceID
-        }
+        return false
     }
 
     func cancel(machine: SurfaceMachineID) {
@@ -155,7 +151,6 @@ final class CloudWorkspaceProjectionCoordinator {
         let completeness = CloudVMGraphCompleteness(state: state, resources: catalog.snapshot.resources(on: machine))
         for (workspaceID, binding) in environment.bindings() where binding.vmID == machine.rawValue {
             guard let remoteID = binding.remoteWorkspaceID else { continue }
-            if catalog.cloudWorkspaceCreationCoordinator.isPending(localWorkspaceID: workspaceID) { continue }
             // A delete owns this workspace's visible lifecycle. Do not let a
             // late projection refresh recreate its panes while the backend
             // request is pending; a committed delete will reconcile them once.
@@ -302,40 +297,15 @@ extension CloudWorkspaceProjectionCoordinator {
         state: CloudVMState,
         catalog: SurfaceCatalog
     ) {
-        guard let viewID = placement.cloudDisplayMembershipViewID,
-              viewID != projection.panelID.uuidString.lowercased(),
-              let token = state.displayMemberships.first(where: {
-                  $0.viewID == viewID && $0.displayID == placement.resource.key
-              }),
-              // Only this Mac's tokens can be removed; another Mac's view is its own.
-              token.clientID == CloudTuiClientPaths().notificationClientID(),
-              let provider = catalog.provider(for: placement.resource.machine) as? any CloudDisplayMembershipSyncing
-        else { return }
-        catalog.cloudPlacementCoordinator.removeOrphanedDisplayMembership(token, provider: provider)
+        _ = (placement, projection, state, catalog)
     }
 
-    /// Keeps this Mac's display memberships for an open Cloud workspace equal
-    /// to its live display panes. A token whose pane is gone (an old close
-    /// whose removal never landed, a crash, a pane rebuilt under a new id)
-    /// otherwise shows as a duplicate display row and resurrects the display
-    /// after it is closed. Runs only once this machine's restore has settled,
-    /// so a pane still being restored keeps its token.
     fileprivate func pruneOrphanedDisplayMemberships(
         remoteWorkspaceID: String,
         machine: SurfaceMachineID,
         state: CloudVMState,
         catalog: SurfaceCatalog
     ) {
-        guard !catalog.pendingRestoredProjections.machineIDs.contains(machine),
-              let provider = catalog.provider(for: machine) as? any CloudDisplayMembershipSyncing else { return }
-        let clientID = CloudTuiClientPaths().notificationClientID()
-        let live = Set(catalog.projections
-            .filter { $0.resource.machine == machine && $0.resource.kind == .display }
-            .map { $0.panelID.uuidString.lowercased() })
-        for token in state.displayMemberships
-        where token.workspaceID == remoteWorkspaceID && token.clientID == clientID && !live.contains(token.viewID)
-            && catalog.cloudPlacementCoordinator.ownedDisplayViewIDs.contains(token.viewID) {
-            catalog.cloudPlacementCoordinator.removeOrphanedDisplayMembership(token, provider: provider)
-        }
+        _ = (remoteWorkspaceID, machine, state, catalog)
     }
 }

@@ -1,8 +1,21 @@
-import CmuxCloudBannerCore
 import CmuxCloud
 import AppKit
 import CmuxTerminal
 import os
+
+@MainActor
+final class LocalBannerDismissalStore {
+    static let shared = LocalBannerDismissalStore()
+    private var dismissed: [String: String?] = [:]
+
+    func isDismissed(id: String, signature: String?) -> Bool {
+        dismissed.keys.contains(id) && dismissed[id] == signature
+    }
+
+    func dismiss(id: String, signature: String?) {
+        dismissed[id] = signature
+    }
+}
 
 private let cloudTerminalPresentationLogger = Logger(
     subsystem: "com.cmuxterm.app", category: "CloudTerminalPresentation"
@@ -13,7 +26,7 @@ private let cloudTerminalPresentationLogger = Logger(
 /// choose where to present that state, never whether the connection has failed.
 @MainActor
 final class CloudTerminalOverlayCoordinator {
-    private let dismissalStore: CloudBannerDismissalStore
+    private let dismissalStore: LocalBannerDismissalStore
     weak var session: CloudTuiManualMirrorSession? {
         didSet { if session != nil { endedPresentation = nil } }
     }
@@ -34,16 +47,8 @@ final class CloudTerminalOverlayCoordinator {
     /// Creates a coordinator with an injected dismissal store.
     ///
     /// - Parameter dismissalStore: Repository shared by this native surface owner.
-    init(dismissalStore: CloudBannerDismissalStore) {
+    init(dismissalStore: LocalBannerDismissalStore = .shared) {
         self.dismissalStore = dismissalStore
-    }
-
-    /// Creates a coordinator backed by the app's standard user defaults.
-    convenience init() {
-        self.init(
-            dismissalStore: AppDelegate.shared?.cloudBannerDismissalStore
-                ?? CloudBannerDismissalStore(defaults: .standard)
-        )
     }
 
     /// A replaced representable may still emit layout and hide callbacks. Only

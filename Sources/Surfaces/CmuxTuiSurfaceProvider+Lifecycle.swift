@@ -16,7 +16,6 @@ extension CmuxTuiSurfaceProvider {
     func stop(stopReason: CloudTuiManualMirrorStopReason = .cloudUnavailable) async {
         suspendForFeatureFlag(stopReason: stopReason)
         await terminalMutationQueue.waitForIdle()
-        await portAccessStore.remove(machineID: machineID)
     }
 
 }

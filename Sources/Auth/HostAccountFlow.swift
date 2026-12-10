@@ -48,7 +48,6 @@ final class HostAccountFlow: AccountFlow {
     func switchAccount() async {}
     func refreshCurrentUser() async {}
     func openProUpgrade() {}
-    func openProUpgrade(source: ProUpgradeSource) { _ = source }
     func prefetchProUpgrade() {}
     func refreshBillingPlan() async {}
     @discardableResult func refreshBillingPlanAndReportSuccess() async -> Bool { false }

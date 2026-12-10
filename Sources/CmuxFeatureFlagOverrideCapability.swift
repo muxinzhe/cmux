@@ -41,7 +41,7 @@ struct CmuxFeatureFlagOverrideCapability: Equatable, Sendable {
     }
 
     func policy(for definition: CmuxFeatureFlagDefinition) -> CmuxFeatureFlagOverridePolicy {
-        guard definition.key == CmuxFeatureFlags.cloudMachinesFlag.key else { return .remoteFirst }
-        return allowsCloudOverride ? .localFirst : .disabled
+        _ = definition
+        return .remoteFirst
     }
 }

@@ -2,31 +2,24 @@ import CmuxAuthRuntime
 import Foundation
 import Observation
 
-/// One state owner supplies the Machines UI, debug socket and diagnostic exporter.
+/// Lightweight operation recorder kept for SSH/RemoteTui operation tracing.
 @MainActor
 @Observable
 public final class CloudOperationRecorder {
     public private(set) var operations: [CloudOperationSnapshot] = []
-    @ObservationIgnored private let uploader: (any CloudTelemetrySending)?
     @ObservationIgnored private let identity: @MainActor () -> AuthenticatedSessionIdentity?
     @ObservationIgnored private var active: [String: CloudOperationContext] = [:]
-    @ObservationIgnored private var authObserver: NSObjectProtocol?
 
-    public init(uploader: (any CloudTelemetrySending)? = nil, identity: @escaping @MainActor () -> AuthenticatedSessionIdentity? = { nil }) {
-        self.uploader = uploader
+    public init(identity: @escaping @MainActor () -> AuthenticatedSessionIdentity? = { nil }) {
         self.identity = identity
-        authObserver = NotificationCenter.default.addObserver(forName: .cmuxCloudVMAccessDidEnd, object: nil, queue: .main) { [weak self] _ in
-            MainActor.assumeIsolated { self?.reset() }
-        }
     }
 
-    deinit { if let authObserver { NotificationCenter.default.removeObserver(authObserver) } }
-
     public func begin(_ operation: CloudOperationKind, foreground: Bool = true, file: StaticString = #fileID, line: UInt = #line) -> CloudOperationContext {
-        let trace = VMRequestTraceContext.mint()
+        let traceID = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let spanID = String(traceID.prefix(16))
         let context = CloudOperationContext(
-            recorder: self, identity: identity(), operationID: UUID(), traceID: trace.traceId,
-            spanID: trace.spanId, parentSpanID: nil, operation: operation, phase: .operation,
+            recorder: self, identity: identity(), operationID: UUID(), traceID: traceID,
+            spanID: spanID, parentSpanID: nil, operation: operation, phase: .operation,
             attempt: 0, startedAt: Date(), clock: .now,
             sourceFile: String(describing: file).split(separator: "/").last.map(String.init) ?? "unknown.swift", sourceLine: Int(line)
         )
@@ -40,9 +33,10 @@ public final class CloudOperationRecorder {
     }
 
     public func beginChild(of parent: CloudOperationContext, phase: CloudOperationPhase, attempt: Int, file: StaticString = #fileID, line: UInt = #line) -> CloudOperationContext {
+        let spanID = String(UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased().prefix(16))
         let child = CloudOperationContext(
             recorder: self, identity: parent.identity, operationID: parent.operationID, traceID: parent.traceID,
-            spanID: VMRequestTraceContext.mint().spanId, parentSpanID: parent.spanID,
+            spanID: spanID, parentSpanID: parent.spanID,
             operation: parent.operation, phase: phase, attempt: attempt, startedAt: Date(), clock: .now,
             sourceFile: String(describing: file).split(separator: "/").last.map(String.init) ?? "unknown.swift", sourceLine: Int(line)
         )
@@ -65,7 +59,7 @@ public final class CloudOperationRecorder {
         for step in steps.prefix(64) {
             let value = CloudOperationSnapshot.Step(
                 id: step.id, phase: step.phase, startedAt: Date(timeIntervalSince1970: Double(step.startedAtMs) / 1000),
-                outcome: CloudTelemetrySpan.Outcome(rawValue: step.outcome),
+                outcome: CloudOperationOutcome(rawValue: step.outcome),
                 durationMs: step.endedAtMs.map { max(0, $0 - step.startedAtMs) }, isRemote: true
             )
             if let existing = operations[index].steps.firstIndex(where: { $0.id == step.id }) {
@@ -77,19 +71,15 @@ public final class CloudOperationRecorder {
     }
 
     public func finish(_ context: CloudOperationContext, error: Error? = nil, httpStatus: Int? = nil, errorNumber: Int? = nil) async {
+        _ = errorNumber
         guard active.removeValue(forKey: context.spanID) != nil else { return }
         let failure = error.map(CloudDiagnosticFailure.classify)
             ?? httpStatus.flatMap { $0 >= 400 ? CloudDiagnosticFailure.classify(status: $0) : nil }
-        let outcome: CloudTelemetrySpan.Outcome = failure == .cancelled ? .cancelled
+        let outcome: CloudOperationOutcome = failure == .cancelled ? .cancelled
             : failure == .timeout ? .timeout : failure == nil ? .success : .failure
         let duration = context.clock.duration(to: .now)
         let milliseconds = max(0, duration.components.seconds * 1000 + duration.components.attoseconds / 1_000_000_000_000_000)
         if let index = operations.firstIndex(where: { $0.id == context.operationID }) {
-            if context.phase == .request {
-                for step in operations[index].steps.indices where operations[index].steps[step].isRemote && operations[index].steps[step].outcome == nil {
-                    operations[index].steps[step].outcome = outcome
-                }
-            }
             if context.parentSpanID == nil {
                 operations[index].outcome = outcome
                 operations[index].failure = failure
@@ -100,18 +90,6 @@ public final class CloudOperationRecorder {
                 operations[index].steps[step].durationMs = milliseconds
             }
             if failure != nil && failure != .cancelled { operations[index].foreground = true }
-        }
-        let start = Int64(context.startedAt.timeIntervalSince1970 * 1000)
-        let span = CloudTelemetrySpan(
-            eventId: UUID().uuidString.lowercased(), operationId: context.operationID.uuidString.lowercased(),
-            traceId: context.traceID, spanId: context.spanID, parentSpanId: context.parentSpanID,
-            operation: context.operation, phase: context.phase, outcome: outcome,
-            startedAtMs: start, endedAtMs: start + milliseconds, attempt: context.attempt,
-            failure: failure, httpStatus: httpStatus, errorNumber: errorNumber ?? (error as? URLError)?.code.rawValue,
-            sourceFile: context.sourceFile, sourceLine: context.sourceLine
-        )
-        if let uploader, let identity = context.identity {
-            await uploader.enqueue(span, identity: identity)
         }
         trim()
     }
@@ -134,8 +112,6 @@ public final class CloudOperationRecorder {
         }
     }
 
-    /// CLI subprocess failures happen after the endpoint request completes.
-    /// Accept only structured enums; paths, commands, keys and stderr stay local.
     public func recordFileTransferFailure(phase: CloudOperationPhase, failure: CloudDiagnosticFailure, errorNumber: Int?) async -> String? {
         guard identity() != nil else { return nil }
         let root = begin(.file)
@@ -149,7 +125,6 @@ public final class CloudOperationRecorder {
     public func reset() {
         operations.removeAll()
         active.removeAll()
-        if let uploader { Task { await uploader.clearForSignOut() } }
     }
 
     private func trim() {

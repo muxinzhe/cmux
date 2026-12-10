@@ -25,9 +25,6 @@ extension CmuxTuiSurfaceProvider {
         // in the browser's own unavailable card.
         for task in browserPaneTasks.values { task.cancel() }
         browserPaneTasks.removeAll()
-        for projection in catalog.projections where projection.resource.machine == machine {
-            AppDelegate.shared?.browserPanel(for: projection.panelID)?.cloudAccess.showUnavailable(detail)
-        }
         guard isRegisteredInCatalog() else { return }
         publishLinkStatus(.error, error: detail)
     }
@@ -47,8 +44,5 @@ extension CmuxTuiSurfaceProvider {
         accessLostPanelIDs.removeAll()
         guard isRegisteredInCatalog() else { return }
         publishLinkStatus(.connecting, error: nil)
-        // Browser and display panes showed the unavailable card; routing them
-        // again replaces it.
-        refreshCloudBrowserRoutes()
     }
 }

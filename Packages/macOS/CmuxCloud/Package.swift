@@ -8,42 +8,28 @@ let package = Package(
         .library(name: "CmuxCloud", targets: ["CmuxCloud"]),
     ],
     dependencies: [
-        .package(path: "../../Shared/CMUXAuthCore"),
         .package(path: "../../Shared/CmuxAuthRuntime"),
-        .package(path: "../../Shared/CMUXMobileCore"),
         .package(path: "../CMUXDebugLog"),
-        .package(path: "../CmuxCloudBannerCore"),
         .package(path: "../CmuxCloudImagePaste"),
-        .package(path: "../CmuxCloudMachines"),
         .package(path: "../CmuxCloudTui"),
-        .package(path: "../CmuxCloudTunnelCore"),
         .package(path: "../CmuxControlSocket"),
         .package(path: "../CmuxCore"),
         .package(path: "../CmuxFoundation"),
-        .package(path: "../CmuxMobileHost"),
         .package(path: "../CmuxSettings"),
         .package(path: "../CmuxSurfaceCatalogModel"),
-        .package(path: "../CmuxCloudResizeCore"),
         .package(path: "../CmuxTerminal")
     ],
     targets: [
         .target(
             name: "CmuxCloud",
             dependencies: [
-                .product(name: "CmuxCloudResizeCore", package: "CmuxCloudResizeCore"),
-                "CMUXAuthCore",
                 "CmuxAuthRuntime",
-                "CMUXMobileCore",
                 "CMUXDebugLog",
-                "CmuxCloudBannerCore",
                 "CmuxCloudImagePaste",
-                "CmuxCloudMachines",
                 "CmuxCloudTui",
-                "CmuxCloudTunnelCore",
                 "CmuxControlSocket",
                 "CmuxCore",
                 "CmuxFoundation",
-                "CmuxMobileHost",
                 "CmuxSettings",
                 "CmuxSurfaceCatalogModel"
             ],
@@ -56,10 +42,7 @@ let package = Package(
                 "CmuxCloud",
                 "CmuxAuthRuntime",
                 "CmuxCloudTui",
-                "CmuxCloudTunnelCore",
-                "CMUXMobileCore",
                 "CmuxSurfaceCatalogModel",
-                .product(name: "CmuxCloudResizeCore", package: "CmuxCloudResizeCore"),
                 // CmuxTerminal binds libghostty, which SwiftPM cannot link here.
                 .product(name: "CmuxTerminalGhosttyRuntimeTestStubs", package: "CmuxTerminal")
             ],

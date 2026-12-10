@@ -181,16 +181,7 @@
          location = "group:CmuxCloud">
       </FileRef>
       <FileRef
-         location = "group:CmuxCloudBannerCore">
-      </FileRef>
-      <FileRef
          location = "group:CmuxCloudImagePaste">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxCloudMachines">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxCloudResizeCore">
       </FileRef>
       <FileRef
          location = "group:CmuxCloudTui">

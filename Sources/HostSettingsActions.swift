@@ -15,7 +15,6 @@ nonisolated private let hostSettingsLogger = Logger(subsystem: "com.cmuxterm.app
 @MainActor
 final class HostSettingsActions: SettingsHostActions {
     let computersActions: ComputersSettingsActions
-    var cloudActivationCoordinator: CloudActivationCoordinator?
     private let configFileURL: URL
     private let browserDataImportCoordinator: BrowserDataImportCoordinator
     private let automationConfigStore: AutomationConfigStore
@@ -75,12 +74,10 @@ final class HostSettingsActions: SettingsHostActions {
             alert.runModal()
         },
         computersActions: ComputersSettingsActions? = nil,
-        cloudActivationCoordinator: CloudActivationCoordinator? = nil,
         runComputerUseOnboardingAction:
             @escaping @MainActor (ComputerUseOnboardingWindowController.StartingPoint) -> Void
     ) {
         self.computersActions = computersActions ?? ComputersSettingsActions()
-        self.cloudActivationCoordinator = cloudActivationCoordinator
         self.configFileURL = configFileURL
         self.automationConfigStore = automationConfigStore
         self.openAutomationRulesFile = openAutomationRulesFile
@@ -137,7 +134,6 @@ final class HostSettingsActions: SettingsHostActions {
         LanguageSettingsStore(defaults: .standard, domainName: ProcessDefaultsDomain.name).applyLanguageOverride(.system)
         PaneChromeSettings.notifyDidChange()
         TerminalAdaptiveDefaultThemeSettings.notifyDidChange()
-        PhonePushClient.shared.reloadConfigurationFromDefaults()
         AppDelegate.shared?.reconcileSocketListenerConfiguration(source: "settings.reset_all")
     }
 
@@ -761,76 +757,21 @@ final class HostSettingsActions: SettingsHostActions {
     }
 
     func mobilePhonePushSettings() -> MobilePhonePushSettingsSnapshot {
-        Self.mobilePhonePushSettingsSnapshot(
-            from: PhonePushClient.shared.configuration()
-        )
+        MobilePhonePushSettingsSnapshot(forwardingEnabled: false, mode: .onlyWhenAway, hideContent: false)
     }
 
     func mobilePhonePushSettingsUpdates() -> AsyncStream<MobilePhonePushSettingsSnapshot> {
         AsyncStream { continuation in
-            let (signals, signalContinuation) = AsyncStream<Void>.makeStream(
-                bufferingPolicy: .bufferingNewest(1)
-            )
-            let observer = MobileHostStatusObserverToken(
-                NotificationCenter.default.addObserver(
-                    forName: PhonePushClient.settingsDidChangeNotification,
-                    object: nil,
-                    queue: nil
-                ) { _ in
-                    signalContinuation.yield(())
-                }
-            )
-            let drainTask = Task { @MainActor in
-                continuation.yield(mobilePhonePushSettings())
-                for await _ in signals {
-                    if Task.isCancelled { break }
-                    continuation.yield(mobilePhonePushSettings())
-                }
-                continuation.finish()
-            }
-            continuation.onTermination = { _ in
-                drainTask.cancel()
-                signalContinuation.finish()
-                observer.remove()
-            }
+            continuation.yield(mobilePhonePushSettings())
+            continuation.finish()
         }
     }
 
     func updateMobilePhonePushSettings(
         _ mutation: MobilePhonePushSettingsMutation
     ) -> MobilePhonePushSettingsSnapshot {
-        let configuration: PhonePushConfiguration
-        switch mutation {
-        case let .forwardingEnabled(enabled):
-            configuration = PhonePushClient.shared.updateSettings(
-                forwardingEnabled: enabled
-            )
-        case let .mode(mode):
-            let hostMode: PhoneForwardingMode = switch mode {
-            case .onlyWhenAway: .onlyWhenAway
-            case .always: .always
-            }
-            configuration = PhonePushClient.shared.updateSettings(mode: hostMode)
-        case let .hideContent(hidden):
-            configuration = PhonePushClient.shared.updateSettings(
-                hideContent: hidden
-            )
-        }
-        return Self.mobilePhonePushSettingsSnapshot(from: configuration)
-    }
-
-    private static func mobilePhonePushSettingsSnapshot(
-        from configuration: PhonePushConfiguration
-    ) -> MobilePhonePushSettingsSnapshot {
-        let mode: MobilePhonePushSettingsSnapshot.Mode = switch configuration.mode {
-        case .onlyWhenAway: .onlyWhenAway
-        case .always: .always
-        }
-        return MobilePhonePushSettingsSnapshot(
-            forwardingEnabled: configuration.forwardingEnabled,
-            mode: mode,
-            hideContent: configuration.hideContent
-        )
+        _ = mutation
+        return mobilePhonePushSettings()
     }
 
     private func existingConfigWindow() -> NSWindow? {

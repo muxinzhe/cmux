@@ -43,43 +43,10 @@ extension AppDelegate {
                 self?.reconcileSocketListenerConfiguration(source: "managed_policy")
             }
         )
-        cloudFeatureFlagObserver = CloudFeatureAvailabilityObserver(
-            isEnabled: { CloudMachinesFeature.isEnabled },
-            didChange: { [weak self] enabled in self?.applyCloudFeatureFlag(enabled: enabled) }
-        )
     }
 
-    /// Applies a remote Cloud flag transition at the owning attachment
-    /// boundary. Existing workspace configurations and catalog identities stay
-    /// persisted; only controllers, retries, and transport tasks are stopped.
     func applyCloudFeatureFlag(enabled: Bool) {
-        devicesRegistry?.evaluate()
-        MobileHostService.shared.syncToSettings()
-        if !enabled {
-            MachineCreateCoordinator.shared.cancelAllForAuthTransition(cleanupCreatedMachines: false)
-            CloudVMActionLauncher.shared.cancelAllForAuthTransition()
-            cloudWorkspaceOperationController?.cancelAll()
-            let detail = String(
-                localized: "cloud.feature.disabled",
-                defaultValue: "Cloud Machines are temporarily unavailable."
-            )
-            for manager in allTabManagersForManagedPolicyEnforcement() {
-                for workspace in manager.tabs where workspace.isManagedCloudVMWorkspace {
-                    workspace.disconnectRemoteConnection(
-                        clearConfiguration: false,
-                        disconnectedDetail: detail
-                    )
-                }
-            }
-        } else {
-            for manager in allTabManagersForManagedPolicyEnforcement() {
-                for workspace in manager.tabs where workspace.isManagedCloudVMWorkspace {
-                    guard let configuration = workspace.remoteConfiguration else { continue }
-                    _ = workspace.configureRemoteConnection(configuration, autoConnect: true)
-                }
-            }
-        }
-        CmuxTuiSurfaceProviderRegistry.shared.syncPollingToActivationPolicy()
+        _ = enabled
     }
 
     /// `DisableComputerUse` transitions, both directions: activation stops the
@@ -149,28 +116,7 @@ extension AppDelegate {
     /// Transitions are serialized on ``managedCloudPolicyTask`` and the policy
     /// is re-read after every suspension, so a lift that arrives while a
     /// teardown is still running cannot be overtaken by it.
-    func applyManagedCloudPolicy() {
-        let previous = managedCloudPolicyTask
-        managedCloudPolicyTask = Task { @MainActor [weak self] in
-            _ = await previous?.value
-            guard let self else { return }
-            guard ManagedDevicePolicy().isEnforced(.disableCloud) else {
-                CmuxTuiSurfaceProviderRegistry.shared.start(catalog: .shared)
-                return
-            }
-            await CmuxTuiSurfaceProviderRegistry.shared.accessDidEnd()
-            guard ManagedDevicePolicy().isEnforced(.disableCloud) else {
-                // The profile was removed mid-teardown: Cloud is allowed again,
-                // so restart discovery instead of ending live access.
-                CmuxTuiSurfaceProviderRegistry.shared.start(catalog: .shared)
-                return
-            }
-            self.endCloudVMAccess(reason: .managedPolicy)
-            // endCloudVMAccess starts VPN removal too. Discovery cannot be
-            // re-armed until that part of the same transition has drained.
-            await self.cloudTunnelTeardownTask?.value
-        }
-    }
+    func applyManagedCloudPolicy() {}
 
     /// Closes every live browser pane — main area and Docks, across all
     /// windows — when `DisableEmbeddedBrowser` activates while cmux runs.

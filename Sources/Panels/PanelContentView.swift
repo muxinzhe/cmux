@@ -202,12 +202,7 @@ struct PanelContentView: View {
                 )
             }
         case .coderouterGuide:
-            if panel is CoderouterGuidePanel {
-                CoderouterGuidePanelView(
-                    isFocused: isFocused,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
+            EmptyView()
         case .notifications:
             if panel is NotificationsPanel {
                 NotificationsPage(
@@ -218,10 +213,7 @@ struct PanelContentView: View {
                     .onTapGesture { onRequestPanelFocus() }
             }
         case .cloudVMLoading:
-            if let loadingPanel = panel as? CloudVMLoadingPanel {
-                CloudVMLoadingPanelView(panel: loadingPanel)
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            EmptyView()
         case .mobilePairing:
             if panel is MobilePairingPanel {
                 MobilePairingPanelView(

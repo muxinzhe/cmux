@@ -2764,11 +2764,6 @@ struct ContentView: View {
         ) { _ in
             invalidateCommandPaletteCloudWorkspaceTargets()
         })
-        view = AnyView(view.onReceive(
-            NotificationCenter.default.publisher(for: CloudSidebarOrganizationStore.didChangeNotification, object: SurfaceCatalog.shared.sidebarOrganization)
-        ) { _ in
-            invalidateCommandPaletteCloudWorkspaceTargets()
-        })
 
         view = AnyView(view.onChange(of: tabManager.selectedTabId) { newValue in
             // SwiftUI may deliver an earlier selection after the model has
@@ -5913,86 +5908,11 @@ struct ContentView: View {
     }
 
     private func commandPaletteCloudWorkspaceTargets() -> [CommandPaletteCloudWorkspaceTarget] {
-        guard CloudMachinesFeature.isEnabled else { return [] }
-        if commandPaletteCloudWorkspaceTargetsCachedRevision == commandPaletteCloudWorkspaceTargetsCacheRevision {
-            return commandPaletteCloudWorkspaceTargetsCache
-        }
-        let catalog = SurfaceCatalog.shared
-        let snapshot = catalog.snapshot
-        let allNodes = CloudTreeNodeBuilder.nodes(
-            machines: [],
-            snapshot: snapshot,
-            localWorkspaces: [],
-            includeLocalMachine: false
-        )
-        let sidebarNodes = CloudSidebarOrganizationTree(nodes: allNodes).arrange(
-            using: catalog.sidebarOrganization.state
-        )
-        let sidebarWorkspaceIDs = Set(
-            CloudTreeNodeBuilder.flattened(sidebarNodes).compactMap { node -> String? in
-                guard case .workspace(let machine, let workspace, _, _, _) = node.kind else { return nil }
-                return "\(machine.rawValue):\(workspace.id)"
-            }
-        )
-
-        let orderedNodes = CloudTreeNodeBuilder.flattened(sidebarNodes) +
-            CloudTreeNodeBuilder.flattened(allNodes).filter { node in
-                guard case .workspace(let machine, let workspace, _, _, _) = node.kind else { return false }
-                return !sidebarWorkspaceIDs.contains("\(machine.rawValue):\(workspace.id)")
-            }
-
-        var seen = Set<String>()
-        let targets: [CommandPaletteCloudWorkspaceTarget] = orderedNodes.compactMap { node in
-            guard case .workspace(let machine, let workspace, _, _, _) = node.kind,
-                  let group = node.dragGroup,
-                  seen.insert("\(machine.rawValue):\(workspace.id)").inserted else { return nil }
-            return CommandPaletteCloudWorkspaceTarget(machine: machine, workspace: workspace, group: group)
-        }
-        var fingerprintHasher = Hasher()
-        for target in targets {
-            fingerprintHasher.combine(target.machine.rawValue)
-            let machineName = catalog.machineInfo(for: target.machine)?.name ?? target.machine.rawValue
-            fingerprintHasher.combine(machineName)
-            fingerprintHasher.combine(target.workspace.id)
-            fingerprintHasher.combine(target.workspace.name)
-            fingerprintHasher.combine(target.group)
-        }
-        commandPaletteCloudWorkspaceTargetsFingerprint = fingerprintHasher.finalize()
-        commandPaletteCloudWorkspaceTargetsCache = targets
-        commandPaletteCloudWorkspaceTargetsCachedRevision = commandPaletteCloudWorkspaceTargetsCacheRevision
-        return targets
+        []
     }
 
     private func openCommandPaletteCloudWorkspace(_ target: CommandPaletteCloudWorkspaceTarget) {
-        // Already open in any window: go there instead of opening a second copy here (#19967).
-        if let shownIn = SurfaceCatalog.shared.localWorkspaceShowing(
-            remoteWorkspaceID: target.workspace.id,
-            placements: target.group.placements
-        ) {
-            switch AppDelegate.shared?.selectCloudTreeLocalWorkspace(shownIn, from: tabManager) {
-            case .selected:
-                return
-            case .openInUnfocusableWindow:
-                NSSound.beep()
-                return
-            case .notOpen, nil:
-                break
-            }
-        }
-        let actions = CloudTreeNodeActions.bound(
-            navigationHost: AppDelegate.makeCloudTerminalNavigationHost(),
-            catalog: { SurfaceCatalog.shared },
-            selectedWorkspaceID: { self.tabManager.selectedTabId },
-            selectLocalWorkspace: { workspaceID in
-                AppDelegate.shared?.selectCloudTreeLocalWorkspace(workspaceID, from: self.tabManager)
-            },
-            onDidMutate: {},
-            onFailure: { _ in NSSound.beep() },
-            refresh: {},
-            workspaceCreationHost: { CloudWorkspaceCreationHost(manager: self.tabManager) },
-            recordCloudWorkspaceSelection: { self.tabManager.recordCloudWorkspaceSelection(machineID: $0) }
-        )
-        actions.openWorkspace(target.machine, target.workspace, target.group)
+        _ = target
     }
 
     private func invalidateCommandPaletteCloudWorkspaceTargets() {
@@ -7739,8 +7659,6 @@ struct ContentView: View {
         }
 
         var contributions: [CommandPaletteCommandContribution] = [Self.commandPaletteFindWorkContribution()]
-        contributions.append(contentsOf: Self.commandPaletteCloudCommandContributions())
-        contributions.append(Self.commandPaletteCloudAvailabilityInfoContribution())
         contributions.append(contentsOf: Self.commandPaletteComputerUseContributions())
 
         contributions.append(
@@ -8033,7 +7951,7 @@ struct ContentView: View {
                 when: { !$0.bool(CommandPaletteContextKeys.mobileRemoteControlManagedByPolicy) }
             )
         )
-        contributions.append(contentsOf: Self.commandPaletteAuthCommandContributions() + Self.commandPaletteProCommandContributions())
+        contributions.append(contentsOf: Self.commandPaletteProCommandContributions())
         contributions.append(
             CommandPaletteCommandContribution(
                 commandId: "palette.makeDefaultTerminal",
@@ -9265,7 +9183,6 @@ struct ContentView: View {
             )
         }
         registerViewCommandHandlers(&registry)
-        registerCloudCommandHandlers(&registry)
         registerComputerUseCommandPaletteHandlers(&registry)
         registerSavedLayoutCommandHandlers(&registry)
         registerSSHHostPickerCommandHandlers(&registry)
@@ -9322,7 +9239,6 @@ struct ContentView: View {
                 debugSource: "palette.mobileConnect"
             )
         }
-        registerAuthCommandHandlers(&registry)
         registerProCommandHandlers(&registry)
         registry.register(commandId: "palette.makeDefaultTerminal") {
             DefaultTerminalUserAction.setAsDefault(debugSource: "palette.makeDefaultTerminal")
@@ -15861,18 +15777,11 @@ struct SidebarFooterButtons: View {
         HStack(spacing: 4) {
             if shows(.account) || shows(.mobileConnect) || shows(.help) || shows(.cloud) {
                 HStack(spacing: 0) {
-                    if shows(.account), CmuxFeatureFlags.shared.isSidebarAccountButtonEnabled {
-                        SidebarAccountMenuButton()
-                    }
                     if shows(.mobileConnect), CmuxFeatureFlags.shared.isMobileConnectButtonEnabled {
                         SidebarMobileConnectButton()
                     }
                     if shows(.help) {
                         SidebarHelpMenuButton(onSendFeedback: onSendFeedback)
-                    }
-                    // Right of Help and left of Upgrade, per the footer design.
-                    if shows(.cloud) {
-                        SidebarCloudButton()
                     }
                 }
             }
@@ -15881,13 +15790,6 @@ struct SidebarFooterButtons: View {
             if shows(.shortcutDiscovery),
                (showModifierHoldHints && modifierKeyMonitor.isModifierPressed) || isShortcutPopoverPresented {
                 ShortcutDiscoveryButton(isPopoverPresented: $isShortcutPopoverPresented)
-            }
-            if shows(.upgrade),
-               SidebarFooterPresentationPolicy.isUpgradeVisible(
-                   isProActive: accountFlow?.planTier?.includesPro == true,
-                   isProStatusKnown: isProStatusKnownForUpgrade
-               ) {
-                SidebarProBadge()
             }
             // The puzzle button opens the extensions browser; it only shows
             // while the experimental Extensions feature is enabled.

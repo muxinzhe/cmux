@@ -211,7 +211,7 @@ extension Workspace {
                 SessionCloudVMBindingSnapshot(vmID: $0.vmID, isBase: $0.isBase, remoteWorkspaceID: $0.remoteWorkspaceID, teamID: $0.teamID)
             },
             surfaceProjections: surfaceProjectionRecordsForSession,
-            cloudMachineTeams: cloudMachineTeamsForSession,
+            cloudMachineTeams: nil,
             environment: workspaceEnvironment.isEmpty ? nil : workspaceEnvironment
         )
         snapshot.captureTodoState(from: self)
@@ -234,7 +234,6 @@ extension Workspace {
         startupRestoreCommitOwner: WorkspaceTerminalStartupRestoreCommitOwner = .workspaceTopology,
         deferBrowserPanels: Bool = false
     ) -> [UUID: UUID] {
-        guard acceptsRestoredSession(snapshot) else { return [:] }
         let finishWork = beginTerminalGeometryTransition(.restore)
         defer { finishWork() }
         sessionRestoreLayoutSuppressionDepth += 1
@@ -299,11 +298,6 @@ extension Workspace {
         }
         // The binding survives restore so the machine's workspace is found again; its pane's
         // link was a process and is not reconnected here (a fresh open re-attaches).
-        // Owning teams go to the registry before any pane restores, so a pane
-        // of a team other than the selected one reconnects with its own team.
-        adoptRestoredCloudMachineTeams(snapshot)
-        // A legacy binding without a team adopts the selected team and is
-        // persisted with it from then on.
         cloudVMBinding = Self.restoredCloudVMBinding(from: snapshot.cloudVM)?.adoptingOwningTeam()
 
         let normalizedCurrentDirectory = snapshot.currentDirectory.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -987,7 +981,6 @@ extension Workspace {
     }
     @discardableResult
     func restoreClosedPanel(_ entry: ClosedPanelHistoryEntry) -> UUID? {
-        guard acceptsRestoredPanel(entry.snapshot, projection: entry.projection) else { return nil }
         // A Chief tab closed while Chief was on stays closed while it's off.
         guard entry.snapshot.type != .chief || ChiefSettings.isEnabled else { return nil }
         // Inert nested scaffolds must not enter the user-split terminal repair path.
@@ -1635,7 +1628,6 @@ extension Workspace {
         guard !isRetiredFromOwningTabManager else { return nil }
         var snapshot = Self.repairedLegacyHermesSessionPanelSnapshot(snapshot, workspaceId: snapshotWorkspaceId ?? id)
         if let resource = cloudProjectionRecord?.resource, !resource.machine.isLocal { snapshot.browser?.cloudResource = resource }
-        guard acceptsRestoredPanel(snapshot, projection: cloudProjectionRecord) else { return nil }
         // Another Mac's terminal restores through the device link below, never
         // through the Cloud VM reservation.
         if let cloudProjectionRecord, !cloudProjectionRecord.resource.machine.isLocal,
@@ -2415,10 +2407,7 @@ extension Workspace {
             applySessionPanelMetadata(snapshot, toPanelId: todoPanel.id)
             return todoPanel.id
         case .coderouterGuide:
-            guard snapshot.coderouterGuide != nil,
-                  let guidePanel = newCoderouterGuideSurface(inPane: paneId, focus: false) else { return nil }
-            applySessionPanelMetadata(snapshot, toPanelId: guidePanel.id)
-            return guidePanel.id
+            return nil
         case .notifications:
             guard snapshot.notificationsPanel != nil,
                   let notificationsPanel = newNotificationsSurface(inPane: paneId, focus: false) else { return nil }
@@ -10215,7 +10204,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         initialDividerPosition: CGFloat? = nil,
         websiteDataStore: WKWebsiteDataStore? = nil
     ) -> BrowserPanel? {
-        guard !isRetiredFromOwningTabManager, acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
+        guard !isRetiredFromOwningTabManager else { return nil }
         // No local browser surfaces in a remote tmux mirror workspace (it is a
         // 1:1 view of a tmux session). See ``newBrowserSurface(inPane:)``.
         if isRemoteTmuxMirror { return nil }
@@ -10267,14 +10256,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                   dividerPosition: initialDividerPosition
               ) else { return nil }
 
-        let cloudBrowserPlan = cloudBrowserCreationPlan(
-            sourcePanelID: panelId,
-            requestedURL: requestedBrowserURL,
-            creationPolicy: creationPolicy
-        )
-
-        // Preflight is deliberately adjacent to construction: Bonsplit's
-        // delegate remains the final mutation-time backstop.
 #if DEBUG
         debugBrowserSplitPanelConstructionProbe?(initialRequest?.url ?? url)
 #endif
@@ -10284,9 +10265,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 preferredProfileID: preferredProfileID,
                 sourcePanelId: panelId
             ),
-            initialURL: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation ? url : nil,
-            initialRequest: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation ? initialRequest : nil,
-            renderInitialNavigation: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation && (browserEnabled || creationPolicy != .restoration),
+            initialURL: url,
+            initialRequest: initialRequest,
+            renderInitialNavigation: browserEnabled || creationPolicy != .restoration,
             preloadInitialNavigationInBackground: creationPolicy.preloadsInitialNavigationInBackground,
             chromeVisibility: chromeVisibility,
             transparentBackground: transparentBackground,
@@ -10354,7 +10335,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
         installBrowserPanelSubscription(browserPanel)
         browserPanel.setRemoteWorkspaceStatus(browserRemoteWorkspaceStatusSnapshot())
-        applyCloudBrowserCreationPlan(cloudBrowserPlan, to: browserPanel)
         if creationPolicy == .userInitiated {
             ProductAnalytics.app.featureUsed(.browserPane)
         }
@@ -10383,7 +10363,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         bypassRemoteProxy: Bool = false,
         websiteDataStore: WKWebsiteDataStore? = nil
     ) -> BrowserPanel? {
-        guard !isRetiredFromOwningTabManager, acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
+        guard !isRetiredFromOwningTabManager else { return nil }
         // A remote tmux mirror workspace is a 1:1 view of a tmux session (which
         // has no browser concept). A local browser tab here would be an orphan
         // that the mirror's rebuild() never reconciles, breaking the 1:1
@@ -10412,11 +10392,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
         let shouldFocusNewTab = focus ?? (bonsplitController.focusedPaneId == paneId)
         let sourcePanelId = effectiveSelectedPanelId(inPane: paneId)
-        let cloudBrowserPlan = cloudBrowserCreationPlan(
-            sourcePanelID: sourcePanelId,
-            requestedURL: initialRequest?.url ?? url,
-            creationPolicy: creationPolicy
-        )
         let previousFocusedPanelId = focusedPanelId
         let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView
 
@@ -10426,9 +10401,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 preferredProfileID: preferredProfileID,
                 sourcePanelId: sourcePanelId
             ),
-            initialURL: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation ? url : nil,
-            initialRequest: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation ? initialRequest : nil,
-            renderInitialNavigation: cloudBrowserPlan.route == nil && !cloudBrowserPlan.unavailable && !cloudBrowserPlan.suppressInitialNavigation && (browserEnabled || creationPolicy != .restoration),
+            initialURL: url,
+            initialRequest: initialRequest,
+            renderInitialNavigation: browserEnabled || creationPolicy != .restoration,
             preloadInitialNavigationInBackground: creationPolicy.preloadsInitialNavigationInBackground,
             bypassInsecureHTTPHostOnce: bypassInsecureHTTPHostOnce,
             chromeVisibility: chromeVisibility,
@@ -10493,7 +10468,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
         installBrowserPanelSubscription(browserPanel)
         browserPanel.setRemoteWorkspaceStatus(browserRemoteWorkspaceStatusSnapshot())
-        applyCloudBrowserCreationPlan(cloudBrowserPlan, to: browserPanel)
         if creationPolicy == .userInitiated {
             ProductAnalytics.app.featureUsed(.browserPane)
         }
@@ -15451,12 +15425,8 @@ extension Workspace: BonsplitDelegate {
                     debugSource: "surfaceTabBar.newWorkspace",
                     localOnly: true
                 )
-            case .cloudVM:
-                _ = AppDelegate.shared?.performCloudVMAction(tabManager: owningTabManager, preferredWindow: presentingWindow, debugSource: "surfaceTabBar.cloudVM")
-            case .newCloudWorkspace:
-                _ = AppDelegate.shared?.performNewCloudWorkspaceOnResolvedMachineAction(tabManager: owningTabManager, preferredWindow: presentingWindow, debugSource: "surfaceTabBar.newCloudWorkspace")
-            case .newCloudMachine:
-                _ = AppDelegate.shared?.performNewCloudMachineAction(tabManager: owningTabManager, preferredWindow: presentingWindow, debugSource: "surfaceTabBar.newCloudMachine")
+            case .cloudVM, .newCloudWorkspace, .newCloudMachine:
+                break
             case .mobileConnect:
                 // Audible feedback instead of a silent no-op when the managed
                 // policy suppresses the pairing chokepoint.

@@ -44,7 +44,7 @@ public enum VMClientError: Error, CustomStringConvertible {
                   \(detail)
                 """
         case .httpStatus(let code, let body):
-            return formattedCloudVMHTTPError(status: code, body: body)
+            return body.isEmpty ? "HTTP \(code)" : "HTTP \(code): \(body)"
         case .lifecycleUnsupported(let action):
             return """
                 This provider cannot \(action) machines.
