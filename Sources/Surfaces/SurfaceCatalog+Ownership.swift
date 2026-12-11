@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
 
@@ -40,8 +39,7 @@ extension SurfaceCatalog {
     }
 
     func validateOwnership(of resources: [SurfaceResourceID], at destination: SurfaceDestination) throws {
-        guard let workspace = cloudWorkspaceRenameService.environment.workspace(destination.workspaceID)
-                ?? Workspace.liveWorkspace(id: destination.workspaceID) else {
+        guard let workspace = Workspace.liveWorkspace(id: destination.workspaceID) else {
             throw SurfaceCatalogError.destinationNotFound(destination.workspaceID.uuidString)
         }
         if let rejection = ownershipRejection(for: resources, policy: workspace.surfaceOwnershipPolicy) {
@@ -89,8 +87,7 @@ extension SurfaceCatalog {
             return dock.machineOwningSurface(panelID) ?? resource.machine
         }
         if let projection = projection(forPanel: panelID),
-           let workspace = cloudWorkspaceRenameService.environment.workspace(projection.workspaceID)
-                ?? Workspace.liveWorkspace(id: projection.workspaceID),
+           let workspace = Workspace.liveWorkspace(id: projection.workspaceID),
            let machine = workspace.machineOwningSurface(panelID, catalog: self) {
             return machine
         }

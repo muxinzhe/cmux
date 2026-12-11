@@ -6,4 +6,4 @@
 
 # Compiled into the CmuxDockTilePlugin bundle target, which the app embeds via
 # its "Copy Dock Tile Plugin" phase. Dock loads it out of process.
-Sources/AppIconDockTilePlugin.swift
+Sources/App/AppIconDockTilePlugin.swift

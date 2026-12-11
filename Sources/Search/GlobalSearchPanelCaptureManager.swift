@@ -6,8 +6,6 @@ final class GlobalSearchPanelCaptureManager {
     private let markdownCaptureDebounceMilliseconds = 250
     private let indexProvider: () async -> SearchIndex?
     private let cancelPanelPurge: (UUID) -> Void
-    private let agentSessionSource: (GlobalSearchPanelContext) -> AgentSessionSearchSource?
-    private let agentSessionTranscripts: any AgentSessionTranscriptStore
 
     private var browserCaptureTimers: [UUID: DispatchSourceTimer] = [:]
     private var browserCaptureTasks: [UUID: Task<Void, Never>] = [:]
@@ -19,8 +17,6 @@ final class GlobalSearchPanelCaptureManager {
     /// unchanged re-captures across palette opens. Internal so tests can
     /// stand in for a scrollback capture.
     var terminalCaptureFingerprints: [UUID: UInt64] = [:]
-    /// What each agent-session panel last indexed, to skip unchanged upserts.
-    private var agentSessionIndexStates: [UUID: AgentSessionIndexState] = [:]
     /// Terminal panels with a refresh in flight. `cancelCaptures` bumps the
     /// generation, and a refresh that sees it moved after an await writes no
     /// document or state back for a pane that closed under it.
@@ -31,23 +27,12 @@ final class GlobalSearchPanelCaptureManager {
         var inFlight = 0
     }
 
-    private struct AgentSessionIndexState: Equatable {
-        let sessionID: String
-        let revision: Int
-        let title: String
-        let location: String
-    }
-
     init(
         indexProvider: @escaping () async -> SearchIndex?,
-        cancelPanelPurge: @escaping (UUID) -> Void,
-        agentSessionSource: @escaping (GlobalSearchPanelContext) -> AgentSessionSearchSource? = { _ in nil },
-        agentSessionTranscripts: any AgentSessionTranscriptStore = AgentSessionSearchTranscripts()
+        cancelPanelPurge: @escaping (UUID) -> Void
     ) {
         self.indexProvider = indexProvider
         self.cancelPanelPurge = cancelPanelPurge
-        self.agentSessionSource = agentSessionSource
-        self.agentSessionTranscripts = agentSessionTranscripts
     }
 
     func refreshPanelContent(for context: GlobalSearchPanelContext, index: SearchIndex) async {
@@ -71,18 +56,11 @@ final class GlobalSearchPanelCaptureManager {
         }
     }
 
-    /// Indexes a terminal pane's open agent session, or else its scrollback.
     private func refreshTerminalContent(for context: GlobalSearchPanelContext, index: SearchIndex) async {
         let panelID = context.panelID
         let generation = beginTerminalRefresh(forPanelID: panelID)
         defer { endTerminalRefresh(forPanelID: panelID) }
 
-        if let source = agentSessionSource(context),
-           await indexAgentSession(source, context: context, index: index, generation: generation) {
-            return
-        }
-        guard isCurrentTerminalRefresh(panelID, generation: generation) else { return }
-        await purgeAgentSessionDocument(forPanelID: panelID, index: index)
         guard isCurrentTerminalRefresh(panelID, generation: generation),
               let terminalPanel = context.panel as? TerminalPanel else {
             return
@@ -110,10 +88,7 @@ final class GlobalSearchPanelCaptureManager {
     }
 
     /// Drops transcript readers for sessions no panel indexes anymore.
-    func pruneAgentSessionReaders() async {
-        let indexedSessionIDs = Set(agentSessionIndexStates.values.map(\.sessionID))
-        await agentSessionTranscripts.retainOnly(sessionIDs: indexedSessionIDs)
-    }
+    func pruneAgentSessionReaders() async {}
 
     func captureBrowserPanel(_ panel: BrowserPanel) {
         let panelID = panel.id
@@ -237,7 +212,6 @@ final class GlobalSearchPanelCaptureManager {
         cancelBrowserCapture(forPanelID: panelID)
         cancelMarkdownCapture(forPanelID: panelID)
         terminalCaptureFingerprints[panelID] = nil
-        agentSessionIndexStates[panelID] = nil
         terminalRefreshEpochs[panelID]?.generation += 1
     }
 
@@ -317,97 +291,6 @@ final class GlobalSearchPanelCaptureManager {
     }
 
     /// Indexes an open agent session's transcript in place of the pane's
-    /// scrollback: the transcript holds the whole conversation as clean text,
-    /// while the scrollback holds a rendered, possibly cleared, copy of it.
-    ///
-    /// The transcript is read and the document built off the main actor.
-    ///
-    /// - Returns: Whether the transcript represents the pane. False while it
-    ///   has no text yet or the upsert failed, so the scrollback is indexed;
-    ///   true once the pane's captures were cancelled, so nothing more is.
-    private func indexAgentSession(
-        _ source: AgentSessionSearchSource,
-        context: GlobalSearchPanelContext,
-        index: SearchIndex,
-        generation: Int
-    ) async -> Bool {
-        let panelID = context.panelID
-        let previous = agentSessionIndexStates[panelID]
-        let revision = await agentSessionTranscripts.refreshedRevision(for: source)
-        guard isCurrentTerminalRefresh(panelID, generation: generation) else { return true }
-        guard let revision else { return false }
-        let title = GlobalSearchDocuments.agentSessionRowTitle(
-            workspaceTitle: context.workspaceTitle,
-            paneTitle: context.panelTitle,
-            agentName: source.agentKind.displayName
-        )
-        let next = AgentSessionIndexState(
-            sessionID: source.sessionID,
-            revision: revision,
-            title: title,
-            location: context.location
-        )
-        guard next != previous else {
-            // An overlapping refresh that fell back to the scrollback can
-            // index it after this session's document landed.
-            if terminalCaptureFingerprints.removeValue(forKey: panelID) != nil {
-                await purgeTerminalDocument(forPanelID: panelID, index: index)
-            }
-            return true
-        }
-        guard let transcriptText = await agentSessionTranscripts.text(forSessionID: source.sessionID) else {
-            return false
-        }
-        guard isCurrentTerminalRefresh(panelID, generation: generation) else { return true }
-        let windowID = context.windowID
-        let workspaceID = context.workspaceID
-        let location = context.location
-        let document = await Task.detached(priority: .utility) {
-            GlobalSearchDocuments.agentSessionDocument(
-                windowID: windowID,
-                workspaceID: workspaceID,
-                panelID: panelID,
-                location: location,
-                source: source,
-                title: title,
-                transcriptText: transcriptText
-            )
-        }.value
-        guard isCurrentTerminalRefresh(panelID, generation: generation) else { return true }
-        do {
-            try await index.upsert(document)
-            guard isCurrentTerminalRefresh(panelID, generation: generation) else { return true }
-            agentSessionIndexStates[panelID] = next
-        } catch {
-#if DEBUG
-            cmuxDebugLog("globalSearch.agentSession.upsert failed panel=\(panelID.uuidString.prefix(5)) error=\(error.localizedDescription)")
-#endif
-            return false
-        }
-        if terminalCaptureFingerprints.removeValue(forKey: panelID) != nil || previous == nil {
-            await purgeTerminalDocument(forPanelID: panelID, index: index)
-        }
-        return true
-    }
-
-    private func purgeAgentSessionDocument(forPanelID panelID: UUID, index: SearchIndex) async {
-        guard let state = agentSessionIndexStates[panelID] else { return }
-        let documentID = SearchIndexDocument.panelStableID(panelID: panelID, kind: .agentSession)
-        do {
-            try await index.deleteDocument(id: documentID)
-            // The index is the source of truth for whether the session document
-            // is gone. Keep the state so a failed delete is retried next time;
-            // do not clear a newer session state that arrived while awaiting.
-            if agentSessionIndexStates[panelID] == state {
-                agentSessionIndexStates[panelID] = nil
-            }
-        } catch {
-#if DEBUG
-            cmuxDebugLog("globalSearch.agentSession.purge failed panel=\(panelID.uuidString.prefix(5)) error=\(error.localizedDescription)")
-#endif
-        }
-    }
-
     private func purgeTerminalDocument(forPanelID panelID: UUID, index: SearchIndex) async {
         let documentID = SearchIndexDocument.panelStableID(panelID: panelID, kind: .terminal)
         do {

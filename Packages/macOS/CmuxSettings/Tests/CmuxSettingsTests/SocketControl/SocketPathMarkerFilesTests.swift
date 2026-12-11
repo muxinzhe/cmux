@@ -3,68 +3,68 @@ import Testing
 
 @Test func markerFilesAreVariantAware() {
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app",
+        bundleIdentifier: "com.cmuxlite.app",
         environment: [:]
     ) == .stable)
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.nightly",
+        bundleIdentifier: "com.cmuxlite.app.nightly",
         environment: [:]
     ) == .nightly(slug: nil))
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.rc",
+        bundleIdentifier: "com.cmuxlite.app.rc",
         environment: [:]
     ) == .rc(slug: nil))
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.rc.my-feature",
+        bundleIdentifier: "com.cmuxlite.app.rc.my-feature",
         environment: [:]
     ) == .rc(slug: "my-feature"))
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.debug.agent",
+        bundleIdentifier: "com.cmuxlite.app.debug.agent",
         environment: [:]
     ) == .dev(slug: "agent"))
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.debug",
+        bundleIdentifier: "com.cmuxlite.app.debug",
         environment: ["CMUX_TAG": "Issue 3542"]
     ) == .dev(slug: "issue-3542"))
     #expect(SocketPathMarkerFiles.variant(
-        bundleIdentifier: "com.cmuxterm.app.debug",
+        bundleIdentifier: "com.cmuxlite.app.debug",
         environment: ["CMUX_TAG": "café"]
     ) == .dev(slug: "caf"))
 }
 
 @Test func defaultSocketPathsStayVariantScoped() {
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app",
+        bundleIdentifier: "com.cmuxlite.app",
         environment: [:],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"
     ) == "/stable/cmux.sock")
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app.nightly",
+        bundleIdentifier: "com.cmuxlite.app.nightly",
         environment: [:],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"
     ) == "/tmp/cmux-nightly.sock")
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app.rc",
+        bundleIdentifier: "com.cmuxlite.app.rc",
         environment: [:],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"
     ) == "/tmp/cmux-rc.sock")
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app.rc.candidate1",
+        bundleIdentifier: "com.cmuxlite.app.rc.candidate1",
         environment: [:],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"
     ) == "/tmp/cmux-rc-candidate1.sock")
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app.staging.my-feature",
+        bundleIdentifier: "com.cmuxlite.app.staging.my-feature",
         environment: [:],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"
     ) == "/tmp/cmux-staging-my-feature.sock")
     #expect(SocketPathMarkerFiles.defaultSocketPath(
-        bundleIdentifier: "com.cmuxterm.app.debug",
+        bundleIdentifier: "com.cmuxlite.app.debug",
         environment: ["CMUX_TAG": "Issue 3542"],
         isDebugBuild: false,
         stableSocketPath: "/stable/cmux.sock"

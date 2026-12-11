@@ -1,4 +1,3 @@
-internal import CmuxAgentChat
 import Foundation
 
 /// Reads committed, staged, unstaged, and untracked changes for a workspace directory.

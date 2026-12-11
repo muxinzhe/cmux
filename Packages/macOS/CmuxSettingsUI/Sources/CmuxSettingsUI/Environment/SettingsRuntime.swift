@@ -33,8 +33,6 @@ public final class SettingsRuntime: @unchecked Sendable {
     public let secretStore: SecretFileStore
     /// Rolling settings error log displayed as alerts.
     public let errorLog: SettingsErrorLog
-    /// Optional host-owned account flow actions.
-    public let accountFlow: AccountFlow?
     /// Host callbacks for actions the package cannot perform itself.
     public let hostActions: SettingsHostActions
     /// Host-scoped factory-default resolver for dynamic shortcut actions.
@@ -64,7 +62,6 @@ public final class SettingsRuntime: @unchecked Sendable {
         jsonStore: JSONConfigStore,
         secretStore: SecretFileStore,
         errorLog: SettingsErrorLog,
-        accountFlow: AccountFlow? = nil,
         hostActions: SettingsHostActions = NoopSettingsHostActions(),
         shortcutDefaultResolver: ShortcutDefaultResolver = .builtIn,
         searchIndex: SettingsSearchIndex? = nil
@@ -75,7 +72,6 @@ public final class SettingsRuntime: @unchecked Sendable {
         self.jsonStore = jsonStore
         self.secretStore = secretStore
         self.errorLog = errorLog
-        self.accountFlow = accountFlow
         self.hostActions = hostActions
         self.shortcutDefaultResolver = shortcutDefaultResolver
         self.keymapProposals = ShortcutKeymapProposalInbox()

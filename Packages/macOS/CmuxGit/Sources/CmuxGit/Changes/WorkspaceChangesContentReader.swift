@@ -1,4 +1,3 @@
-internal import CmuxAgentChat
 internal import Darwin
 internal import Foundation
 internal import UniformTypeIdentifiers

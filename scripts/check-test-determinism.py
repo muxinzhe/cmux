@@ -64,14 +64,10 @@ from typing import Iterable, Optional
 # ---------------------------------------------------------------------------
 
 DEFAULT_ROOTS: tuple[str, ...] = (
-    "cmuxTests",
-    "cmuxUITests",
-    "ios/cmuxUITests",
+    "Tests/Unit",
+    "Tests/UI",
+    "Tests/Integration",
     "Packages",
-    "tests",
-    "tests_v2",
-    "web/tests",
-    "webviews/test",
 )
 
 DEFAULT_ALLOWLIST = ".github/test-determinism-allowlist.txt"

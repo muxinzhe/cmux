@@ -1329,18 +1329,12 @@ public struct CloudVMState: Hashable, Codable, Sendable {
                 debugDescription: "CloudVMState has no valid canonical document"
             )
         }
-        guard let object = document.object(),
-              let parsed = CmuxTuiSnapshotParser.state(fromSnapshot: object, machine: machine),
-              parsed.document == document,
-              encodedCursor == nil || encodedCursor == parsed.cursor
-        else {
-            throw DecodingError.dataCorruptedError(
-                forKey: .document,
-                in: container,
-                debugDescription: "CloudVMState document is invalid or its cursor disagrees with the state"
-            )
-        }
-        self = parsed
+        _ = (machine, encodedCursor, document)
+        throw DecodingError.dataCorruptedError(
+            forKey: .document,
+            in: container,
+            debugDescription: "CloudVMState snapshots are unsupported in cmuxlite"
+        )
     }
 
     public func encode(to encoder: any Encoder) throws {
@@ -1352,6 +1346,19 @@ public struct CloudVMState: Hashable, Codable, Sendable {
 
     // New archives contain one canonical document. The decoder keeps a
     // one-way rawSnapshot fallback for archives written before this model.
+
+    public static func == (lhs: CloudVMState, rhs: CloudVMState) -> Bool {
+        lhs.machine == rhs.machine
+            && lhs.cursor == rhs.cursor
+            && lhs.document == rhs.document
+            && lhs.workspaces == rhs.workspaces
+            && lhs.screens == rhs.screens
+            && lhs.panes == rhs.panes
+            && lhs.tabs == rhs.tabs
+            && lhs.terminals == rhs.terminals
+            && lhs.browsers == rhs.browsers
+            && lhs.agents == rhs.agents
+    }
 
     public func hash(into hasher: inout Hasher) {
         hasher.combine(machine)

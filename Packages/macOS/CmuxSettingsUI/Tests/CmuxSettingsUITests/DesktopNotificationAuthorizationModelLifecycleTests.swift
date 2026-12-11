@@ -7,10 +7,8 @@ import Testing
 @MainActor
 @Suite struct DesktopNotificationAuthorizationModelLifecycleTests {
     @Test func startObservingSeedsCurrentStatusAndRefreshesHostAuthorization() {
-        let (mobileStream, _) = AsyncStream<MobilePairingStatusSnapshot>.makeStream()
         let (desktopStream, _) = AsyncStream<DesktopNotificationAuthorizationState>.makeStream()
         let hostActions = CountingMobilePairingHostActions(
-            stream: mobileStream,
             desktopStream: desktopStream
         )
         hostActions.desktopStatus = .authorized
@@ -25,10 +23,8 @@ import Testing
     }
 
     @Test func repeatedStartObservingRefreshesHostAuthorizationWithoutResubscribing() {
-        let (mobileStream, _) = AsyncStream<MobilePairingStatusSnapshot>.makeStream()
         let (desktopStream, _) = AsyncStream<DesktopNotificationAuthorizationState>.makeStream()
         let hostActions = CountingMobilePairingHostActions(
-            stream: mobileStream,
             desktopStream: desktopStream
         )
         hostActions.desktopStatus = .notDetermined

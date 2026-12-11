@@ -151,7 +151,8 @@ struct RemotePOSIXShellCommandTests {
                 .filter { !$0.hasPrefix(RemoteSessionCoordinator.remotePlatformProbeHomeMarker) }
         }
         #expect(outcome.stdout.contains(RemoteSessionCoordinator.remotePlatformProbeHomeMarker))
-        #expect(withoutHome(outcome) == withoutHome(try runDirectly(script, input: "")))
+        let directOutcome = try runDirectly(script, input: "")
+        #expect(withoutHome(outcome) == withoutHome(directOutcome))
     }
 
     /// Runs `script` as `sh -c <script>` with no login shell in between.

@@ -1,4 +1,3 @@
-import CMUXAgentLaunch
 import Foundation
 
 struct WorkspaceHermesAgentCommandBootstrapper {
@@ -55,12 +54,7 @@ struct WorkspaceHermesAgentCommandBootstrapper {
         if let localZellijCommand = LocalZellijRestoreCommandPolicy().restorableCommand(rawCommand) {
             return localZellijCommand
         }
-        guard let command = rawCommand?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !command.isEmpty,
-              terminalCommandLooksLikeOMXHud(command) else {
-            return nil
-        }
-        return command
+        return nil
     }
 
     private func commandByInsertingBootstrap(
@@ -320,9 +314,5 @@ struct WorkspaceHermesAgentCommandBootstrapper {
 
     private func shellQuote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
-    private func terminalCommandLooksLikeOMXHud(_ command: String) -> Bool {
-        OMXHudCommandMatcher().matches(command: command)
     }
 }

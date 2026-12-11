@@ -20,21 +20,8 @@ extension SurfaceCatalog {
     /// same machine would be retired by reconciliation; the drop copies it instead.
     /// A viewer workspace without a mirrored remote workspace keeps the dragged tab itself.
     func cloudBrowserCopyURL(for group: SurfaceResourceGroup, intoWorkspace workspaceID: UUID) -> URL? {
-        guard !group.representsWorkspace, group.placements.count == 1,
-              let placement = group.placements.first else { return nil }
-        let id = placement.resource
-        guard id.machine.cloudMachineID != nil, id.kind == .browser, !id.isForwardedPort,
-              cloudPlacementCoordinator.boundRemoteWorkspaceID(forLocalWorkspace: workspaceID, on: id.machine) != nil,
-              let resource = resources[id], resource.remoteViews?.isEmpty == false else { return nil }
-        // Copy the dragged view's page, not whichever view of this browser changed last.
-        let draggedView = placement.remoteTabID.flatMap { tabID in resource.remoteViews?.filter { $0.tabID == tabID } }
-        var dragged = resource
-        if let draggedView, !draggedView.isEmpty { dragged.remoteViews = draggedView }
-        let url = resourceWithCloudBrowserDocument(dragged).url.flatMap { URL(string: $0) }
-        guard let url, ["http", "https"].contains(url.scheme?.lowercased() ?? "") else {
-            return SurfacePaneFactory.blankURL
-        }
-        return url
+        _ = (group, workspaceID)
+        return nil
     }
 
     func resourceWithCloudBrowserDocument(_ resource: SurfaceResource) -> SurfaceResource {

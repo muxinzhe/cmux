@@ -1,5 +1,4 @@
 import CmuxFoundation
-import CMUXMobileCore
 import CmuxSettings
 import Foundation
 
@@ -278,67 +277,6 @@ public protocol SettingsHostActions: AnyObject, CloudMachinesSettingsActions {
     func applyTerminalGhosttyOption(_ change: GhosttyTerminalOptionChange) async -> Bool
 
     /// The current status of the Mac-side iOS pairing host (the actual bound
-    /// port, whether it fell back from the configured port, the active iOS
-    /// connection count, the effective display name, and the routes the phone
-    /// can reach this Mac on), or `nil` when the host has not started the
-    /// mobile service yet (or in previews/tests). The Mobile section renders
-    /// the bound-port indicator and diagnostics from this.
-    ///
-    /// Backed by host-app runtime state, so it lives here rather than in the
-    /// catalog. See ``mobilePairingStatusUpdates()`` for live refresh.
-    func mobilePairingStatus() -> MobilePairingStatusSnapshot?
-
-    /// A stream that yields a fresh ``MobilePairingStatusSnapshot`` whenever the
-    /// pairing host's status changes (listener bound/stopped, bound port
-    /// changed, connection count changed). The Mobile section subscribes so the
-    /// bound-port indicator and connection count stay live without polling.
-    func mobilePairingStatusUpdates() -> AsyncStream<MobilePairingStatusSnapshot>
-
-    /// Cross-platform Iroh and private-network settings controller supplied by
-    /// the host app. `nil` in previews and hosts without the Iroh runtime.
-    func irohSettingsController() -> (any CmxIrohSettingsControlling)?
-
-    /// The Mac's system name (e.g. `Host.current().localizedName`) used as the
-    /// iOS pairing display name when the user sets no override. The Mobile
-    /// section shows it as the display-name field placeholder. Empty when
-    /// unavailable (previews/tests). This is a stable host value, not derived
-    /// from the override, so the placeholder never goes stale as the override
-    /// is edited.
-    func mobilePairingDefaultDisplayName() -> String
-
-    /// Applies an explicitly-requested iOS pairing port, checking availability
-    /// first so a port already in use leaves the running listener untouched. The
-    /// Mobile section calls this from its **Apply** button and renders the
-    /// returned ``MobilePairingPortApplyResult`` as inline feedback; the live
-    /// status stream then reflects the actual bound port.
-    ///
-    /// `async` because the availability check probes a real bind.
-    func applyMobilePairingPort(_ port: Int) async -> MobilePairingPortApplyResult
-
-    /// Current Mac-owned forwarding policy for cmux mobile push notifications.
-    func mobilePhonePushSettings() -> MobilePhonePushSettingsSnapshot
-
-    /// Live forwarding-policy updates from every app entrypoint.
-    func mobilePhonePushSettingsUpdates() -> AsyncStream<MobilePhonePushSettingsSnapshot>
-
-    /// Applies one forwarding-policy field through the host's shared owner.
-    func updateMobilePhonePushSettings(
-        _ mutation: MobilePhonePushSettingsMutation
-    ) -> MobilePhonePushSettingsSnapshot
-
-    /// Shows the Sleepy Mode screensaver as a non-locking preview (any key/click
-    /// exits, no Touch ID). The host owns the overlay window.
-    func sleepyModePreview()
-
-    /// Starts Sleepy Mode using the user's current settings. The host owns the
-    /// overlay window.
-    func sleepyModeStart()
-
-    /// The app-owned Sleepy Mode settings store, so the Preferences section binds
-    /// to the same instance the overlay renderer reads (rather than a package
-    /// singleton). Previews/tests get a fresh isolated store via the default.
-    func sleepyModeStore() -> SleepyModeSettingsStore
-
     /// Runs host-owned live-refresh side effects after the package resets every
     /// catalog-backed setting.
     func resetAllSettingsSideEffects()
@@ -362,43 +300,6 @@ public protocol SettingsHostActions: AnyObject, CloudMachinesSettingsActions {
     /// Applies the host-side OS `AppleLanguages` override for a changed app
     /// language selection.
     func applyLanguageOverride(_ language: AppLanguage)
-
-    /// Gives the host a chance to refresh computer-use permission state.
-    func refreshComputerUsePermissions() async
-
-    /// Whether the Computer Use helper currently has Accessibility permission.
-    func computerUseAccessibilityGranted() -> Bool
-
-    /// Whether the Computer Use helper currently has Screen Recording permission.
-    func computerUseScreenRecordingGranted() -> Bool
-
-    /// Whether the displayed Computer Use permission values are authoritative.
-    func computerUsePermissionStatusIsKnown() -> Bool
-
-    /// The remaining setup step, including capture confirmation beyond the TCC grants.
-    func computerUseSetupStatus() -> ComputerUseSetupStatus
-
-    /// One runtime-owned enablement, permission, and setup snapshot.
-    func computerUseSetupSnapshot() -> ComputerUseSettingsSnapshot
-
-    /// Emits coalesced invalidations of the host's cached permission and setup snapshot.
-    func computerUseSetupUpdates() -> AsyncStream<Void>
-
-    /// Opens the explicit setup flow, including when both TCC grants already exist.
-    func finishComputerUseSetup()
-
-    /// Starts the helper-owned Accessibility permission flow.
-    func requestComputerUseAccessibility()
-
-    /// Starts the helper-owned Screen Recording permission flow.
-    func requestComputerUseScreenRecording()
-
-    /// Opens the Accessibility pane in System Settings.
-    func openComputerUseAccessibilitySettings()
-
-    /// Opens the Screen Recording pane in System Settings.
-    func openComputerUseScreenRecordingSettings()
-
 }
 
 /// Host-provided summary of the existing config-backed automation rules.
@@ -571,13 +472,6 @@ public extension SettingsHostActions {
 
     func openMobilePairingWindow() {}
 
-    /// Default no-op preview action for hosts without a Sleepy Mode overlay.
-    func sleepyModePreview() {}
-    /// Default no-op start action for hosts without a Sleepy Mode overlay.
-    func sleepyModeStart() {}
-    /// Default isolated store for previews/tests with no Sleepy Mode host.
-    func sleepyModeStore() -> SleepyModeSettingsStore { SleepyModeSettingsStore() }
-
     /// Default no-op for package previews and tests that have no activation-policy host.
     func setMenuBarOnly(_ enabled: Bool) -> Bool { false }
 
@@ -593,39 +487,6 @@ public extension SettingsHostActions {
 
     /// Default: no refresh hook, for previews and tests without a host.
     func refreshDesktopNotificationAuthorizationStatus() {}
-
-    /// Default: no status, for hosts without a live mobile service (previews/tests).
-    func mobilePairingStatus() -> MobilePairingStatusSnapshot? { nil }
-
-    /// Default: an immediately-finished stream, for hosts without a live mobile service.
-    func mobilePairingStatusUpdates() -> AsyncStream<MobilePairingStatusSnapshot> {
-        AsyncStream { $0.finish() }
-    }
-
-    func irohSettingsController() -> (any CmxIrohSettingsControlling)? { nil }
-
-    /// Default: empty, for hosts that cannot resolve the Mac's system name.
-    func mobilePairingDefaultDisplayName() -> String { "" }
-
-    /// Default: save-for-later, for hosts without a live mobile service (previews/tests).
-    func applyMobilePairingPort(_ port: Int) async -> MobilePairingPortApplyResult {
-        (1...65535).contains(port) ? .savedForLater(port: port) : .invalid(requestedPort: port)
-    }
-
-    func mobilePhonePushSettings() -> MobilePhonePushSettingsSnapshot {
-        .defaultValue
-    }
-
-    func mobilePhonePushSettingsUpdates() -> AsyncStream<MobilePhonePushSettingsSnapshot> {
-        AsyncStream { $0.finish() }
-    }
-
-    func updateMobilePhonePushSettings(
-        _ mutation: MobilePhonePushSettingsMutation
-    ) -> MobilePhonePushSettingsSnapshot {
-        _ = mutation
-        return mobilePhonePushSettings()
-    }
 
     func sidebarFontSize() -> SettingsFontSize {
         SettingsFontSize(points: 12.5, minimum: 10, maximum: 20, defaultValue: 12.5)

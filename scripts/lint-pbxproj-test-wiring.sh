@@ -81,7 +81,14 @@ if [ -z "$REPO_ROOT" ]; then
 fi
 
 PBXPROJ="$REPO_ROOT/cmux.xcodeproj/project.pbxproj"
-TESTS_REL="${TESTS_DIR_ARG:-$TARGET_NAME}"
+if [ -n "$TESTS_DIR_ARG" ]; then
+  TESTS_REL="$TESTS_DIR_ARG"
+elif [ "$TARGET_NAME" = "cmuxTests" ] && [ ! -d "$REPO_ROOT/cmuxTests" ] && [ -d "$REPO_ROOT/Tests/Unit" ]; then
+  TESTS_REL="Tests/Unit"
+  RECURSIVE=true
+else
+  TESTS_REL="$TARGET_NAME"
+fi
 TESTS_DIR="$REPO_ROOT/$TESTS_REL"
 
 if [ ! -f "$PBXPROJ" ]; then

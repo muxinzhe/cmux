@@ -1,6 +1,169 @@
 public import Foundation
 public import GhosttyKit
-public import CMUXMobileCore
+
+/// Minimal render-grid snapshot decoded from `ghostty_surface_render_grid_json_v2`.
+public struct MobileTerminalRenderGridFrame: Codable, Equatable, Sendable {
+    public enum Anchor: String, Codable, Equatable, Sendable {
+        case viewport
+        case screen
+    }
+
+    public struct ModeSetting: Codable, Equatable, Sendable {
+        public var code: Int
+        public var ansi: Bool
+        public var on: Bool
+
+        public init(code: Int, ansi: Bool = false, on: Bool) {
+            self.code = code
+            self.ansi = ansi
+            self.on = on
+        }
+    }
+
+    public struct Cursor: Codable, Equatable, Sendable {
+        public var row: Int
+        public var column: Int
+        public var visible: Bool
+
+        public init(row: Int, column: Int, visible: Bool = true) {
+            self.row = row
+            self.column = column
+            self.visible = visible
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.row = try container.decode(Int.self, forKey: .row)
+            self.column = try container.decode(Int.self, forKey: .column)
+            self.visible = try container.decodeIfPresent(Bool.self, forKey: .visible) ?? true
+        }
+    }
+
+    public struct Style: Codable, Equatable, Sendable {
+        public static let `default` = Style(id: 0)
+
+        public var id: Int
+        public var faint: Bool
+
+        public init(id: Int, faint: Bool = false) {
+            self.id = id
+            self.faint = faint
+        }
+
+        public init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.id = try container.decode(Int.self, forKey: .id)
+            self.faint = try container.decodeIfPresent(Bool.self, forKey: .faint) ?? false
+        }
+    }
+
+    public struct RowSpan: Codable, Equatable, Sendable {
+        public var row: Int
+        public var column: Int
+        public var styleID: Int
+        public var text: String
+
+        public init(row: Int, column: Int, styleID: Int = 0, text: String) {
+            self.row = row
+            self.column = column
+            self.styleID = styleID
+            self.text = text
+        }
+
+        enum CodingKeys: String, CodingKey {
+            case row
+            case column
+            case styleID = "style_id"
+            case text
+        }
+    }
+
+    public var renderEpoch: String
+    public var renderRevision: UInt64
+    public var columns: Int
+    public var rows: Int
+    public var cursor: Cursor?
+    public var styles: [Style]
+    public var rowSpans: [RowSpan]
+    public var modes: [ModeSetting]
+    public var terminalForeground: String?
+    public var terminalBackground: String?
+
+    enum CodingKeys: String, CodingKey {
+        case renderEpoch = "render_epoch"
+        case renderRevision = "render_revision"
+        case columns
+        case rows
+        case cursor
+        case styles
+        case rowSpans = "row_spans"
+        case modes
+        case terminalForeground = "terminal_foreground"
+        case terminalBackground = "terminal_background"
+    }
+
+    public init(
+        renderEpoch: String = "",
+        renderRevision: UInt64 = 0,
+        columns: Int,
+        rows: Int,
+        cursor: Cursor? = nil,
+        styles: [Style] = [.default],
+        rowSpans: [RowSpan] = [],
+        modes: [ModeSetting] = [],
+        terminalForeground: String? = nil,
+        terminalBackground: String? = nil
+    ) {
+        self.renderEpoch = renderEpoch
+        self.renderRevision = renderRevision
+        self.columns = columns
+        self.rows = rows
+        self.cursor = cursor
+        self.styles = styles.isEmpty ? [.default] : styles
+        self.rowSpans = rowSpans
+        self.modes = modes
+        self.terminalForeground = terminalForeground
+        self.terminalBackground = terminalBackground
+    }
+
+    public init(from decoder: any Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        self.renderEpoch = try c.decodeIfPresent(String.self, forKey: .renderEpoch) ?? ""
+        self.renderRevision = try c.decodeIfPresent(UInt64.self, forKey: .renderRevision) ?? 0
+        self.columns = try c.decode(Int.self, forKey: .columns)
+        self.rows = try c.decode(Int.self, forKey: .rows)
+        self.cursor = try c.decodeIfPresent(Cursor.self, forKey: .cursor)
+        self.styles = try c.decodeIfPresent([Style].self, forKey: .styles) ?? [.default]
+        self.rowSpans = try c.decodeIfPresent([RowSpan].self, forKey: .rowSpans) ?? []
+        self.modes = try c.decodeIfPresent([ModeSetting].self, forKey: .modes) ?? []
+        self.terminalForeground = try c.decodeIfPresent(String.self, forKey: .terminalForeground)
+        self.terminalBackground = try c.decodeIfPresent(String.self, forKey: .terminalBackground)
+    }
+
+    public func plainRows() -> [String] {
+        var byRow = Array(repeating: [RowSpan](), count: max(rows, 0))
+        for span in rowSpans where span.row >= 0 && span.row < byRow.count {
+            byRow[span.row].append(span)
+        }
+        return byRow.map { spans in
+            spans.sorted { $0.column < $1.column }.reduce(into: "") { line, span in
+                let pad = span.column - line.count
+                if pad > 0 { line += String(repeating: " ", count: pad) }
+                line += span.text
+            }
+        }
+    }
+
+    public func filteredRows(_ includedRows: Set<Int>, full: Bool) -> MobileTerminalRenderGridFrame {
+        var copy = self
+        copy.rowSpans = rowSpans.filter { includedRows.contains($0.row) }
+        if !full {
+            copy.terminalForeground = nil
+            copy.terminalBackground = nil
+        }
+        return copy
+    }
+}
 
 // MARK: - Paired-iPhone (mobile) input and grid export
 
@@ -155,10 +318,7 @@ extension TerminalSurface {
             frame = fullFrame
         } else {
             let includedRows = changedRows ?? Set(0..<fullFrame.rows)
-            guard let filtered = try? fullFrame.filteredRows(includedRows, full: full) else {
-                return nil
-            }
-            frame = filtered
+            frame = fullFrame.filteredRows(includedRows, full: full)
         }
         return (frame, frame.plainRows())
     }

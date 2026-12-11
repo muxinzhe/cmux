@@ -1,5 +1,4 @@
 import AppKit
-import CmuxAgentChat
 import CmuxWebPreview
 import SwiftUI
 import WebKit

@@ -1,7 +1,5 @@
-import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
-import CMUXMobileCore
 import CmuxCore
 import CmuxWebPreview
 import CmuxFoundation
@@ -992,7 +990,6 @@ final class BrowserPanel: Panel, ObservableObject {
     let usesTransparentBackground: Bool
     let bypassesRemoteWorkspaceProxy: Bool
     let portalAnchorView = NSView()
-    lazy var designModeController = BrowserDesignModeController(surfaceID: id)
 
     var onMediaActivityChanged: ((BrowserMediaActivity) -> Void)?
     var openAppLinkInBrowserSplit: ((URL) -> Bool)?
@@ -1221,10 +1218,6 @@ final class BrowserPanel: Panel, ObservableObject {
     func showCloudAddress(_ address: String?) {}
     func webViewLifecycleState() -> String { isDiffViewerPanel ? "live" : "disabled" }
     func webViewLifecycleTopPayload() -> [String: Any] { ["state": webViewLifecycleState()] }
-    func toggleDesignMode(reason: String) async -> Bool { false }
-    func setDesignModeEnabled(_ enabled: Bool, reason: String) async -> Bool { false }
-    func toggleDesignModeFromBrowserChrome(reason: String) -> Bool { false }
-    func cancelDesignModeToolbarToggle() {}
 }
 
 @MainActor

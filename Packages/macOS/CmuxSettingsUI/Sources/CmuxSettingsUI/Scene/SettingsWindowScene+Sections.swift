@@ -57,9 +57,7 @@ extension SettingsWindowRoot {
             TextBoxSection(defaultsStore: defaultsStore, catalog: catalog)
         }
 
-        slot(.sleepyMode, proxy: proxy) {
-            SleepyModeSection(hostActions: hostActions, store: hostActions.sleepyModeStore())
-        }
+        slot(.sleepyMode, proxy: proxy) { EmptyView() }
 
         slot(.mobile, proxy: proxy) { EmptyView() }
 
@@ -73,39 +71,15 @@ extension SettingsWindowRoot {
             SidebarSection(defaultsStore: defaultsStore, catalog: catalog, hostActions: hostActions)
         }
 
-        slot(.customSidebars, proxy: proxy) {
-            CustomSidebarsSection(
-                defaultsStore: defaultsStore,
-                jsonStore: jsonStore,
-                catalog: catalog,
-                errorLog: runtime.errorLog,
-                hostActions: hostActions
-            )
-        }
+        slot(.customSidebars, proxy: proxy) { EmptyView() }
 
         slot(.betaFeatures, proxy: proxy) {
             BetaFeaturesSection(defaultsStore: defaultsStore, catalog: catalog)
         }
 
-        slot(.automation, proxy: proxy) {
-            AutomationSection(
-                defaultsStore: defaultsStore,
-                jsonStore: jsonStore,
-                secretStore: secretStore,
-                catalog: catalog,
-                errorLog: runtime.errorLog,
-                hostActions: hostActions
-            )
-        }
+        slot(.automation, proxy: proxy) { EmptyView() }
 
-        slot(.computerUse, proxy: proxy) {
-            ComputerUseSection(
-                jsonStore: jsonStore,
-                catalog: catalog,
-                errorLog: runtime.errorLog,
-                hostActions: hostActions
-            )
-        }
+        slot(.computerUse, proxy: proxy) { EmptyView() }
 
         slot(.browser, proxy: proxy) { EmptyView() }
 

@@ -1,4 +1,3 @@
-public import CmuxAgentChat
 public import Foundation
 
 /// One artifact-compatible byte chunk paired with its filesystem revision.

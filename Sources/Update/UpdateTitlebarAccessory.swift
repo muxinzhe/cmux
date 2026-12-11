@@ -2405,7 +2405,6 @@ private func openPhoneForwardingSettings(in window: NSWindow?) {
 
 @MainActor
 final class UpdateTitlebarAccessoryController {
-    private let updateLog: UpdateLogStore
     private let settingsRuntime: SettingsRuntime?
     private let layoutModel: TitlebarControlsLayoutModel
     private var didStart = false
@@ -2422,11 +2421,9 @@ final class UpdateTitlebarAccessoryController {
     private var detachedNotificationsPopoverRows = NotificationsPopoverDrawnRows()
 
     init(
-        updateLog: UpdateLogStore,
         settingsRuntime: SettingsRuntime?,
         layoutModel: TitlebarControlsLayoutModel
     ) {
-        self.updateLog = updateLog
         self.settingsRuntime = settingsRuntime
         self.layoutModel = layoutModel
     }
@@ -2563,7 +2560,6 @@ final class UpdateTitlebarAccessoryController {
                 if env["CMUX_UI_TEST_MODE"] == "1" {
                     let ids = NSApp.windows.map { $0.identifier?.rawValue ?? "<nil>" }
                     let delayText = String(format: "%.2f", delay)
-                    self?.updateLog.append("startup window scan (delay=\(delayText)) count=\(NSApp.windows.count) ids=\(ids.joined(separator: ","))")
                 }
 #endif
             }
@@ -2627,7 +2623,6 @@ final class UpdateTitlebarAccessoryController {
         let env = ProcessInfo.processInfo.environment
         if env["CMUX_UI_TEST_MODE"] == "1" {
             let ident = window.identifier?.rawValue ?? "<nil>"
-            updateLog.append("attached titlebar accessories to window id=\(ident)")
         }
 #endif
     }
@@ -2685,7 +2680,6 @@ final class UpdateTitlebarAccessoryController {
         let env = ProcessInfo.processInfo.environment
         if env["CMUX_UI_TEST_MODE"] == "1" {
             let ident = window.identifier?.rawValue ?? "<nil>"
-            updateLog.append("removed titlebar accessories from window id=\(ident)")
         }
 #endif
     }

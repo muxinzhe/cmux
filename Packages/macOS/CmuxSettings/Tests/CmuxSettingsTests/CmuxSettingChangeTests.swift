@@ -315,12 +315,16 @@ struct CmuxSettingChangeTests {
         let file = try fixture(baseConfig)
         defer { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
         let before = try Data(contentsOf: file)
-        let error = await #expect(throws: JSONConfigMutationError.self) {
+        var capturedError: JSONConfigMutationError?
+        do {
             _ = try await JSONConfigStore(fileURL: file)
                 .apply(.set(path: "terminal.scrollSpeed", value: .number(99)))
+            Issue.record("expected JSONConfigMutationError")
+        } catch let error as JSONConfigMutationError {
+            capturedError = error
         }
-        guard case .invalidCandidate(let issues)? = error else {
-            Issue.record("expected invalidCandidate, got \(String(describing: error))")
+        guard case .invalidCandidate(let issues)? = capturedError else {
+            Issue.record("expected invalidCandidate, got \(String(describing: capturedError))")
             return
         }
         #expect(issues.contains { $0.path.contains("scrollSpeed") })

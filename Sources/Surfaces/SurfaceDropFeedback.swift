@@ -1,4 +1,4 @@
-import CmuxRemoteTuiLink
+import CmuxSurfaceCatalogModel
 import AppKit
 
 /// Owns a transient warning above AppKit portals without taking keyboard focus.

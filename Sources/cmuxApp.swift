@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import AppKit
 import CmuxAppKitSupportUI
 import CmuxFoundation
@@ -7,8 +6,6 @@ import CmuxSettings
 import CmuxSettingsUI
 import CmuxWorkspaces
 import CmuxTestSupport
-import CmuxUpdater
-import CmuxUpdaterUI
 import SwiftUI
 import Observation
 import Darwin
@@ -18,14 +15,6 @@ import CmuxTerminal
 struct cmuxApp: App {
     /// App-owned settings graph, injected into each SwiftUI hosting root.
     private let settingsRuntime: SettingsRuntime
-    /// Single owner of the independently launched Computer Use helper daemon.
-    private let computerUseRuntimeService: ComputerUseRuntimeService
-
-    /// App-owned auth graph injected into the delegate and auth consumers.
-    private let authComposition: MacAuthComposition
-    /// Composition-root owner for the config-backed automation bridge.
-    private let automationEngine: AutomationEngine
-    private let browserDataImportCoordinator: BrowserDataImportCoordinator
     @StateObject private var tabManager: TabManager
     @StateObject private var notificationStore: TerminalNotificationStore
     @StateObject var closedItemHistoryStore: ClosedItemHistoryStore
@@ -98,13 +87,9 @@ struct cmuxApp: App {
             saveSecret: { try socketPasswordStore.savePassword($0) },
             backupTimestamp: secretMigrationTimestamp
         )
-        let authComposition = MacAuthComposition()
-        let browserDataImportCoordinator = BrowserDataImportCoordinator()
         let notificationStore = TerminalNotificationStore.shared
         let closedItemHistoryStore = ClosedItemHistoryStore.shared
         let sidebarState = SidebarState()
-        self.authComposition = authComposition
-        self.browserDataImportCoordinator = browserDataImportCoordinator
 
         // If invoked with CLI-style arguments (e.g. `cmux hooks setup`), exec the
         // bundled CLI at Contents/Resources/bin/cmux. The GUI binary and the CLI
@@ -139,8 +124,6 @@ struct cmuxApp: App {
         Self.removeInheritedClaudeNodeOptionsPreload()
         Self.configureGhosttyEnvironment()
         StartupBreadcrumbLog.append("app.init.ghosttyEnvironment.configured")
-        let computerUseRuntimeService = ComputerUseRuntimeService()
-        self.computerUseRuntimeService = computerUseRuntimeService
         _ = KeyboardShortcutSettings.settingsFileStore
         StartupBreadcrumbLog.append("app.init.keyboardShortcuts.loaded")
 
@@ -152,14 +135,7 @@ struct cmuxApp: App {
         let computersService = devices.computers
         let hostSettingsActions = HostSettingsActions(
             configFileURL: configFileURL,
-            computerUseRuntimeService: computerUseRuntimeService,
-            browserDataImportCoordinator: browserDataImportCoordinator,
-            computersActions: devices.settingsActions,
-            runComputerUseOnboardingAction: { startingPoint in
-                AppDelegate.shared?.computerUseUXCoordinator.presentOnboardingFromSettings(
-                    startingAt: startingPoint
-                )
-            }
+            computersActions: devices.settingsActions
         )
         // Load flag overrides, then hide unavailable shortcuts before the
         // Settings search index reads their names.
@@ -171,7 +147,6 @@ struct cmuxApp: App {
             jsonStore: JSONConfigStore(fileURL: configFileURL),
             secretStore: secretStore,
             errorLog: SettingsErrorLog(),
-            accountFlow: authComposition.accountFlow,
             hostActions: hostSettingsActions,
             shortcutDefaultResolver: Self.makeShortcutDefaultResolver()
         )
@@ -225,21 +200,6 @@ struct cmuxApp: App {
         _notificationStore = StateObject(wrappedValue: notificationStore)
         _closedItemHistoryStore = StateObject(wrappedValue: closedItemHistoryStore)
         _sidebarState = StateObject(wrappedValue: sidebarState)
-        let automationEngine = AutomationEngine(
-            workspaceTagsResolver: { workspaceID in
-                // Resolve through the app delegate's live window-context index;
-                // the bootstrap TabManager can be retired when the first real
-                // main window is adopted.
-                guard let manager = AppDelegate.shared?.tabManagerFor(tabId: workspaceID),
-                      let workspace = manager.workspacesById[workspaceID] else {
-                    return []
-                }
-                return workspace.sidebarStatusEntriesInDisplayOrder().flatMap { entry in
-                    [entry.key, entry.value]
-                }
-            }
-        )
-        self.automationEngine = automationEngine
         _historyMenuCoordinator = State(initialValue: historyMenuCoordinator)
         StartupBreadcrumbLog.append("app.init.tabManager.complete")
         // Migrate legacy and old-format socket mode values to the new enum.
@@ -275,10 +235,6 @@ struct cmuxApp: App {
             notificationStore: notificationStore,
             sidebarState: sidebarState,
             settingsRuntime: settingsRuntime,
-            auth: authComposition,
-            automationEngine: automationEngine,
-            browserDataImportCoordinator: browserDataImportCoordinator,
-            computerUseRuntimeService: computerUseRuntimeService,
             devicesRegistry: devicesRegistry,
             computersService: computersService
         )
@@ -456,7 +412,6 @@ struct cmuxApp: App {
                 .onAppear {
 #if DEBUG
                     if ProcessInfo.processInfo.environment["CMUX_UI_TEST_MODE"] == "1" {
-                        AppDelegate.shared?.updateLog.append("ui test: cmuxApp onAppear")
                     }
 #endif
                     bootstrapMainWindowScene()
@@ -515,10 +470,6 @@ struct cmuxApp: App {
                 Button(String(localized: "menu.app.about", defaultValue: "About cmuxlite")) {
                     showAboutPanel()
                 }
-                Button(String(localized: "menu.app.checkForUpdates", defaultValue: "Check for Updates…")) {
-                    appDelegate.checkForUpdates(nil)
-                }
-                InstallUpdateMenuItem(model: appDelegate.updateViewModel, actions: appDelegate)
             }
 
             CommandGroup(replacing: .appTermination) {
@@ -526,33 +477,6 @@ struct cmuxApp: App {
                     AppDelegate.requestApplicationTermination()
                 }
             }
-
-#if DEBUG
-            CommandMenu("Update Pill") {
-                Button("Show Update Pill") {
-                    appDelegate.showUpdatePill(nil)
-                }
-                Button("Show Long Nightly Pill") {
-                    appDelegate.showUpdatePillLongNightly(nil)
-                }
-                Button("Show Loading State") {
-                    appDelegate.showUpdatePillLoading(nil)
-                }
-                Menu("Show Update Error…") {
-                    ForEach(DebugUpdateErrorScenario.allCases, id: \.self) { scenario in
-                        Button(scenario.menuTitle) {
-                            appDelegate.updateViewModel.debugShowUpdateError(scenario)
-                        }
-                    }
-                }
-                Button("Hide Update Pill") {
-                    appDelegate.hideUpdatePill(nil)
-                }
-                Button("Automatic Update Pill") {
-                    appDelegate.clearUpdatePillOverride(nil)
-                }
-            }
-#endif
 
             CommandMenu(String(localized: "menu.notifications.title", defaultValue: "Notifications")) {
                 let snapshot = notificationMenuSnapshot
@@ -613,11 +537,6 @@ struct cmuxApp: App {
                     appDelegate.openDebugScrollbackTab(nil)
                 }
 
-                IrohAndAgentSessionDebugMenuButtons(
-                    openReact: { appDelegate.openDebugAgentSessionReact(nil) },
-                    openSolid: { appDelegate.openDebugAgentSessionSolid(nil) }
-                )
-
                 Button("Open Workspaces for All Workspace Colors") {
                     appDelegate.openDebugColorComparisonWorkspaces(nil)
                 }
@@ -665,25 +584,6 @@ struct cmuxApp: App {
                         )
                     ) {
                         DevWindowDisplayDebugWindowController.shared.show()
-                    }
-                    Button("Feed Preview…") {
-                        FeedPreviewWindowController.shared.show()
-                    }
-                    Button(
-                        String(
-                            localized: "debug.menu.feedTextEditorDebug",
-                            defaultValue: "Feed Text Editor Lab…"
-                        )
-                    ) {
-                        FeedTextEditorDebugWindowController.shared.show()
-                    }
-                    Button(
-                        String(
-                            localized: "debug.menu.feedButtonStyleDebug",
-                            defaultValue: "Feed Button Style Debug…"
-                        )
-                    ) {
-                        FeedButtonStyleDebugWindowController.shared.show()
                     }
                     Button(
                         String(
@@ -785,17 +685,8 @@ struct cmuxApp: App {
 
                 Divider()
 
-                Button(String(localized: "menu.updateLogs.copyUpdateLogs", defaultValue: "Copy Update Logs")) {
-                    appDelegate.copyUpdateLogs(nil)
-                }
                 Button(String(localized: "menu.updateLogs.copyFocusLogs", defaultValue: "Copy Focus Logs")) {
                     appDelegate.copyFocusLogs(nil)
-                }
-
-                Divider()
-
-                Button("Trigger Sentry Test Crash") {
-                    appDelegate.triggerSentryTestCrash(nil)
                 }
             }
 #endif
@@ -1067,18 +958,6 @@ struct cmuxApp: App {
                     NSSound.beep()
                 }
             }
-            splitCommandButton(title: String(localized: "menu.view.toggleReactGrab", defaultValue: "Toggle React Grab"), shortcut: menuShortcut(for: .toggleReactGrab)) {
-                if !performFocusedBrowserAction(.toggleReactGrab) {
-                    NSSound.beep()
-                }
-            }
-            splitCommandButton(title: String(localized: "menu.view.toggleDesignMode", defaultValue: "Toggle Design Mode"), shortcut: menuShortcut(for: .toggleBrowserDesignMode)) {
-                if !performFocusedBrowserAction(
-                    .toggleDesignMode(reason: "viewMenu")
-                ) {
-                    NSSound.beep()
-                }
-            }
             let browserFocusModeMenu = browserFocusModeMenuSnapshot
             Button(browserFocusModeMenu.title) {
                 if !performFocusedBrowserAction(
@@ -1114,13 +993,6 @@ struct cmuxApp: App {
             FilePreviewWordWrapMenu(shortcut: menuShortcut(for: .toggleFileEditorWordWrap), target: { appDelegate.shortcutFocusedSavingTextView(in: NSApp.keyWindow ?? NSApp.mainWindow) })
             Button(String(localized: "menu.view.clearBrowserHistory", defaultValue: "Clear Browser History")) {
                 BrowserHistoryStore.shared.clearHistory()
-            }
-
-            Button(String(localized: "menu.view.importFromBrowser", defaultValue: "Import Browser Data…")) {
-                // Defer modal presentation until after AppKit finishes menu tracking.
-                DispatchQueue.main.async {
-                    browserDataImportCoordinator.presentImportDialog()
-                }
             }
 
             splitCommandButton(title: String(localized: "menu.view.nextWorkspace", defaultValue: "Next Workspace"), shortcut: menuShortcut(for: .nextSidebarTab)) {
@@ -1613,9 +1485,6 @@ struct cmuxApp: App {
         StartupAppearanceDebugWindowController.shared.show()
         MenuBarExtraDebugWindowController.shared.show()
         PDFPreviewChromeDebugWindowController.shared.show()
-        FeedPreviewWindowController.shared.show()
-        FeedTextEditorDebugWindowController.shared.show()
-        FeedButtonStyleDebugWindowController.shared.show()
         BonsplitTabBarDebugWindowController.shared.show()
     }
 #endif
@@ -1906,14 +1775,6 @@ private struct DebugWindowControlsView: View {
                         ) {
                             TabBarBackdropLabWindowController.shared.show()
                         }
-                        Button(
-                            String(
-                                localized: "debug.menu.feedTextEditorDebug",
-                                defaultValue: "Feed Text Editor Lab…"
-                            )
-                        ) {
-                            FeedTextEditorDebugWindowController.shared.show()
-                        }
                         Button("Open All Debug Windows") {
                             DebugWindowControlsWindowController.shared.show()
                             BrowserImportHintDebugWindowController.shared.show()
@@ -1928,7 +1789,6 @@ private struct DebugWindowControlsView: View {
                             MenuBarExtraDebugWindowController.shared.show()
                             PDFPreviewChromeDebugWindowController.shared.show()
                             TabBarBackdropLabWindowController.shared.show()
-                            FeedTextEditorDebugWindowController.shared.show()
                         }
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -2336,11 +2196,6 @@ private struct BrowserImportHintDebugView: View {
                         HStack(spacing: 10) {
                             Button("Open Browser Settings") {
                                 AppDelegate.presentPreferencesWindow(navigationTarget: .browser)
-                            }
-                            Button("Open Import Dialog") {
-                                DispatchQueue.main.async {
-                                    AppDelegate.shared?.browserDataImportCoordinator?.presentImportDialog()
-                                }
                             }
                         }
 

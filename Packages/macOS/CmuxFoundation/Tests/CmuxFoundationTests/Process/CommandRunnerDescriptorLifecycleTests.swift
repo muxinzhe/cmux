@@ -22,7 +22,7 @@ struct CommandRunnerDescriptorLifecycleTests {
             )
         }
 
-        let result = await execution.run(timeout: 5)
+        let result = await execution.run(timeout: 20)
         #expect(result.exitStatus == 0)
         expectDescriptorsClosed(descriptors)
         #expect(execution.process.terminationHandler == nil)

@@ -58,7 +58,6 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
     private var portButtons: [SidebarRowLinkButton] = []
     private let panelsToggleButton = NSButton()
     private let panelsSection = SidebarWorkspaceRowPanelsSection()
-    private let checklistSection = SidebarRowChecklistSection()
     /// Presents the legacy SwiftUI `SidebarWorkspaceStatusPopover` from the
     /// manual status glyph (min width 200, max height 400, below the glyph).
     private let statusPopoverPresenter = SidebarRowSwiftUIPopoverPresenter()
@@ -202,7 +201,7 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
     /// controls act without activating the row,
     /// exactly like their legacy SwiftUI Buttons).
     func selectionPreviewShouldIgnore(_ hitView: NSView) -> Bool {
-        for control in [closeButton, statusGlyphButton, checklistSection] {
+        for control in [closeButton, statusGlyphButton] {
             if hitView === control || hitView.isDescendant(of: control) {
                 return true
             }
@@ -377,7 +376,6 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         panelsToggleButton.isHidden = true
         contentContainer.addSubview(panelsToggleButton)
         contentContainer.addSubview(panelsSection)
-        contentContainer.addSubview(checklistSection)
         statusPopoverPresenter.minWidth = 200
         statusPopoverPresenter.maxHeight = 400
 
@@ -434,9 +432,6 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
                 postUpdateActions.append { commitRename(title) }
             }
             removeInlineRenameSession()
-        }
-        if let checklistAction = checklistSection.detachPresentation(commitEdits: commitEdits) {
-            postUpdateActions.append(checklistAction)
         }
         if statusPopoverPresenter.isShown {
             statusPopoverPresenter.close()
@@ -738,9 +733,6 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         configureBranchDirectory(model: model, palette: palette)
         configurePullRequestsAndPorts(model: model, palette: palette)
         configurePanelsSection(model: model, palette: palette)
-        if let actions {
-            checklistSection.configure(model: model, palette: palette, actions: actions)
-        }
 
         // Hint pill + indicators + dim/drag
         hintPill.configure(
@@ -1255,7 +1247,10 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         // `selectText(_:)` after focus restarts the field-editor session and
         // synchronously commits the untouched title (#9495).
         contentContainer.addSubview(session.field)
-        SidebarRowChecklistFieldBridge.clearFieldEditorBackground(session.field)
+        if let editor = session.field.currentEditor() as? NSTextView {
+            editor.drawsBackground = false
+            editor.enclosingScrollView?.drawsBackground = false
+        }
 #if DEBUG
         cmuxDebugLog(
             "sidebar.row.beginInlineRename tookFocus=\(session.field.currentEditor() != nil ? 1 : 0) window=\(window == nil ? 0 : 1)"
@@ -1575,24 +1570,6 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
                 lineHeight = max(lineHeight, size.height)
             }
             y += lineHeight
-        }
-
-        if !checklistSection.isHidden {
-            let height = checklistSection.measuredHeight(width: contentWidth)
-            if height > 0 {
-                y += spacing
-                if apply { checklistSection.frame = NSRect(x: leading, y: y, width: contentWidth, height: height) }
-                y += height
-            } else if apply {
-                // Anchor-only mount (zero-item popover style): the section
-                // stays mounted so the open checklist popover keeps its
-                // anchor, but it must not reserve any row height — opening
-                // the first-item popover previously nudged the row taller.
-                // 1pt tall (overlapping the row's bottom padding, drawing
-                // nothing): a zero-height view has an empty visibleRect,
-                // which NSPopover can refuse to anchor to.
-                checklistSection.frame = NSRect(x: leading, y: y, width: contentWidth, height: 1)
-            }
         }
 
         let headerBottomY = y

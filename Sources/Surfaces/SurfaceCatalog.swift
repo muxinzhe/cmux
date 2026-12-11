@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
 import Observation
@@ -50,17 +49,6 @@ final class SurfaceCatalog {
     var activeDisplayCreations: Set<SurfaceMachineID> = []
     /// Remote rename intents shared by all local windows.
     let cloudRenameCoordinator = CloudRenameCoordinator()
-    let cloudWorkspaceProjectionCoordinator: CloudWorkspaceProjectionCoordinator
-    /// Writes native Cloud arrangements back to the machine's layout document.
-    let cloudWorkspaceLayoutSyncCoordinator = CloudWorkspaceLayoutSyncCoordinator()
-    /// Optimistic Cloud workspace deletes are catalog state so every sidebar and
-    /// socket reader sees the same pending/tombstoned tree.
-    let cloudWorkspaceDeletionLedger = CloudWorkspaceDeletionLedger()
-    /// Resolves local workspace owners for cloud rename write-through. The app installs
-    /// its live environment at the composition root; tests keep the no-op environment.
-    /// Keeps a mirrored local workspace's panes and its machine workspace's tabs in step.
-    private(set) var cloudWorkspaceRenameService: CloudWorkspaceRenameService
-    private(set) var cloudPlacementCoordinator: CloudPlacementCoordinator
     /// Materializations are asynchronous, so actor reentrancy can otherwise let two callers
     /// pass the reuse check before either provider has returned a projection.
     private var inFlightProjects: [MaterializationKey: SurfaceProjectionMaterialization] = [:]
@@ -86,10 +74,7 @@ final class SurfaceCatalog {
         retiredMaterializationRetention: Duration = SurfaceCatalog.defaultRetiredMaterializationRetention,
         completedMaterializationRetention: Duration = SurfaceCatalog.defaultCompletedMaterializationRetention,
         maximumTrackedMaterializations: Int = SurfaceCatalog.defaultMaximumTrackedMaterializations,
-        materializationClock: any Clock<Duration> = ContinuousClock(),
-        cloudWorkspaceRenameService: CloudWorkspaceRenameService = CloudWorkspaceRenameService(),
-        cloudPlacementCoordinator: CloudPlacementCoordinator? = nil,
-        cloudWorkspaceProjectionCoordinator: CloudWorkspaceProjectionCoordinator? = nil
+        materializationClock: any Clock<Duration> = ContinuousClock()
     ) {
         precondition(abandonedMaterializationTimeout > .zero)
         precondition(retiredMaterializationRetention > .zero)
@@ -100,54 +85,16 @@ final class SurfaceCatalog {
         self.completedMaterializationRetention = completedMaterializationRetention
         self.maximumTrackedMaterializations = maximumTrackedMaterializations
         self.materializationClock = materializationClock
-        self.cloudWorkspaceRenameService = cloudWorkspaceRenameService
-        self.cloudPlacementCoordinator = cloudPlacementCoordinator ?? CloudPlacementCoordinator()
-        self.cloudWorkspaceProjectionCoordinator = cloudWorkspaceProjectionCoordinator ?? CloudWorkspaceProjectionCoordinator(
-            environment: .init(workspaces: cloudWorkspaceRenameService.environment)
-        )
-        // A pending rename is visible in the snapshot the moment it is admitted
-        // and gone the moment it fails; local pane and workspace titles keep
-        // their own provenance rules and follow the accepted graph.
         cloudRenameCoordinator.onPendingNamesChanged = { [weak self] machine in
             self?.reconcileDeviceNames(on: machine)
             self?.notifyChange(for: machine)
         }
     }
 
-    /// Installs the app-owned cloud rename service once the composition root can provide
-    /// workspace and tab-manager lookups. The catalog retains ownership after install.
-    func installCloudWorkspaceRenameService(_ service: CloudWorkspaceRenameService) {
-        cloudWorkspaceRenameService = service
-        cloudWorkspaceProjectionCoordinator.environment = .init(workspaces: service.environment)
-        cloudPlacementCoordinator = CloudPlacementCoordinator(
-            binding: { service.environment.workspace($0)?.cloudVMBinding },
-            workspaceExists: { [weak self] machine, remoteWorkspaceID in
-                guard let self, let state = self.cloudStates[machine],
-                      (self.cloudStateObservations[machine] ?? .current).freshness == .current,
-                      state.cursor != nil, state.document.containsCollection("workspaces") else { return nil }
-                return state.workspaceIDs.contains(remoteWorkspaceID)
-            },
-            reportFailure: { projection, error in
-                service.environment.workspace(projection.workspaceID)?.presentCloudPlacementFailure(error, machine: projection.resource.machine)
-            }
-        )
-    }
-
-    /// Reconciles a local workspace binding from its exact cloud projections.
-    func reconcileCloudWorkspaceBinding(localWorkspaceID: UUID) {
-        cloudWorkspaceRenameService.reconcileBinding(
-            localWorkspaceID: localWorkspaceID,
-            catalog: self
-        )
-        requestCloudWorkspaceProjection(localWorkspaceID)
-        updateCloudDirectoryMetadata(localWorkspaceID: localWorkspaceID)
-    }
-
     // MARK: Providers
     func register(_ provider: any SurfaceProvider) {
         if let previous = providers[provider.machine], previous !== provider {
             cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != provider.machine }
-            cloudWorkspaceProjectionCoordinator.cancel(machine: provider.machine)
             let inFlightKeys = inFlightProjects.keys.filter { $0.machine == provider.machine }
             for key in inFlightKeys {
                 cancelInFlightProject(key, error: SurfaceCatalogError.unknownResource(key.resource))
@@ -155,9 +102,6 @@ final class SurfaceCatalog {
         }
         providers[provider.machine] = provider
         machines[provider.machine] = machineInfoPreservingCanonicalCloudState(provider.info)
-        if cloudStates[provider.machine] != nil {
-            cloudWorkspaceProjectionCoordinator.request(machine: provider.machine, catalog: self)
-        }
         notifyChange(for: provider.machine)
     }
 
@@ -166,7 +110,6 @@ final class SurfaceCatalog {
         for key in inFlightKeys {
             cancelInFlightProject(key, error: SurfaceCatalogError.unknownResource(key.resource))
         }
-        cloudWorkspaceDeletionLedger.remove(machine: machine)
         providers[machine] = nil
         cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != machine }
         machines[machine] = nil
@@ -174,15 +117,9 @@ final class SurfaceCatalog {
         resourceIDsByMachine[machine] = nil
         syncCloudTerminalTabIcons(on: machine)
         pendingRestoredProjections.remove(machine: machine)
-        cloudWorkspaceProjectionCoordinator.cancel(machine: machine)
         cloudStates[machine] = nil
         cloudStateObservations[machine] = nil
         projections = projections.filter { $0.resource.machine != machine }
-        // Drop the workspace's device provenance only after removing the
-        // projections that establish ownership. A transport disconnect keeps
-        // the provider registered and therefore retains the desktop badge;
-        // unregister means access ended and clears it.
-        updateCloudDirectoryMetadata(on: machine)
         projectionVersions[machine] = nil
         notifyChange(for: machine)
     }
@@ -238,11 +175,25 @@ final class SurfaceCatalog {
     /// tree, socket, CLI, and local projection paths one ordering and pending-intent
     /// policy.
     func renameRemoteWorkspace(on machine: SurfaceMachineID, id: String, name: String) async throws {
-        try await enqueueRemoteWorkspaceRename(on: machine, id: id, name: name).value
+        guard let provider = providers[machine] else {
+            throw SurfaceCatalogError.noProvider(machine)
+        }
+        let key = CloudRenameCoordinator.Key.workspace(machine: machine, id: id)
+        let task = cloudRenameCoordinator.enqueue(key: key, pendingName: name) {
+            try await provider.renameRemoteWorkspace(id: id, name: name)
+        }
+        try await task.value
     }
 
     func renameRemoteTab(on machine: SurfaceMachineID, id: String, name: String) async throws {
-        try await enqueueRemoteTabRename(on: machine, id: id, name: name).value
+        guard let provider = providers[machine] else {
+            throw SurfaceCatalogError.noProvider(machine)
+        }
+        let key = CloudRenameCoordinator.Key.tab(machine: machine, id: id)
+        let task = cloudRenameCoordinator.enqueue(key: key, pendingName: name) {
+            try await provider.renameRemoteTab(id: id, name: name)
+        }
+        try await task.value
     }
 
     func renameTerminal(on machine: SurfaceMachineID, id: SurfaceResourceID, name: String) async throws {
@@ -275,16 +226,7 @@ final class SurfaceCatalog {
         if let info { machines[machine] = machineInfoPreservingCanonicalCloudState(info) }
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: machine)
         syncCloudTerminalTabIcons(on: machine)
-        updateCloudDirectoryMetadata(on: machine)
         reconcileDeviceNames(on: machine)
-        if let state = cloudStates[machine] {
-            cloudWorkspaceRenameService.reconcileRemoteState(
-                machine: machine,
-                state: state,
-                catalog: self,
-                observation: cloudStateObservations[machine] ?? .current
-            )
-        }
         notifyChange(for: machine)
         if !restoredProjectionIDs.isEmpty { providers[machine]?.projectionsRestored(resources: restoredProjectionIDs) }
         return true
@@ -298,11 +240,6 @@ final class SurfaceCatalog {
         resourceIDsByMachine[resource.machine, default: []].insert(resource.id)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: resource.machine)
         syncCloudTerminalTabIcons(on: resource.machine, affected: [resource.id])
-        // Incremental cloud graph updates can be the first place a projected
-        // terminal (and its cwd) becomes visible. Keep the local workspace's
-        // machine label and directory projection in sync with the same
-        // authoritative resource update used by full snapshots.
-        updateCloudDirectoryMetadata(on: resource.machine, affectedResourceIDs: [resource.id])
         notifyChange(for: resource.machine)
         if !restoredProjectionIDs.isEmpty { providers[resource.machine]?.projectionsRestored(resources: restoredProjectionIDs) }
     }
@@ -316,7 +253,6 @@ final class SurfaceCatalog {
             resourceIDsByMachine[id.machine] = nil
         }
         syncCloudTerminalTabIcons(on: id.machine, affected: [id])
-        updateCloudDirectoryMetadata(on: id.machine, affectedResourceIDs: [id])
         notifyChange(for: id.machine)
     }
 
@@ -325,7 +261,6 @@ final class SurfaceCatalog {
     func admitMachineCreationReceipt(_ info: SurfaceMachineInfo) {
         guard !info.id.isLocal, machines[info.id] == nil else { return }
         machines[info.id] = info
-        updateCloudDirectoryMetadata(on: info.id)
         notifyChange(for: info.id)
     }
 
@@ -333,7 +268,6 @@ final class SurfaceCatalog {
     func updateMachine(_ info: SurfaceMachineInfo, from source: (any SurfaceProvider)? = nil) {
         guard accepts(writeFor: info.id, from: source) else { return }
         machines[info.id] = machineInfoPreservingCanonicalCloudState(info)
-        updateCloudDirectoryMetadata(on: info.id)
         notifyChange(for: info.id)
     }
 
@@ -358,7 +292,6 @@ final class SurfaceCatalog {
             precondition(info.id == machine, "machine info and stale machine disagree")
             machines[machine] = machineInfoPreservingCanonicalCloudState(info)
         }
-        updateCloudDirectoryMetadata(on: machine)
         notifyChange(for: machine)
     }
 
@@ -460,16 +393,11 @@ final class SurfaceCatalog {
         // canonical resource map.
         rebuildResourceIndex(for: state.machine)
 
-        let freshnessChanged = cloudStateObservations[state.machine]?.freshness != observation.freshness
         cloudStates[state.machine] = state
         cloudStateObservations[state.machine] = observation
-        if observation.freshness == .current {
-            cloudWorkspaceDeletionLedger.reconcile(state)
-        }
         machines[state.machine] = machineInfoPreservingCanonicalCloudState(info, state: state)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: state.machine)
         syncCloudTerminalTabIcons(on: state.machine, affected: changed)
-        updateCloudDirectoryMetadata(on: state.machine, affectedResourceIDs: freshnessChanged ? nil : affectedResourceIDs)
         notifyChange(for: state.machine)
         if !restoredProjectionIDs.isEmpty { providers[state.machine]?.projectionsRestored(resources: restoredProjectionIDs) }
         return changed
@@ -506,13 +434,9 @@ final class SurfaceCatalog {
         rebuildResourceIndex(for: state.machine)
         cloudStates[state.machine] = state
         cloudStateObservations[state.machine] = observation
-        if observation.freshness == .current {
-            cloudWorkspaceDeletionLedger.reconcile(state)
-        }
         machines[state.machine] = machineInfoPreservingCanonicalCloudState(info, state: state)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: state.machine)
         syncCloudTerminalTabIcons(on: state.machine, affected: changed)
-        updateCloudDirectoryMetadata(on: state.machine)
         notifyChange(for: state.machine)
         if !restoredProjectionIDs.isEmpty { providers[state.machine]?.projectionsRestored(resources: restoredProjectionIDs) }
         return changed
@@ -522,7 +446,6 @@ final class SurfaceCatalog {
         let removedState = cloudStates.removeValue(forKey: machine) != nil
         let removedObservation = cloudStateObservations.removeValue(forKey: machine) != nil
         guard removedState || removedObservation else { return }
-        updateCloudDirectoryMetadata(on: machine)
         notifyChange(for: machine)
     }
 
@@ -560,7 +483,6 @@ final class SurfaceCatalog {
         machines[machine] = machineInfoPreservingCanonicalCloudState(info)
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: machine)
         syncCloudTerminalTabIcons(on: machine)
-        updateCloudDirectoryMetadata(on: machine)
         notifyChange(for: machine)
         if !restoredProjectionIDs.isEmpty { providers[machine]?.projectionsRestored(resources: restoredProjectionIDs) }
     }
@@ -610,13 +532,9 @@ final class SurfaceCatalog {
     /// Desktop row uses this so "open this workspace's screen" never teleports to a
     /// different workspace's VNC pane. Nil keeps the global open-or-focus jump.
     @discardableResult
-    func project(_ id: SurfaceResourceID, into destination: SurfaceDestination, focus: Bool = true, reuseExisting: Bool = true, reuseInWorkspace: UUID? = nil, remoteView: SurfaceRemoteView? = nil, adopting reservation: CloudTerminalPaneReservation? = nil) async throws -> (projection: SurfaceProjection, reused: Bool) {
-        if isDeletingCloudResource(id, remoteWorkspaceID: remoteView?.workspace.id) { throw CancellationError() }
+    func project(_ id: SurfaceResourceID, into destination: SurfaceDestination, focus: Bool = true, reuseExisting: Bool = true, reuseInWorkspace: UUID? = nil, remoteView: SurfaceRemoteView? = nil) async throws -> (projection: SurfaceProjection, reused: Bool) {
         try validateOwnership(of: [id], at: destination)
-        let scope = beginProjectionMutation(for: [id])
-        defer { endProjectionMutation(scope) }
-        guard let knownResource = resources[id] else { throw SurfaceCatalogError.unknownResource(id) }
-        let resource = resourceForPresentation(knownResource)
+        guard let resource = resources[id] else { throw SurfaceCatalogError.unknownResource(id) }
         // Resolve the opaque tab id against the current graph before any async
         // provider work. A stale view must fail, never silently attach to a
         // different placement after a concurrent daemon update.
@@ -663,8 +581,7 @@ final class SurfaceCatalog {
                     provider: provider,
                     destination: destination,
                     focus: focus,
-                    waiterID: waiterID,
-                    adopting: reservation
+                    waiterID: waiterID
                 )
             } onCancel: { [weak self] in
                 guard let self else { return }
@@ -681,10 +598,9 @@ final class SurfaceCatalog {
             )
         }
 
-        let projection = try await provider.materializeValidated(resource, remoteView: resolvedRemoteView, at: destination, focus: focus, adopting: reservation)
+        let projection = try await provider.materialize(resource, remoteView: resolvedRemoteView, at: destination, focus: focus)
         try validateMaterializationOwnership(projection, provider: provider)
-        guard !Task.isCancelled, providers[id.machine] === provider,
-              !isDeletingCloudResource(id, remoteWorkspaceID: resolvedRemoteView?.workspace.id) else {
+        guard !Task.isCancelled, providers[id.machine] === provider else {
             provider.discardMaterialization(projection)
             throw CancellationError()
         }
@@ -719,8 +635,7 @@ final class SurfaceCatalog {
         provider: any SurfaceProvider,
         destination: SurfaceDestination,
         focus: Bool,
-        waiterID: UUID,
-        adopting reservation: CloudTerminalPaneReservation? = nil
+        waiterID: UUID
     ) async throws -> SurfaceProjectionMaterialization.Result {
         try await withCheckedThrowingContinuation { continuation in
             guard !Task.isCancelled else {
@@ -757,7 +672,7 @@ final class SurfaceCatalog {
             let task = Task { @MainActor [weak self] in
                 do {
                     try self?.validateOwnership(of: [id], at: destination)
-                    let projection = try await provider.materializeValidated(resource, remoteView: remoteView, at: destination, focus: focus, adopting: reservation)
+                    let projection = try await provider.materialize(resource, remoteView: remoteView, at: destination, focus: focus)
                     try self?.validateMaterializationOwnership(projection, provider: provider)
                     self?.finishInFlightProject(key, token: token, provider: provider, result: .success(projection))
                 } catch {
@@ -803,12 +718,6 @@ final class SurfaceCatalog {
             guard !inFlight.abandoned else {
                 inFlightProjects[key] = nil
                 cleanupMaterialization(projection, from: inFlight.provider)
-                return
-            }
-            if isDeletingCloudResource(id, remoteWorkspaceID: projection.remoteWorkspaceID) {
-                inFlightProjects[key] = nil
-                cleanupMaterialization(projection, from: inFlight.provider)
-                resume(inFlight.waiters, throwing: CancellationError())
                 return
             }
             guard resources[id] != nil else {
@@ -1145,29 +1054,20 @@ final class SurfaceCatalog {
     }
 
     func recordCloudProjection(_ projection: SurfaceProjection) {
-        let resolved = projection.remoteWorkspaceID == nil
-            ? cloudPlacementCoordinator.projectionInCurrentWorkspace(projection)
-            : projection
-        insertSupersedingLocalPlaceholder(resolved)
-        guard resolved.isLocalWorkspaceView else { return }
-        cloudPlacementCoordinator.projectionDidMove(resolved, catalog: self)
+        insertSupersedingLocalPlaceholder(projection)
     }
 
     func recordMaterializedProjection(_ projection: SurfaceProjection) {
         record(projection)
-        replayMaterializedCloudPlacement(projection)
     }
 
     func replayMaterializedCloudPlacement(_ projection: SurfaceProjection) {
-        guard !projection.isLocalWorkspaceView else { return }
-        cloudPlacementCoordinator.projectionDidMove(projection, catalog: self)
+        _ = projection
     }
 
     func record(_ projection: SurfaceProjection) {
         consumePendingProjectionIfMaterialized(projection)
         recordCloudProjection(projection)
-        reconcileCloudWorkspaceBinding(localWorkspaceID: projection.workspaceID)
-        reconcileCloudProjection(projection)
         syncCloudTerminalTabIcon(projection)
         notifyChange(for: projection.resource.machine)
     }
@@ -1187,9 +1087,6 @@ final class SurfaceCatalog {
         let view = exactView ?? (views?.count == 1 ? views?.first : nil)
         let savedWorkspace = views == nil ? previous.remoteWorkspaceID : nil
         let savedTab = views == nil ? previous.remoteTabID : nil
-        if let remotePlacement {
-            cloudPlacementCoordinator.confirmPlacement(remotePlacement, on: previous.resource.machine)
-        }
         endProjections(panelID: previous.panelID, reason: .replaced)
         record(SurfaceProjection(
             resource: previous.resource,
@@ -1250,7 +1147,6 @@ final class SurfaceCatalog {
         projections.subtract(ended)
         for projection in ended {
             let endReason = projectionEndReasons[panelID] ?? reason
-            cloudPlacementCoordinator.projectionDidEnd(projection, reason: endReason, catalog: self)
             providers[projection.resource.machine]?.projectionDidEnd(projection, reason: endReason)
         }
         for projection in ended { notifyChange(for: projection.resource.machine) }
@@ -1258,20 +1154,17 @@ final class SurfaceCatalog {
     }
 
     func moveProjections(panelID: UUID, to workspaceID: UUID) {
-        let pendingBefore = pendingRestoredProjections.projection(forPanel: panelID); let movedPending = pendingRestoredProjections.move(panelID: panelID, to: workspaceID); if movedPending, let oldWorkspace = pendingBefore?.workspaceID, oldWorkspace != workspaceID { reconcileCloudWorkspaceBinding(localWorkspaceID: oldWorkspace) }
+        let pendingBefore = pendingRestoredProjections.projection(forPanel: panelID)
+        let movedPending = pendingRestoredProjections.move(panelID: panelID, to: workspaceID)
         let moved = projections.filter { $0.panelID == panelID && $0.workspaceID != workspaceID }
         guard !moved.isEmpty || movedPending else { return }
         projections.subtract(moved)
         for var projection in moved {
             projection.workspaceID = workspaceID
-            projection = cloudPlacementCoordinator.projectionInCurrentWorkspace(projection)
             projections.insert(projection)
         }
-        reconcileCloudWorkspaceBinding(localWorkspaceID: workspaceID)
-        for projection in projections where projection.panelID == panelID {
-            cloudPlacementCoordinator.projectionDidMove(projection, catalog: self)
-        }
-        for projection in moved { notifyChange(for: projection.resource.machine) }; if movedPending, let machine = pendingBefore?.resource.machine { notifyChange(for: machine) }
+        for projection in moved { notifyChange(for: projection.resource.machine) }
+        if movedPending, let machine = pendingBefore?.resource.machine { notifyChange(for: machine) }
     }
 
     /// Applies one accepted graph's coordinate changes in O(changed projections).
@@ -1335,7 +1228,6 @@ final class SurfaceCatalog {
         next.remove(projection)
         next.insert(updated)
         projections = next
-        reconcileCloudWorkspaceBinding(localWorkspaceID: updated.workspaceID)
         notifyChange(for: updated.resource.machine)
         return updated
     }
@@ -1389,12 +1281,17 @@ final class SurfaceCatalog {
             if resources[record.resource] != nil {
                 wokenMachines.insert(record.resource.machine)
                 pendingRestoredProjections.remove(panelID: record.panelID)
-                recordCloudProjection(cloudPlacementCoordinator.restoredProjection(record, workspaceID: workspaceID))
+                recordCloudProjection(SurfaceProjection(
+                    resource: record.resource,
+                    workspaceID: workspaceID,
+                    panelID: record.panelID,
+                    remoteWorkspaceID: record.remoteWorkspaceID,
+                    remoteTabID: record.remoteTabID
+                ))
             } else {
                 pendingRestoredProjections.stage(record, workspaceID: workspaceID)
             }
         }
-        reconcileCloudWorkspaceBinding(localWorkspaceID: workspaceID)
         for record in records {
             notifyChange(for: record.resource.machine)
         }
@@ -1454,13 +1351,11 @@ final class SurfaceCatalog {
             isAllowed: canRestoreProjection
         )
         for projection in resolved {
-            recordCloudProjection(cloudPlacementCoordinator.resolvingLocalPreviewMembership(projection))
+            recordCloudProjection(projection)
             resolvedWorkspaceIDs.insert(projection.workspaceID)
             resolvedResourceIDs.insert(projection.resource)
         }
-        for workspaceID in resolvedWorkspaceIDs {
-            reconcileCloudWorkspaceBinding(localWorkspaceID: workspaceID)
-        }
+        _ = resolvedWorkspaceIDs
         return resolvedResourceIDs
     }
 

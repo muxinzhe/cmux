@@ -99,7 +99,7 @@ class RequiredSourceRootMissingError(RuntimeError):
 # spelling.
 ALLOWANCES = (
     Allowance(
-        "Sources/AppDelegate.swift",
+        "Sources/App/AppDelegate.swift",
         "timeoutWorkItem",
         "DispatchWorkItem?",
         "local:AppDelegate.waitForDebugStressCondition",
@@ -107,7 +107,7 @@ ALLOWANCES = (
         "function-local, single-shot debug stress deadline",
     ),
     Allowance(
-        "Sources/AppDelegate.swift",
+        "Sources/App/AppDelegate.swift",
         "timeoutWorkItem",
         "DispatchWorkItem?",
         "local:AppDelegate.publishMultiWindowNotificationSocketStateIfNeeded",
@@ -115,7 +115,7 @@ ALLOWANCES = (
         "function-local, single-shot UI-test deadline",
     ),
     Allowance(
-        "Sources/TabManager.swift",
+        "Sources/Workspace/TabManager.swift",
         "timeoutWork",
         "DispatchWorkItem?",
         "local:TabManager.setupChildExitKeyboardUITestIfNeeded",

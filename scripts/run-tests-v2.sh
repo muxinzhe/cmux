@@ -88,7 +88,7 @@ import time
 import os
 import sys
 
-sys.path.insert(0, os.path.join(os.getcwd(), "tests_v2"))
+sys.path.insert(0, os.path.join(os.getcwd(), "Tests", "Integration"))
 from cmux import cmux  # type: ignore
 
 deadline = time.time() + 30.0
@@ -230,7 +230,7 @@ run_test_with_retry() {
 
 echo "== tests (v2) =="
 fail=0
-for f in tests_v2/test_*.py; do
+for f in Tests/Integration/test_*.py; do
   base=$(basename "$f")
   if [ "$base" = "test_ctrl_interactive.py" ]; then
     echo "SKIP $f"

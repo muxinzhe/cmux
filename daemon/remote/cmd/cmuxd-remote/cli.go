@@ -161,19 +161,9 @@ doneFlags:
 		socketPath = readSocketAddrFile()
 		refreshAddr = readSocketAddrFile
 	}
-	if socketPath == "" {
-		socketPath = defaultCloudCLIBridgeSocketIfExists()
-	}
-	// Agent entrypoints fail open: without a relay they launch or answer
-	// normally instead of blocking Claude.
-	switch cmdName {
-	case "claude-wrapper":
-		return runClaudeWrapper(socketPath, cmdArgs, refreshAddr)
-	case "claude-hook":
-		if len(cmdArgs) > 0 && (cmdArgs[0] == "install" || cmdArgs[0] == "uninstall") {
-			return runClaudeHookInstall(cmdArgs, os.Stdout, os.Stderr)
-		}
-		return runClaudeHookRelay(socketPath, cmdArgs, refreshAddr, os.Stdin, os.Stdout)
+	if cmdName == "claude-hook" {
+		fmt.Println("{}")
+		return 0
 	}
 	if socketPath == "" {
 		fmt.Fprintln(os.Stderr, "cmux: no relay connection is configured; reconnect this SSH workspace or provide --socket")
@@ -211,25 +201,6 @@ doneFlags:
 		}
 		fmt.Fprintln(os.Stderr, "cmux workspace: only the \"group\" subcommand is supported here. Use list-workspaces, new-workspace, close-workspace, or select-workspace for workspace operations.")
 		return 2
-	}
-
-	// Agent launch commands
-	if cmdName == "claude-teams" {
-		return runClaudeTeamsRelay(socketPath, cmdArgs, refreshAddr)
-	}
-	if cmdName == "omo" {
-		return runOMORelay(socketPath, cmdArgs, refreshAddr)
-	}
-	if cmdName == "omx" {
-		return runOMXRelay(socketPath, cmdArgs, refreshAddr)
-	}
-	if cmdName == "omc" {
-		return runOMCRelay(socketPath, cmdArgs, refreshAddr)
-	}
-
-	// Tmux compatibility layer (used by agent shims)
-	if cmdName == "__tmux-compat" {
-		return runTmuxCompat(socketPath, cmdArgs, refreshAddr)
 	}
 
 	spec, ok := commandIndex[cmdName]
@@ -1411,8 +1382,7 @@ func cliUsage() {
 	fmt.Fprintln(os.Stderr, "  browser <sub>             Browser commands through the local cmux browser relay")
 	fmt.Fprintln(os.Stderr, "  claude-teams [args...]    Launch Claude Code in teammate mode")
 	fmt.Fprintln(os.Stderr, "  claude-wrapper [args...]  Launch the agent with cmux status hooks")
-	fmt.Fprintln(os.Stderr, "  claude-hook <event>       Forward an agent hook event to cmux")
-	fmt.Fprintln(os.Stderr, "  claude-hook install|uninstall [--settings-file <path>]")
+	fmt.Fprintln(os.Stderr, "")
 	fmt.Fprintln(os.Stderr, "                            Add or remove cmux status hooks in the agent's user settings")
 	fmt.Fprintln(os.Stderr, "  omo [args...]             Launch OpenCode with cmux integration")
 	fmt.Fprintln(os.Stderr, "  omx [args...]             Launch Oh My Codex with cmux integration")

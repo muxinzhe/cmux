@@ -36,10 +36,23 @@ import Testing
         #expect(WindowScreenshotRequest.Format.jpeg.preferredFileExtension == "jpg")
     }
 
+    private func captureFailure<T>(_ body: () throws -> T) -> WindowScreenshotRequest.Failure? {
+        do {
+            _ = try body()
+            Issue.record("Expected WindowScreenshotRequest.Failure")
+            return nil
+        } catch let failure as WindowScreenshotRequest.Failure {
+            return failure
+        } catch {
+            Issue.record("Unexpected error: \(error)")
+            return nil
+        }
+    }
+
     @Test func aPathMustNameTheFormatItWillHold() throws {
         // A .png full of JPEG bytes is a file every later tool misreads, so the
         // mismatch is refused rather than silently renamed.
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["format": "jpeg", "out": "/tmp/shot.png"])
         }
         #expect(failure == .outputExtensionMismatch(path: "/tmp/shot.png", format: .jpeg))
@@ -47,14 +60,14 @@ import Testing
     }
 
     @Test func aRelativePathIsRefusedBecauseTheAppIsNotInTheCallersDirectory() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["out": "shot.png"])
         }
         #expect(failure == .outputPathNotAbsolute("shot.png"))
     }
 
     @Test func anUnknownFormatListsTheOnesThatWork() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["format": "webp"])
         }
         #expect(failure == .unknownFormat("webp"))
@@ -93,7 +106,7 @@ import Testing
     }
 
     @Test func anOutOfRangeValueNamesItsLimits() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["max_width": 32])
         }
         #expect(failure?.message == "max_width must be between 64 and 8192")
@@ -118,7 +131,7 @@ import Testing
     }
 
     @Test func aHugeNumberIsOutOfRangeRatherThanATrap() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["max_width": 1e30])
         }
         #expect(failure?.message == "max_width must be between 64 and 8192")
@@ -126,7 +139,7 @@ import Testing
 
     @Test func fractionalMaximumWidthsAreRejectedInsteadOfRounded() {
         for value: Any in [799.5, "799.5"] {
-            let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+            let failure = captureFailure {
                 try WindowScreenshotRequest.make(params: ["max_width": value])
             }
             #expect(failure?.message == "max_width must be a whole number between 64 and 8192")
@@ -134,7 +147,7 @@ import Testing
     }
 
     @Test func nonNumbersAreRefusedByName() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["quality": "sharp"])
         }
         #expect(failure == .notANumber(field: "quality"))
@@ -158,7 +171,7 @@ import Testing
     }
 
     @Test func aRegionTooSmallToSeeIsRefused() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["region": "0,0,4,4"])
         }
         #expect(failure == .regionTooSmall)
@@ -175,7 +188,7 @@ import Testing
     }
 
     @Test func aMalformedRegionQuotesWhatWasGiven() throws {
-        let failure = #expect(throws: WindowScreenshotRequest.Failure.self) {
+        let failure = captureFailure {
             try WindowScreenshotRequest.make(params: ["region": "10,20,300"])
         }
         #expect(failure == .malformedRegion("10,20,300"))

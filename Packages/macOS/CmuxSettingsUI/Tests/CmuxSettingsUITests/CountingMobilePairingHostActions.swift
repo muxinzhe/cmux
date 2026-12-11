@@ -4,21 +4,16 @@ import Foundation
 
 @MainActor
 final class CountingMobilePairingHostActions: SettingsHostActions {
-    var statusReads = 0
-    var streamCreations = 0
     var desktopStatusReads = 0
     var desktopStreamCreations = 0
     var desktopRefreshes = 0
     var desktopStatus: DesktopNotificationAuthorizationState = .unknown
 
-    private let stream: AsyncStream<MobilePairingStatusSnapshot>
     private let desktopStream: AsyncStream<DesktopNotificationAuthorizationState>
 
     init(
-        stream: AsyncStream<MobilePairingStatusSnapshot>,
         desktopStream: AsyncStream<DesktopNotificationAuthorizationState> = AsyncStream { $0.finish() }
     ) {
-        self.stream = stream
         self.desktopStream = desktopStream
     }
 
@@ -32,16 +27,6 @@ final class CountingMobilePairingHostActions: SettingsHostActions {
     func requestNotificationAuthorization() {}
     func openTerminalConfigWindow() {}
     func previewNotificationSound(value: String, customFilePath: String) {}
-
-    func mobilePairingStatus() -> MobilePairingStatusSnapshot? {
-        statusReads += 1
-        return nil
-    }
-
-    func mobilePairingStatusUpdates() -> AsyncStream<MobilePairingStatusSnapshot> {
-        streamCreations += 1
-        return stream
-    }
 
     func desktopNotificationAuthorizationStatus() -> DesktopNotificationAuthorizationState {
         desktopStatusReads += 1

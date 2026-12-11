@@ -24,6 +24,16 @@ private struct NeverDirectoryProbe: GitReferenceStorageProbing {
     /// responsiveness bound, which a contended test host cannot guarantee.
     private static let realGitWallTime: TimeInterval = 120
 
+    private static let systemGitSupportsReftable: Bool = {
+        let dir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-reftable-probe-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: dir) }
+        guard let fixture = try? WorkspaceChangesGitRepositoryFixture(initializeRepository: false) else {
+            return false
+        }
+        return (try? fixture.git(["init", "--ref-format=reftable", dir.path])) != nil
+    }()
+
     @Test func referenceResolverRetainsAbsoluteUserPathGitCandidates() {
         let userGitDirectory = "/Users/cmux-tests/.local/bin"
         let resolver = SystemGitExecutableResolver(
@@ -139,7 +149,8 @@ private struct NeverDirectoryProbe: GitReferenceStorageProbing {
     }
 
     /// Reproduces a linked reftable worktree whose HEAD contains `.invalid`.
-    @Test func metadataUsesGitResolvedWorktreeBranchAndWatchesReftableStorage() async throws {
+    @Test(.enabled(if: Self.systemGitSupportsReftable))
+    func metadataUsesGitResolvedWorktreeBranchAndWatchesReftableStorage() async throws {
         let fixture = try WorkspaceChangesGitRepositoryFixture(initializeRepository: false)
         let repository = fixture.root.appendingPathComponent("repository", isDirectory: true)
         let worktree = fixture.root.appendingPathComponent("worktree", isDirectory: true)
@@ -199,7 +210,8 @@ private struct NeverDirectoryProbe: GitReferenceStorageProbing {
         #expect(nextMetadata.headSignature != initialMetadata.headSignature)
     }
 
-    @Test func unbornReftableBranchKeepsItsBranchIdentity() throws {
+    @Test(.enabled(if: Self.systemGitSupportsReftable))
+    func unbornReftableBranchKeepsItsBranchIdentity() throws {
         let fixture = try WorkspaceChangesGitRepositoryFixture(initializeRepository: false)
         let repositoryRoot = fixture.root.appendingPathComponent("unborn", isDirectory: true)
         let branch = "feature/unborn-reftable"
@@ -328,7 +340,8 @@ private struct NeverDirectoryProbe: GitReferenceStorageProbing {
     }
 
     /// Keeps ambient Git repository overrides from redirecting plumbing reads.
-    @Test func plumbingIgnoresAmbientRepositorySelection() throws {
+    @Test(.enabled(if: Self.systemGitSupportsReftable))
+    func plumbingIgnoresAmbientRepositorySelection() throws {
         let fixture = try WorkspaceChangesGitRepositoryFixture(initializeRepository: false)
         let intended = fixture.root.appendingPathComponent("intended", isDirectory: true)
         let unrelated = fixture.root.appendingPathComponent("unrelated", isDirectory: true)
@@ -384,7 +397,8 @@ private struct NeverDirectoryProbe: GitReferenceStorageProbing {
         #expect(snapshot.checkedOutBranch == .branch(intendedBranch))
     }
 
-    @Test func plumbingFallsBackWhenTheFirstGitCannotReadReftable() throws {
+    @Test(.enabled(if: Self.systemGitSupportsReftable))
+    func plumbingFallsBackWhenTheFirstGitCannotReadReftable() throws {
         let fixture = try WorkspaceChangesGitRepositoryFixture(initializeRepository: false)
         let repositoryRoot = fixture.root.appendingPathComponent("repository", isDirectory: true)
         let worktree = fixture.root.appendingPathComponent("worktree", isDirectory: true)

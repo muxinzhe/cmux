@@ -21,7 +21,7 @@ public struct SurfaceResourcePlacement: Hashable, Codable, Sendable {
     ) {
         self.resource = resource
         self.remoteWorkspaceID = remoteView?.workspace.id ?? remoteWorkspaceID
-        self.remoteTabID = remoteView?.isCloudDisplayMembershipView == true ? nil : (remoteView?.tabID ?? remoteTabID)
-        self.cloudDisplayMembershipViewID = remoteView?.cloudDisplayMembershipViewID ?? cloudDisplayMembershipViewID
+        self.remoteTabID = remoteView?.tabID ?? remoteTabID
+        self.cloudDisplayMembershipViewID = cloudDisplayMembershipViewID
     }
 }

@@ -92,21 +92,13 @@ final class MainWindowFrameReconciler {
                 continue
             }
             guard targetFrame != window.frame else { continue }
-            let originalFrame = window.frame
 #if DEBUG
+            let originalFrame = window.frame
             cmuxDebugLog(
                 "mainWindow.frameRepair.clamp win=\(window.windowNumber) " +
                     "from={\(Self.rectDescription(originalFrame))} to={\(Self.rectDescription(targetFrame))}"
             )
 #endif
-            sentryBreadcrumb(
-                "mainWindow.frameRepair.clamp",
-                category: "window",
-                data: [
-                    "from": Self.rectDescription(originalFrame),
-                    "to": Self.rectDescription(targetFrame),
-                ]
-            )
             window.setFrameForManagedPlacement(targetFrame, display: true)
             if window.frame != targetFrame {
                 fitCompleted = false

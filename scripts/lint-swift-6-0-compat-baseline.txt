@@ -1,5 +1,5 @@
 # Baseline allowlist for pre-existing Swift 6.0 compat debt (do not add new entries)
-bare-concurrent:CLI/CMUXCLI+ContinuationSupport.swift:@concurrent
+bare-concurrent:CLI/SessionRestore/CMUXCLI+ContinuationSupport.swift:@concurrent
 bare-concurrent:Packages/Shared/CmuxAuthRuntime/Sources/CmuxAuthRuntime/Coordinator/AccountDeletionClient.swift:@concurrent
 bare-concurrent:Packages/Shared/CmuxAuthRuntime/Sources/CmuxAuthRuntime/Coordinator/EmailVerificationRecoveryClient.swift:@concurrent
 bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Attachments/AttachmentMedia.swift:@concurrent
@@ -19,4 +19,4 @@ bare-concurrent:Packages/macOS/CmuxSimulator/Sources/CmuxSimulatorWorker/Camera/
 bare-concurrent:Sources/Panels/FilePreviewImageLoadResult.swift:@concurrent
 bare-concurrent:Sources/Panels/FilePreviewPDFLoadResult.swift:@concurrent
 bare-concurrent:Sources/Panels/FilePreviewPanel.swift:@concurrent
-unboxed-tasklocal:Sources/CmuxExtensionSidebarSelection+CustomSidebarName.swift:@TaskLocal static var value: URL?
+unboxed-tasklocal:Sources/UI/CmuxExtensionSidebarSelection+CustomSidebarName.swift:@TaskLocal static var value: URL?

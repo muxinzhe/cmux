@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
 
@@ -33,7 +32,7 @@ extension SurfaceCatalog {
                 if $0.id.isLocal != $1.id.isLocal { return $0.id.isLocal }
                 return $0.name.localizedStandardCompare($1.name) == .orderedAscending
             },
-            resources: resources.values.map(resourceForPresentation).sorted { $0.id.rawValue < $1.id.rawValue },
+            resources: resources.values.sorted { $0.id.rawValue < $1.id.rawValue },
             projections: projections.sorted { $0.panelID.uuidString < $1.panelID.uuidString },
             staleMachineIDs: Set(cloudStateObservations.filter { $0.value.freshness != .current }.keys),
             displayCreationMachines: nil,
@@ -47,50 +46,12 @@ extension SurfaceCatalog {
     var snapshot: SurfaceCatalogSnapshot {
         var result = authoritativeSnapshot
         applyPendingWorkspaceCreations(to: &result)
-        applyPendingDeletions(to: &result)
         applyPendingRenames(to: &result)
         return result
     }
 
     private func applyPendingWorkspaceCreations(to result: inout SurfaceCatalogSnapshot) {
         result.pendingWorkspaceCreations = nil
-    }
-
-    /// Hides workspaces admitted for deletion. Shared browser/display resources
-    /// keep their other placements. Terminals are killed resource-wide by the
-    /// established full-delete contract.
-    private func applyPendingDeletions(to result: inout SurfaceCatalogSnapshot) {
-        let entries = cloudWorkspaceDeletionLedger.entries
-        guard !entries.isEmpty else { return }
-        func hidden(_ machine: SurfaceMachineID, _ workspace: String) -> Bool {
-            entries[.init(machine: machine, workspaceID: workspace)] != nil
-        }
-        let terminalIDs = entries.values.reduce(into: Set<SurfaceResourceID>()) { $0.formUnion($1.terminalIDs) }
-        result.machines = result.machines.map { info in
-            var info = info
-            info.remoteWorkspaces = info.remoteWorkspaces?.filter { !hidden(info.id, $0.id) }
-            return info
-        }
-        let originalResourceIDs = Set(result.resources.map(\.id))
-        result.resources = result.resources.compactMap { resource in
-            if terminalIDs.contains(resource.id) { return nil }
-            let affected = resource.remoteWorkspaces.contains { hidden(resource.machine, $0.id) }
-            guard affected else { return resource }
-            if resource.kind == .terminal { return nil }
-            var resource = resource
-            if let views = resource.remoteViews {
-                resource.remoteViews = views.filter { !hidden(resource.machine, $0.workspace.id) }
-                resource.remoteWorkspace = resource.remoteViews?.first?.workspace
-                if resource.remoteViews?.isEmpty == true { return nil }
-            } else { return nil }
-            return resource
-        }
-        let hiddenIDs = originalResourceIDs.subtracting(result.resources.map(\.id)).union(terminalIDs)
-        result.projections.removeAll { projection in
-            hiddenIDs.contains(projection.resource)
-                || projection.remoteWorkspaceID.map { hidden(projection.resource.machine, $0) } == true
-        }
-        result.pendingWorkspaceDeletions = cloudWorkspaceDeletionLedger.pending
     }
 
     /// Names the person already chose, ahead of the daemon's accepted graph. The

@@ -132,75 +132,17 @@ struct PanelContentView: View {
                 )
             }
         case .customSidebar:
-            if let customSidebarPanel = panel as? CustomSidebarPanel {
-                if let customSidebarTabManager {
-                    CustomSidebarPanelView(
-                        panel: customSidebarPanel,
-                        tabManager: customSidebarTabManager,
-                        sidebarUnread: customSidebarUnread,
-                        isFocused: isFocused,
-                        isVisibleInUI: isVisibleInUI,
-                        appearance: appearance,
-                        windowAppearance: windowAppearance,
-                        onRequestPanelFocus: onRequestPanelFocus
-                    )
-                }
-            }
+            EmptyView()
         case .simulator:
-            if let simulatorPanel = panel as? SimulatorPanel {
-                if CmuxFeatureFlags.shared.isSimulatorEnabled,
-                   simulatorPanel.isFeatureReady {
-                    SimulatorPanelView(
-                        panel: simulatorPanel,
-                        isFocused: isFocused,
-                        isVisibleInUI: isVisibleInUI,
-                        allowsPointerInput: allowsPointerInput,
-                        pointerEntryEventFilter: pointerEntryEventFilter,
-                        appearance: appearance,
-                        onRequestPanelFocus: onRequestPanelFocus
-                    )
-                } else {
-                    SimulatorFeatureDisabledView(
-                        panel: simulatorPanel,
-                        appearance: appearance
-                    )
-                }
-            }
+            EmptyView()
         case .agentSession:
-            if let agentSessionPanel = panel as? AgentSessionPanel {
-                AgentSessionPanelView(
-                    panel: agentSessionPanel,
-                    isFocused: isFocused,
-                    isVisibleInUI: isVisibleInUI,
-                    portalPriority: portalPriority,
-                    appearance: appearance,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
+            EmptyView()
         case .project:
-            if let projectPanel = panel as? ProjectPanel {
-                ProjectPanelView(
-                    panel: projectPanel,
-                    isFocused: isFocused,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
+            EmptyView()
         case .extensionBrowser:
-            if let extensionBrowserPanel = panel as? CMUXSidebarExtensionBrowserPanel {
-                CMUXSidebarExtensionBrowserPanelView(
-                    panel: extensionBrowserPanel,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            }
+            EmptyView()
         case .workspaceTodo:
-            if let workspaceTodoPanel = panel as? WorkspaceTodoPanel {
-                WorkspaceTodoPanelView(
-                    panel: workspaceTodoPanel,
-                    isFocused: isFocused,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
+            EmptyView()
         case .coderouterGuide:
             EmptyView()
         case .notifications:

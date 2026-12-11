@@ -48,7 +48,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 # Swift test sources. Matches the paths the workflow guard router sends to the
 # quality-determinism group, which runs this lint.
 TEST_PATH = re.compile(
-    r"^(?:cmuxTests|cmuxCLITests|cmuxCLITestSupport|cmuxUITests|ios/cmuxUITests)/.*\.swift$"
+    r"^(?:Tests/(?:Unit|UI|CLI|CLISupport)|cmuxTests|cmuxCLITests|cmuxCLITestSupport|cmuxUITests|ios/cmuxUITests)/.*\.swift$"
     r"|^Packages/.*/Tests/.*\.swift$"
 )
 
@@ -323,7 +323,7 @@ def tracked_test_sources(root: Path) -> List[str]:
         capture_output=True,
         check=True,
     ).stdout.decode("utf-8").split("\0")
-    return sorted(path for path in listed if path and TEST_PATH.match(path))
+    return sorted(path for path in listed if path and TEST_PATH.match(path) and (root / path).is_file())
 
 
 def main(argv: Optional[List[str]] = None) -> int:

@@ -8,33 +8,8 @@ extension Workspace {
     /// A one-tab edge drag leaves a placeholder behind. The moved surface owns
     /// its replacement's execution context, even though it is now in another pane.
     func repairDraggedTabPlaceholder(in originalPane: PaneID, movedTabPane: PaneID, orientation: SplitOrientation) {
-        let controller = bonsplitController
-        let originalTabs = controller.tabs(inPane: originalPane)
-        if let tab = controller.selectedTab(inPane: movedTabPane),
-           let panelID = panelIdFromSurfaceId(tab.id),
-           let source = cloudTerminalSourcePlacement(forPanel: panelID) {
-            let frames = controller.treeSnapshot().paneFrames(for: Set([
-                originalPane.id.uuidString, movedTabPane.id.uuidString
-            ]))
-            guard let originalFrame = frames[originalPane.id.uuidString],
-                  let movedFrame = frames[movedTabPane.id.uuidString] else { return }
-            let direction: SurfaceSplitDirection = orientation == .horizontal
-                ? (originalFrame.midX < movedFrame.midX ? .left : .right)
-                : (originalFrame.midY < movedFrame.midY ? .up : .down)
-            if let terminal = terminalPanel(for: panelID) { rememberTerminalConfigInheritanceSource(terminal) }
-            _ = routeCloudPaneTerminalCreate(
-                source: source, sourcePanelID: panelID,
-                destination: .tab(workspaceID: id, paneID: originalPane.id.uuidString, index: nil),
-                focus: false, splitDirection: direction
-            )
-            // Success has reserved a manual-mirror pane. Failure is presented on
-            // the moved source, so closing the unowned placeholder rolls back the
-            // empty split without ever starting a local shell.
-            for tab in originalTabs where panelIdFromSurfaceId(tab.id) == nil {
-                _ = controller.closeTab(tab.id)
-            }
-            return
-        }
+        _ = (movedTabPane, orientation)
+        let originalTabs = bonsplitController.tabs(inPane: originalPane)
         repairLocalDraggedTabPlaceholder(in: originalPane, originalTabs: originalTabs)
     }
 

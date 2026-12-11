@@ -25,8 +25,9 @@ struct ProcessSnapshotServiceTests {
 
     @Test func richerRequestEnrichesWithoutRecensus() async throws {
         let provider = ProcessSnapshotTestProvider()
+        let clock = ProcessSnapshotTestClock()
         await provider.release()
-        let service = Service(capture: { await provider.capture() }, enrich: { await provider.enrich($0, fields: $1) })
+        let service = Service(now: clock.now, capture: { await provider.capture() }, enrich: { await provider.enrich($0, fields: $1) })
         let base = try await service.snapshot(fields: [], freshness: .afterRequest)
         #expect(await provider.enrichments.isEmpty)
         let rich = try await service.snapshot(fields: .paths, freshness: .maximumAge(.seconds(5)))

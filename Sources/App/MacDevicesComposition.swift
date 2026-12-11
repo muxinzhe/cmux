@@ -1,6 +1,4 @@
 import AppKit
-import CmuxAuthRuntime
-import CmuxRemoteTuiLink
 import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel
@@ -71,15 +69,13 @@ final class DeviceSurfaceProviderRegistry {
     let diagnostics = DeviceLinkDiagnostics()
     let preferences = DevicesPreferencesModel()
 
-    func configure(auth: AuthCoordinator, catalog: SurfaceCatalog, authorization: HiveComputersService) {}
+    func configure(catalog: SurfaceCatalog, authorization: HiveComputersService) {}
     func evaluate() {}
     func reveal(instance: SurfaceDeviceInstanceID, windowID: UUID) {}
 }
 
 @MainActor
-final class HiveComputersService {
-    func configure(auth: AuthCoordinator) {}
-}
+final class HiveComputersService {}
 
 @MainActor
 @Observable

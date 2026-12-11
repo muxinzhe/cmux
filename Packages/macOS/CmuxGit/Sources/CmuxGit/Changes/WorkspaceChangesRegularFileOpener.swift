@@ -1,4 +1,3 @@
-internal import CmuxAgentChat
 internal import Darwin
 
 /// Opens repository-relative regular files without following any path-component symlink.

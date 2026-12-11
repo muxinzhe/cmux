@@ -1758,7 +1758,7 @@ enum CmuxEmbeddedConfigSchema {
         },
         "showPorts": {
           "type": "boolean",
-          "default": true,
+          "default": false,
           "description": "Show listening ports."
         },
         "showLog": {

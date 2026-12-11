@@ -94,13 +94,6 @@ struct TerminalPanelView: View {
         @Bindable var textBoxState = panel.textBoxState
 
         return VStack(spacing: 0) {
-            if let wakeFailure = panel.agentWakeFailure {
-                AgentWakeFailureBanner(
-                    failure: wakeFailure,
-                    onRetry: { panel.retryAgentWake() },
-                    onDismiss: { panel.dismissAgentWakeFailure() }
-                )
-            }
             // Layering contract: terminal find UI is mounted in GhosttySurfaceScrollView (AppKit portal layer)
             // via `searchState`. Rendering `SurfaceSearchOverlay` in this SwiftUI container can hide it.
             GhosttyTerminalView(

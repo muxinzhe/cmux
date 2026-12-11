@@ -1,6 +1,3 @@
-import CmuxRemoteTuiLink
-import CmuxAgentChat
-import CmuxAgentChatHost
 import CmuxNotifications
 import CmuxSurfaceCatalogModel
 import Foundation
@@ -10,7 +7,6 @@ import Foundation
 struct CurrentWorkQueryService {
     private let catalog: SurfaceCatalog
     private let workspaceOwners: @MainActor (Set<UUID>) -> [UUID: Workspace]
-    private let agentRecords: @MainActor () -> [AgentChatSessionRecord]?
     private let unread: @MainActor () -> SidebarUnreadSnapshot
     private let unreadSurfaces: @MainActor () -> Set<SidebarSurfaceUnreadKey>
     private let now: @MainActor () -> Date
@@ -18,14 +14,12 @@ struct CurrentWorkQueryService {
     init(
         catalog: SurfaceCatalog,
         workspaceOwners: @escaping @MainActor (Set<UUID>) -> [UUID: Workspace],
-        agentRecords: @escaping @MainActor () -> [AgentChatSessionRecord]?,
         unread: @escaping @MainActor () -> SidebarUnreadSnapshot,
         unreadSurfaces: @escaping @MainActor () -> Set<SidebarSurfaceUnreadKey>,
         now: @escaping @MainActor () -> Date = { Date() }
     ) {
         self.catalog = catalog
         self.workspaceOwners = workspaceOwners
-        self.agentRecords = agentRecords
         self.unread = unread
         self.unreadSurfaces = unreadSurfaces
         self.now = now
@@ -61,31 +55,10 @@ struct CurrentWorkQueryService {
                 }
             )
         }
-        let records = agentRecords()
-        var agents: [UUID: [CurrentWorkSnapshot.Agent]] = [:]
-        let panelIDs = Set(export.catalog.projections.map(\.panelID))
-        for record in records ?? [] {
-            guard let raw = record.surfaceID, let panelID = UUID(uuidString: raw), panelIDs.contains(panelID) else { continue }
-            let state: String
-            switch record.state {
-            case .idle: state = record.hasHookLifecycleState ? "idle" : "unknown"
-            case .working: state = "working"
-            case .needsInput: state = "needs_input"
-            case .ended: state = "ended"
-            }
-            agents[panelID, default: []].append(.init(
-                sessionID: record.sessionID, kind: record.agentKind.sourceName, state: state,
-                hasHookLifecycleState: record.hasHookLifecycleState, version: record.version,
-                lastActivityAt: record.lastActivityAt.ISO8601Format(),
-                evidence: .init(owner: "AgentChatSessionRegistry", reference: "\(record.agentKind.sourceName)/\(record.sessionID)@\(record.version)", observedAt: timestamp)
-            ))
-        }
-        // UUID equality alone is insufficient if a stale notification names the
-        // same panel under an old workspace. Match the complete current owner pair.
         let unreadPanelIDs = Set(export.catalog.projections.compactMap { projection in
             unreadKeys.contains(.init(workspaceId: projection.workspaceID, surfaceId: projection.panelID)) ? projection.panelID : nil
         })
-        return .init(export: export, observedAt: date, workspaces: facts, agentsByPanelID: agents,
-                     unreadPanelIDs: unreadPanelIDs, agentOwnerAvailable: records != nil)
+        return .init(export: export, observedAt: date, workspaces: facts, agentsByPanelID: [:],
+                     unreadPanelIDs: unreadPanelIDs, agentOwnerAvailable: false)
     }
 }

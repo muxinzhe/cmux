@@ -11,37 +11,13 @@
       location = "container:Packages/Shared"
       name = "Packages (Shared)">
       <FileRef
-         location = "group:CmuxAgentChat">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxAgentQuestion">
-      </FileRef>
-      <FileRef
-         location = "group:CMUXAuthCore">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxAuthRuntime">
-      </FileRef>
-      <FileRef
          location = "group:CmuxGhosttyKit">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxLinuxCompat">
-      </FileRef>
-      <FileRef
-         location = "group:CMUXMobileCore">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxSentryTelemetry">
       </FileRef>
       <FileRef
          location = "group:CmuxSyntaxHighlighting">
       </FileRef>
       <FileRef
          location = "group:CmuxTerminalPrediction">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxTerminalSizing">
       </FileRef>
    </Group>
    <Group
@@ -54,21 +30,6 @@
    <Group
       location = "container:Packages/macOS"
       name = "Packages (macOS)">
-      <FileRef
-         location = "group:CmuxAgentChatHost">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxAgentDeliveryCore">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxAgentJournal">
-      </FileRef>
-      <FileRef
-         location = "group:CMUXAgentLaunch">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxAgentSessionStore">
-      </FileRef>
       <FileRef
          location = "group:CmuxAppKitSupportUI">
       </FileRef>
@@ -88,9 +49,6 @@
          location = "group:CmuxDiffComments">
       </FileRef>
       <FileRef
-         location = "group:CmuxExtensionKit">
-      </FileRef>
-      <FileRef
          location = "group:CmuxFilePreviewCore">
       </FileRef>
       <FileRef
@@ -98,9 +56,6 @@
       </FileRef>
       <FileRef
          location = "group:CmuxGit">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxHerdrResume">
       </FileRef>
       <FileRef
          location = "group:CmuxMemoryPressure">
@@ -112,25 +67,10 @@
          location = "group:CmuxPanes">
       </FileRef>
       <FileRef
-         location = "group:CmuxProductAnalytics">
-      </FileRef>
-      <FileRef
-         location = "group:CMUXProjectModel">
-      </FileRef>
-      <FileRef
          location = "group:CmuxRemoteDaemon">
       </FileRef>
       <FileRef
-         location = "group:CmuxRemoteImagePaste">
-      </FileRef>
-      <FileRef
          location = "group:CmuxRemoteSession">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxRemoteTui">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxRemoteTuiLink">
       </FileRef>
       <FileRef
          location = "group:CmuxRemoteWorkspace">
@@ -148,28 +88,10 @@
          location = "group:CmuxSidebarGit">
       </FileRef>
       <FileRef
-         location = "group:CmuxSidebarInterpreterService">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxSidebarProviderKit">
-      </FileRef>
-      <FileRef
          location = "group:CmuxSSHClipboardTrust">
       </FileRef>
       <FileRef
-         location = "group:CmuxSudoBroker">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxSudoBrokerUI">
-      </FileRef>
-      <FileRef
          location = "group:CmuxSurfaceCatalogModel">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxSwiftRender">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxSwiftRenderUI">
       </FileRef>
       <FileRef
          location = "group:CmuxTerminal">
@@ -178,19 +100,10 @@
          location = "group:CmuxTerminalCore">
       </FileRef>
       <FileRef
-         location = "group:CmuxTerminalSharing">
-      </FileRef>
-      <FileRef
          location = "group:CmuxTestSupport">
       </FileRef>
       <FileRef
          location = "group:CmuxTextActions">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxUpdater">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxUpdaterUI">
       </FileRef>
       <FileRef
          location = "group:CmuxWebPreview">
@@ -200,19 +113,6 @@
       </FileRef>
       <FileRef
          location = "group:CmuxWorkspaces">
-      </FileRef>
-   </Group>
-   <Group
-      location = "container:Examples"
-      name = "Examples">
-      <FileRef
-         location = "group:TabsVisibleSidebar/TabsVisibleSidebar.xcodeproj">
-      </FileRef>
-      <FileRef
-         location = "group:SampleSidebarExtensionApp/SampleSidebarExtensionApp.xcodeproj">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxExtensionSidebarExamples">
       </FileRef>
    </Group>
 </Workspace>

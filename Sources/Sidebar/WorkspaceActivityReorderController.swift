@@ -1,4 +1,3 @@
-import CmuxAgentJournal
 import CmuxSettings
 import CmuxWorkspaces
 import Foundation
@@ -44,15 +43,6 @@ final class WorkspaceActivityReorderController {
     /// An admitted notification asked to reorder its workspace.
     func notificationRequestsReorder(workspaceId: UUID) {
         request(workspaceId: workspaceId, trigger: .notification)
-    }
-
-    /// A live agent event caused a meaningful lifecycle transition on a
-    /// surface in this workspace.
-    func agentActivity(_ activity: AgentLifecycleActivity, workspaceId: UUID) {
-#if DEBUG
-        cmuxDebugLog("workspace.activityReorder.agent workspace=\(workspaceId.uuidString.prefix(8)) activity=\(activity.rawValue)")
-#endif
-        request(workspaceId: workspaceId, trigger: .agentActivity)
     }
 
     /// Releases deferred moves that may run now. Also runs on a timer while

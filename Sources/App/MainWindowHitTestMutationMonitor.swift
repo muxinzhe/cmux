@@ -54,21 +54,11 @@ final class MainWindowHitTestMutationMonitor {
     private static func reportToSentry(_ mutation: Mutation) {
         guard !hasReportedToSentry else { return }
         hasReportedToSentry = true
-        let data: [String: Any] = [
-            "removedSubviewType": mutation.removedSubviewType,
-            "subviewCountBeforeRemoval": mutation.subviewCountBeforeRemoval,
-            "eventType": mutation.eventType.map { Int($0) } ?? -1,
-        ]
 #if DEBUG
         cmuxDebugLog(
             "mainWindow.hitTestMutation removed=\(mutation.removedSubviewType) " +
             "count=\(mutation.subviewCountBeforeRemoval) event=\(mutation.eventType.map(String.init) ?? "nil")"
         )
 #endif
-        sentryCaptureWarning(
-            "Main window root view lost a subview during hit testing",
-            category: "mainWindow.hitTestMutation",
-            data: data
-        )
     }
 }

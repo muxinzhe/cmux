@@ -1,6 +1,6 @@
 import CryptoKit
 import Foundation
-internal import CMUXMobileCore
+internal import CmuxFoundation
 
 private func githubAuthorizationFingerprint(for authHeader: String) -> Data {
     Data(SHA256.hash(data: Data(authHeader.utf8)))

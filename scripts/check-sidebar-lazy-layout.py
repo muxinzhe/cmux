@@ -22,7 +22,7 @@ This exact class of bug has regressed four times:
 
 Until now the contract was defended only by inline comments, which CI cannot
 enforce. This guard scans the two functions that define the sidebar's
-steady-state scroll layout in `Sources/ContentView.swift`
+steady-state scroll layout in `Sources/Window/ContentView.swift`
 (`workspaceScrollContent` and `workspaceRows`) and fails if either:
 
   1. reintroduces a whole-list measurement signature
@@ -623,7 +623,7 @@ def default_targets():
     root = repo_root_dir()
     return (
         (
-            os.path.join(root, "Sources", "ContentView.swift"),
+            os.path.join(root, "Sources", "Window", "ContentView.swift"),
             True,
             ("TabItemView",),
             ("workspaceRow",),
@@ -631,7 +631,7 @@ def default_targets():
             (),
         ),
         (
-            os.path.join(root, "Sources", "SidebarWorkspaceGroupHeaderView.swift"),
+            os.path.join(root, "Sources", "Sidebar", "SidebarWorkspaceGroupHeaderView.swift"),
             False,
             ("SidebarWorkspaceGroupHeaderView",),
             (),
@@ -639,7 +639,7 @@ def default_targets():
             (),
         ),
         (
-            os.path.join(root, "Sources", "VerticalTabsSidebar+WorkspaceGroups.swift"),
+            os.path.join(root, "Sources", "Sidebar", "VerticalTabsSidebar+WorkspaceGroups.swift"),
             False,
             (),
             ("sidebarWorkspaceGroupRow",),
@@ -647,7 +647,7 @@ def default_targets():
             ("sidebarWorkspaceGroupRow",),
         ),
         (
-            os.path.join(root, "Sources", "SidebarWorkspaceRowView.swift"),
+            os.path.join(root, "Sources", "Sidebar", "SidebarWorkspaceRowView.swift"),
             False,
             ("SidebarWorkspaceRowView",),
             (),
@@ -655,7 +655,7 @@ def default_targets():
             (),
         ),
         (
-            os.path.join(root, "Sources", "SidebarWorkspaceGroupRowView.swift"),
+            os.path.join(root, "Sources", "Sidebar", "SidebarWorkspaceGroupRowView.swift"),
             False,
             ("SidebarWorkspaceGroupRowView",),
             (),
@@ -670,8 +670,8 @@ def main(argv=None):
     parser.add_argument(
         "--file",
         default=None,
-        help="Swift source file to scan (defaults to Sources/ContentView.swift "
-             "+ Sources/SidebarWorkspaceGroupHeaderView.swift).",
+        help="Swift source file to scan (defaults to Sources/Window/ContentView.swift "
+             "+ Sources/Sidebar/SidebarWorkspaceGroupHeaderView.swift).",
     )
     args = parser.parse_args(argv)
 

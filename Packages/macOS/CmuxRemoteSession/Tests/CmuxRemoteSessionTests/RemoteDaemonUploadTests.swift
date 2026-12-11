@@ -419,6 +419,9 @@ struct RemoteDaemonUploadTests {
                     stderr: ""
                 )
             }
+            if command.contains("https://github.com/") {
+                return RemoteCommandResult(status: 1, stdout: "", stderr: "direct download disabled in test")
+            }
             switch Self.uploadStep(for: request) {
             case .createDirectory, .upload, .finalize:
                 return RemoteCommandResult(status: 0, stdout: "", stderr: "")

@@ -3,7 +3,6 @@ public import Foundation
 public import GhosttyKit
 public import CmuxTerminalCore
 internal import CmuxFoundation
-internal import CMUXAgentLaunch
 internal import Darwin
 #if DEBUG
 internal import CMUXDebugLog
@@ -413,7 +412,6 @@ extension TerminalSurface {
         }
         agentHibernationRuntimeTeardownReservation = nil
         _ = fontSizeLineageSnapshot()
-        mobileViewportFontFitState = nil
         if !runtimeSurfaceSuspendedForAgentHibernation {
             // End the child-process generation at the successful suspension
             // boundary. The registry advances first, synchronously rejecting

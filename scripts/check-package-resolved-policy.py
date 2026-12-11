@@ -72,7 +72,7 @@ SKIPPED_DIRS = {
 
 
 def git_ls_files(*args: str) -> list[str]:
-    return [line for line in git_stdout("ls-files", *args).splitlines() if line]
+    return [line for line in git_stdout("ls-files", *args).splitlines() if line and Path(line).exists()]
 
 
 def git_stdout(*args: str) -> str:
@@ -101,6 +101,8 @@ def tracked_package_manifests(*, include_allowed_vendor: bool) -> dict[str, Path
         if not include_allowed_vendor and is_allowed_vendor_path(manifest):
             continue
         path = Path(manifest)
+        if not path.is_file():
+            continue
         manifests[path.parent.as_posix()] = path
     return manifests
 
@@ -119,6 +121,8 @@ def tracked_package_manifests_at_ref(
         if not include_allowed_vendor and is_allowed_vendor_path(manifest):
             continue
         path = Path(manifest)
+        if not path.is_file():
+            continue
         manifests[path.parent.as_posix()] = path
     return manifests
 

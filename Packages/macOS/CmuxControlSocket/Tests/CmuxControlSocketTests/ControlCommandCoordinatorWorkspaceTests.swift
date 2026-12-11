@@ -502,8 +502,13 @@ struct ControlCommandCoordinatorWorkspaceTests {
         let releaseMainHop = DispatchSemaphore(value: 0)
         let firstFinished = DispatchSemaphore(value: 0)
         let secondFinished = DispatchSemaphore(value: 0)
-        let firstResult = SimulatorResultBox()
-        let secondResult = SimulatorResultBox()
+        final class CallResultBox: @unchecked Sendable {
+            private let storage = OSAllocatedUnfairLock<ControlCallResult?>(initialState: nil)
+            func set(_ value: ControlCallResult) { storage.withLock { $0 = value } }
+            func get() -> ControlCallResult? { storage.withLock { $0 } }
+        }
+        let firstResult = CallResultBox()
+        let secondResult = CallResultBox()
         let mainHopCount = OSAllocatedUnfairLock(initialState: 0)
         let setup = await MainActor.run {
             let context = FakeWorkspaceControlCommandContext(

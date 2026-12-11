@@ -209,7 +209,8 @@ final class MenuBarExtraController: NSObject, NSMenuDelegate {
 
         stateHintItem.title = snapshot.stateHintTitle
         showMainWindowItem.isHidden = !MenuBarOnlySettings.shouldShowMainWindowMenuItem()
-        sleepyModeItem.state = SleepyModeController.shared.isActive ? .on : .off
+        sleepyModeItem.isHidden = true
+        sleepyModeItem.state = .off
         caffeineItem.state = caffeineController.isEnabled ? .on : .off
 
         applyShortcut(KeyboardShortcutSettings.menuShortcut(for: .globalSearch), to: globalSearchItem)

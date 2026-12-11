@@ -53,17 +53,17 @@ struct SessionSnapshotTransferTests {
     @Test(
         "channel names map to their bundle identifiers",
         arguments: [
-            ("stable", "com.cmuxterm.app"),
-            ("Release", "com.cmuxterm.app"),
-            ("nightly", "com.cmuxterm.app.nightly"),
-            ("RC", "com.cmuxterm.app.rc"),
-            ("staging", "com.cmuxterm.app.staging"),
-            ("debug", "com.cmuxterm.app.debug"),
-            ("debug:mytag", "com.cmuxterm.app.debug.mytag"),
+            ("stable", "com.cmuxlite.app"),
+            ("Release", "com.cmuxlite.app"),
+            ("nightly", "com.cmuxlite.app.nightly"),
+            ("RC", "com.cmuxlite.app.rc"),
+            ("staging", "com.cmuxlite.app.staging"),
+            ("debug", "com.cmuxlite.app.debug"),
+            ("debug:mytag", "com.cmuxlite.app.debug.mytag"),
             // Same normalization as `scripts/reload.sh --tag`.
-            ("debug:my-tag", "com.cmuxterm.app.debug.my.tag"),
-            ("dev:My_Tag", "com.cmuxterm.app.debug.my.tag"),
-            ("com.cmuxterm.app.nightly.isolated", "com.cmuxterm.app.nightly.isolated"),
+            ("debug:my-tag", "com.cmuxlite.app.debug.my.tag"),
+            ("dev:My_Tag", "com.cmuxlite.app.debug.my.tag"),
+            ("com.cmuxlite.app.nightly.isolated", "com.cmuxlite.app.nightly.isolated"),
         ]
     )
     func channelBundleIdentifiers(name: String, expected: String) {
@@ -79,13 +79,13 @@ struct SessionSnapshotTransferTests {
     func perChannelSnapshotPaths() throws {
         let dir = try makeTempDirectory()
         defer { try? FileManager.default.removeItem(at: dir) }
-        let repository = makeRepository(appSupport: dir, bundleIdentifier: "com.cmuxterm.app")
+        let repository = makeRepository(appSupport: dir, bundleIdentifier: "com.cmuxlite.app")
         let expectations = [
-            "stable": "session-com.cmuxterm.app.json",
-            "nightly": "session-com.cmuxterm.app.nightly.json",
-            "rc": "session-com.cmuxterm.app.rc.json",
-            "staging": "session-com.cmuxterm.app.staging.json",
-            "debug:feature-x": "session-com.cmuxterm.app.debug.feature.x.json",
+            "stable": "session-com.cmuxlite.app.json",
+            "nightly": "session-com.cmuxlite.app.nightly.json",
+            "rc": "session-com.cmuxlite.app.rc.json",
+            "staging": "session-com.cmuxlite.app.staging.json",
+            "debug:feature-x": "session-com.cmuxlite.app.debug.feature.x.json",
         ]
         for (channel, fileName) in expectations {
             let bundleId = try #require(SessionSnapshotFileLocation.bundleIdentifier(forChannel: channel))
@@ -94,7 +94,7 @@ struct SessionSnapshotTransferTests {
         }
         // The running install's own file is the same one it saves to.
         #expect(
-            repository.snapshotFileURL(bundleIdentifier: "com.cmuxterm.app")
+            repository.snapshotFileURL(bundleIdentifier: "com.cmuxlite.app")
                 == repository.defaultSnapshotFileURL()
         )
     }

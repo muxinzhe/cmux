@@ -1,6 +1,5 @@
 public import Foundation
 internal import CmuxFoundation
-internal import CMUXAgentLaunch
 internal import Darwin
 internal import OSLog
 
@@ -168,15 +167,7 @@ extension TerminalSurface {
         for (key, value) in initialEnvironmentOverrides where !protectedKeys.contains(key) {
             merged[key] = value
         }
-        if let claudeConfigDir = merged["CLAUDE_CONFIG_DIR"], !claudeConfigDir.isEmpty {
-            merged["CLAUDE_CONFIG_DIR"] = ClaudeConfigDirectoryPath.preferredPath(claudeConfigDir)
-        }
-        if applyHermesCodexDefaults {
-            merged = HermesAgentCodexEnvironment.applyingDefaultCodexBaseURL(
-                to: merged,
-                ambientEnvironment: ambientEnvironment
-            )
-        }
+        _ = applyHermesCodexDefaults
         applyManagedLocaleSanitization(to: &merged, ambientEnvironment: ambientEnvironment)
         return merged
     }

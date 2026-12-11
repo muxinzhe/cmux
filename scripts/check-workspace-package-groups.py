@@ -91,7 +91,8 @@ def render() -> str:
         if group == "iOS":
             refs = [IOS_APP_PACKAGE_REF] + refs
         out += _group(f"container:Packages/{group}", f"Packages ({group})", refs)
-    out += _group(*EXAMPLES_GROUP)
+    if os.path.isdir(os.path.join(ROOT, "Examples")):
+        out += _group(*EXAMPLES_GROUP)
     out += "</Workspace>\n"
     return out
 

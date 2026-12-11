@@ -117,37 +117,6 @@ enum GlobalSearchDocuments {
         )
     }
 
-    /// An open agent session's transcript, indexed in place of the pane's
-    /// scrollback. Nonisolated so the capture manager builds it (capping up
-    /// to 400k characters) off the main actor.
-    nonisolated static func agentSessionDocument(
-        windowID: UUID,
-        workspaceID: UUID,
-        panelID: UUID,
-        location: String,
-        source: AgentSessionSearchSource,
-        title: String,
-        transcriptText: String
-    ) -> SearchIndexDocument {
-        // The location already names the pane's directory, so the body is
-        // only what was said; a leading path would open every snippet.
-        // Newest messages sit at the end, so a cap keeps the end.
-        let text = cappedTextKeepingEnd(transcriptText)
-
-        return SearchIndexDocument(
-            id: SearchIndexDocument.panelStableID(panelID: panelID, kind: .agentSession),
-            windowID: windowID,
-            workspaceID: workspaceID,
-            panelID: panelID,
-            kind: .agentSession,
-            title: title,
-            location: location,
-            // The row's label: which agent, in place of a generic kind name.
-            anchor: source.agentKind.globalSearchDisplayName,
-            text: text
-        )
-    }
-
     nonisolated static func cappedText(_ text: String) -> String {
         guard text.count > GlobalSearchIndexingLimits.maxIndexedTextCharacters else { return text }
         let endIndex = text.index(text.startIndex, offsetBy: GlobalSearchIndexingLimits.maxIndexedTextCharacters)

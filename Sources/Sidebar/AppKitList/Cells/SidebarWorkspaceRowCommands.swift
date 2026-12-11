@@ -269,12 +269,6 @@ struct SidebarWorkspaceRowMenuBuilder {
         }
         addGroupSection(to: menu, tabManager: tabManager)
         menu.addItem(.separator())
-        // Legacy parity: the todo section renders only while the feature is
-        // enabled (SwiftUI merges the surrounding dividers when it is not).
-        if WorkspaceTodoFeature.isEnabled {
-            addTodoSection(to: menu, tabManager: tabManager)
-            menu.addItem(.separator())
-        }
         addRenameAndDescriptionItems(
             to: menu,
             tabManager: tabManager,
@@ -404,74 +398,6 @@ struct SidebarWorkspaceRowMenuBuilder {
                 }
             })
         }
-    }
-
-    private func todoTargetWorkspaces(_ tabManager: TabManager) -> [Workspace] {
-        let workspaceById = Dictionary(
-            tabManager.tabs.map { ($0.id, $0) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        return targetIds.compactMap { workspaceById[$0] }
-    }
-
-    private func addTodoSection(to menu: NSMenu, tabManager: TabManager) {
-        let inferred = tab.inferredTaskStatus
-        let resolution = WorkspaceTaskStatusOverride.effectiveStatus(
-            override: tab.todoState.statusOverride,
-            inferred: inferred
-        )
-        let activeOverride: WorkspaceTaskStatus? = {
-            guard let override = tab.todoState.statusOverride,
-                  !resolution.shouldClearOverride else { return nil }
-            return override.status
-        }()
-        let statusLanes = WorkspaceTodoStatusLane.lanes(
-            inferred: inferred,
-            activeOverride: activeOverride,
-            isHidden: tab.todoState.statusHidden
-        )
-        let statusSubmenu = NSMenu()
-        statusSubmenu.autoenablesItems = false
-        for lane in statusLanes {
-            if lane.isNone {
-                statusSubmenu.addItem(.separator())
-            }
-            let laneItem = item(lane.title) { [weak tabManager, commands] in
-                guard let tabManager else { return }
-                let targets = SidebarWorkspaceRowMenuBuilder(commands: commands).todoTargetWorkspaces(tabManager)
-                if lane.isNone {
-                    WorkspaceTodoActions.hideStatus(for: targets)
-                } else {
-                    WorkspaceTodoActions.applyStatusOverride(lane.status, to: targets)
-                }
-            }
-            laneItem.state = lane.isSelected ? .on : .off
-            statusSubmenu.addItem(laneItem)
-            if lane.status == nil, !lane.isNone {
-                statusSubmenu.addItem(.separator())
-            }
-        }
-        let statusParent = item(String(localized: "contextMenu.workspaceStatus", defaultValue: "Status")) {}
-        statusParent.submenu = statusSubmenu
-        menu.addItem(statusParent)
-
-        let markDoneLabel = label(
-            multi: String(localized: "contextMenu.markWorkspacesDone", defaultValue: "Mark Workspaces as Done"),
-            single: String(localized: "contextMenu.markWorkspaceDone", defaultValue: "Mark Workspace as Done"))
-        menu.addItem(item(
-            markDoneLabel,
-            shortcut: KeyboardShortcutSettings.shortcut(for: .markWorkspaceDone)
-        ) { [weak tabManager, commands] in
-            guard let tabManager else { return }
-            let targets = SidebarWorkspaceRowMenuBuilder(commands: commands).todoTargetWorkspaces(tabManager)
-            WorkspaceTodoActions.applyStatusOverride(.done, to: targets)
-        })
-
-        menu.addItem(item(
-            String(localized: "contextMenu.addChecklistItem", defaultValue: "Add Checklist Item…")
-        ) { [tab] in
-            WorkspaceTodoActions.requestChecklistAddField(workspaceId: tab.id)
-        })
     }
 
     private func addRenameAndDescriptionItems(

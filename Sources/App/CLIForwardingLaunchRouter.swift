@@ -1,4 +1,3 @@
-import CMUXAgentLaunch
 import Darwin
 import Foundation
 import os
@@ -165,5 +164,30 @@ enum CLIForwardingLaunchRouter {
         var buffer = [CChar](repeating: 0, count: Int(size))
         guard _NSGetExecutablePath(&buffer, &size) == 0 else { return nil }
         return URL(fileURLWithPath: String(cString: buffer)).resolvingSymlinksInPath()
+    }
+}
+
+enum CLIForwardingDecision: Equatable, Sendable {
+    case launchGUI
+    case forwardToBundledCLI
+    case failForwardingLoop
+
+    private static let guiLaunchSentinels: Set<String> = ["DEV", "STAGING", "NIGHTLY", "RC"]
+
+    init(arguments argv: [String], forwardingGuardIsSet: Bool) {
+        if !Self.shouldForwardToBundledCLI(arguments: argv) {
+            self = .launchGUI
+        } else {
+            self = forwardingGuardIsSet ? .failForwardingLoop : .forwardToBundledCLI
+        }
+    }
+
+    static func shouldForwardToBundledCLI(arguments argv: [String]) -> Bool {
+        guard argv.count > 1 else { return false }
+        let first = argv[1]
+        if first.isEmpty || first.hasPrefix("-") { return false }
+        if first.contains("://") { return false }
+        if guiLaunchSentinels.contains(first) { return false }
+        return true
     }
 }

@@ -98,7 +98,7 @@ extension RemoteSessionReadinessParkingTests {
             reverseRelayLauncher: reverseRelayLauncher,
             reachabilityProbe: SSHOverrideNoopReachabilityProbe(),
             relayCommandRewriter: SSHOverridePassthroughRelayCommandRewriter(),
-            buildInfo: SSHOverrideStubBuildInfo(),
+            buildInfo: ReadinessStubBuildInfo(),
             daemonStrings: RemoteDaemonStrings(
                 missingPersistentPTYCapability: "",
                 missingRequiredFunctionality: "",
@@ -123,4 +123,10 @@ extension RemoteSessionReadinessParkingTests {
             scratchDirectory: scratchDirectory
         )
     }
+}
+
+private struct ReadinessStubBuildInfo: RemoteSessionBuildInfoProviding {
+    func appVersion() -> String? { "test" }
+    func embeddedDaemonManifest() -> WorkspaceRemoteDaemonManifest? { nil }
+    func executableDirectoryURL() -> URL? { nil }
 }

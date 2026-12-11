@@ -146,10 +146,14 @@ import Testing
 
     @Test func fractionalFrameRatesAreRejectedInsteadOfRounded() {
         for value: Any in [12.5, "12.5"] {
-            let failure = #expect(throws: WindowRecordingRequest.Failure.self) {
-                try WindowRecordingRequest.make(params: ["fps": value])
+            do {
+                _ = try WindowRecordingRequest.make(params: ["fps": value])
+                Issue.record("Expected WindowRecordingRequest.Failure for fps=\(value)")
+            } catch let failure as WindowRecordingRequest.Failure {
+                #expect(failure.message == "fps must be a whole number between 1 and 30")
+            } catch {
+                Issue.record("Unexpected error: \(error)")
             }
-            #expect(failure?.message == "fps must be a whole number between 1 and 30")
         }
     }
 

@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import Foundation
 import CmuxTerminalCore
 import Combine
@@ -58,7 +57,6 @@ final class TerminalPanel: Panel, ObservableObject {
 
     @Published private(set) var tmuxLayoutReport: TmuxPaneLayoutReport?
     let shellActivity = TerminalPanelShellActivityModel()
-    let restoreRecovery = AgentRestoreRecoveryPresentation()
     let textBoxState = TerminalPanelTextBoxState()
     @Published var isTextBoxActive: Bool = false
     @Published var textBoxContent: String = ""
@@ -111,9 +109,6 @@ final class TerminalPanel: Panel, ObservableObject {
     /// Set by the owning workspace while `agentWakeFailure` is shown.
     var onRequestAgentWakeRetry: (() -> Void)?
     var onDismissAgentWakeFailure: (() -> Void)?
-    /// A native cloud pane's live attachment state (nil for local terminals).
-    /// Written only by the owning cloud session; the view shows it.
-    var cloudAttachment: CloudTerminalAttachmentStatus?
     var deviceAttachment: DeviceTerminalAttachmentStatus?
 
     var onRequestWorkspacePaneFlash: ((WorkspaceAttentionFlashReason) -> Void)?
@@ -393,12 +388,12 @@ final class TerminalPanel: Panel, ObservableObject {
     }
 
     private var containerAgentLifecycleStateForTextBoxEscape: AgentHibernationLifecycleState {
-        if let dock = DockSplitStore.liveStore(containingPanel: id) {
-            return dock.agentLifecycleStateForTextBoxEscape(panelId: id)
-        }
-        return surface.owningWorkspace()?
-            .agentLifecycleStateForTextBoxEscape(panelId: id) ?? .unknown
+        .unknown
     }
+
+    var isAgentHibernated: Bool { false }
+
+    func retryAgentHibernationTermination() {}
 
     @discardableResult
     func consumeTextBoxHideEscapeIfArmed(in window: NSWindow?) -> Bool {
@@ -697,11 +692,6 @@ final class TerminalPanel: Panel, ObservableObject {
     func close() {
         isClosingPanel = true
         GlobalSearchCoordinator.shared.purgePanel(id: id)
-        AgentHibernationController.shared.discardTrackingStateForClosedPanel(
-            workspaceId: workspaceId,
-            panelId: id
-        )
-        discardAgentHibernationPhaseForPermanentClose()
         discardTextBoxContentForClose()
         removeOwnedSessionScrollbackReplayArtifact()
         // Detach from the window portal on real close so stale hosted views
@@ -809,11 +799,8 @@ final class TerminalPanel: Panel, ObservableObject {
 
     @discardableResult
     private func requestAgentHibernationResume(focus: Bool) -> Bool {
-        guard isAgentHibernated else { return false }
-        if let onRequestAgentHibernationResume {
-            return onRequestAgentHibernationResume(focus)
-        }
-        return prepareAgentHibernationResume().didResume
+        _ = focus
+        return false
     }
 
     func hasSelection() -> Bool {

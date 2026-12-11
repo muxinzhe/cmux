@@ -1,38 +1,45 @@
 import CmuxSSHClipboardTrust
-import CmuxRemoteTuiLink
 import AppKit
 import Bonsplit
 import CmuxSurfaceCatalogModel
+import CryptoKit
 import Foundation
 
 extension Workspace {
-    /// The configured cmux-tui SSH identity for this workspace, when present.
+    static func liveWorkspace(id: UUID) -> Workspace? {
+        AppDelegate.shared?.tabManagerFor(tabId: id)?.tabs.first { $0.id == id }
+    }
+
+    nonisolated static func sshEndpointIdentityDigest(
+        destination: String,
+        port: Int?,
+        identityFile: String?
+    ) -> String {
+        let raw = "\(destination.trimmingCharacters(in: .whitespacesAndNewlines))|\(port.map(String.init) ?? "")|\(identityFile ?? "")"
+        return SHA256.hash(data: Data(raw.utf8)).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The configured SSH identity for this workspace, when present.
     var configuredSSHClipboardMachine: SurfaceMachineID? {
         guard let configuration = remoteConfiguration,
               configuration.transport == .ssh else { return nil }
-        return .ssh(SSHTuiConnection(configuration: configuration).identityDigest)
+        return .ssh(Self.sshEndpointIdentityDigest(
+            destination: configuration.destination,
+            port: configuration.port,
+            identityFile: configuration.identityFile
+        ))
     }
 
     /// The SSH identity for a plain `ssh-tmux` mirror, when this workspace is
-    /// backed by one. Plain mirrors do not have a ``remoteConfiguration``;
-    /// derive the same endpoint digest from the mirror host that the trust menu
-    /// and newly-created manual panes use.
+    /// backed by one.
     var remoteTmuxSSHClipboardMachine: SurfaceMachineID? {
         guard let host = remoteTmuxSessionMirror?.host,
               host.transport == .ssh else { return nil }
-        let configuration = WorkspaceRemoteConfiguration(
+        return .ssh(Self.sshEndpointIdentityDigest(
             destination: host.destination,
             port: host.port,
-            identityFile: host.identityFile,
-            sshOptions: [],
-            localProxyPort: nil,
-            relayPort: nil,
-            relayID: nil,
-            relayToken: nil,
-            localSocketPath: nil,
-            terminalStartupCommand: nil
-        )
-        return .ssh(SSHTuiConnection(configuration: configuration).identityDigest)
+            identityFile: host.identityFile
+        ))
     }
 
     /// Whether a new pane created by this plain `ssh-tmux` mirror may emit OSC 52.
@@ -52,7 +59,6 @@ extension Workspace {
         guard panels[panelID] != nil else { return nil }
         if let machine = catalog.machineOwningPanel(panelID), !machine.isLocal { return machine }
         if let resource = (panels[panelID] as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.cloudResource { return resource.machine }
-        if let reservation = cloudPendingCreations[panelID] { return reservation.machine }
         if activeRemoteTerminalSurfaceIds.contains(panelID),
            let machine = remoteConfiguration?.managedCloudVMID {
             return .cloud(machine)
@@ -73,24 +79,6 @@ extension Workspace {
         let catalogMachine = ownership.machine(for: panelID)
         if let machine = catalogMachine, !machine.isLocal {
             return machine
-        }
-
-        // Optimistic SSH cmux-tui panes are owned before their catalog
-        // projection/provider session exists. Preserve that exact reservation
-        // identity even when they are inserted into another remote workspace.
-        if let reservation = cloudPendingCreations[panelID] {
-            return reservation.machine
-        }
-
-        // A live cmux-tui session can briefly outlive its catalog projection
-        // while a restored or moved pane is being attached. Use the provider's
-        // machine identity only for that live session; an arbitrary manual
-        // mirror must not inherit the workspace's SSH configuration.
-        if let session = tuiMirrorSession(for: panelID) {
-            let machine = SurfaceMachineID(rawValue: session.machineID)
-            if machine.isSSH {
-                return machine
-            }
         }
 
         // A window container remains an owner even when its terminal panel
@@ -161,7 +149,7 @@ extension Workspace {
             if panelIdFromSurfaceId(TabID(uuid: transfer.tabId)) != nil { return nil }
             guard let app = AppDelegate.shared else { return surfaceOwnershipPolicy.rejection(for: nil) }
             return app.ownershipRejection(forBonsplitTab: transfer.tabId, policy: surfaceOwnershipPolicy)
-        case .vaultSession, .filePreview, .rightSidebarTool, .chiefConversation:
+        case .filePreview, .rightSidebarTool, .chiefConversation:
             return surfaceOwnershipPolicy.rejection(for: .local)
         case .workspaceMerge:
             // `canMergeWorkspace` checks every tab's machine; a refused merge stays quiet.

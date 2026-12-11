@@ -51,7 +51,7 @@ import Testing
                 "CMUX_TAG": "stray-tag",
                 "CMUX_SOCKET_PATH": "/tmp/cmux-debug-issue-153-tmux-compat.sock",
             ],
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             probeStableDefaultPathEntry: { _ in .missing }
         )
@@ -62,7 +62,7 @@ import Testing
     @Test func taggedDebugLaunchUsesTagDefaultWhenNoOverrideIsProvided() {
         let path = SocketControlSettings.socketPath(
             environment: ["CMUX_TAG": "my-tag"],
-            bundleIdentifier: "com.cmuxterm.app.debug",
+            bundleIdentifier: "com.cmuxlite.app.debug",
             isDebugBuild: true
         )
 
@@ -75,7 +75,7 @@ import Testing
                 "CMUX_TAG": "my-tag",
                 "CMUX_SOCKET_PATH": "/tmp/cmux-debug-forced.sock",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug",
+            bundleIdentifier: "com.cmuxlite.app.debug",
             isDebugBuild: true
         )
 
@@ -85,7 +85,7 @@ import Testing
     @Test func nightlyReleaseUsesDedicatedDefaultAndIgnoresAmbientSocketOverride() {
         let path = SocketControlSettings.socketPath(
             environment: ["CMUX_SOCKET_PATH": "/tmp/cmux-debug-issue-153-tmux-compat.sock"],
-            bundleIdentifier: "com.cmuxterm.app.nightly",
+            bundleIdentifier: "com.cmuxlite.app.nightly",
             isDebugBuild: false,
             probeStableDefaultPathEntry: { _ in .missing }
         )
@@ -96,7 +96,7 @@ import Testing
     @Test func taggedDebugBundleKeepsMatchingSocketOverrideWithoutOptInFlag() {
         let path = SocketControlSettings.socketPath(
             environment: ["CMUX_SOCKET_PATH": "/tmp/cmux-debug-my-tag.sock"],
-            bundleIdentifier: "com.cmuxterm.app.debug.my-tag",
+            bundleIdentifier: "com.cmuxlite.app.debug.my-tag",
             isDebugBuild: false
         )
 
@@ -106,10 +106,10 @@ import Testing
     @Test func taggedDebugBundleIgnoresSocketOverrideInheritedFromDifferentCmuxBundle() {
         let path = SocketControlSettings.socketPath(
             environment: [
-                "CMUX_BUNDLE_ID": "com.cmuxterm.app.nightly",
+                "CMUX_BUNDLE_ID": "com.cmuxlite.app.nightly",
                 "CMUX_SOCKET_PATH": "/tmp/cmux-nightly.sock",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.issue.4355.cmux.themes.set.state.dependent",
+            bundleIdentifier: "com.cmuxlite.app.debug.issue.4355.cmux.themes.set.state.dependent",
             isDebugBuild: true
         )
 
@@ -120,9 +120,9 @@ import Testing
         let path = SocketControlSettings.socketPath(
             environment: [
                 "CMUX_SOCKET_PATH": "/tmp/cmux-nightly.sock",
-                "CMUX_BUNDLE_ID": "com.cmuxterm.app.nightly",
+                "CMUX_BUNDLE_ID": "com.cmuxlite.app.nightly",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.fix-grok-notifications",
+            bundleIdentifier: "com.cmuxlite.app.debug.fix-grok-notifications",
             isDebugBuild: false
         )
 
@@ -133,10 +133,10 @@ import Testing
         let path = SocketControlSettings.socketPath(
             environment: [
                 "CMUX_SOCKET_PATH": "/tmp/cmux-nightly.sock",
-                "CMUX_BUNDLE_ID": "com.cmuxterm.app.nightly",
+                "CMUX_BUNDLE_ID": "com.cmuxlite.app.nightly",
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.fix-grok-notifications",
+            bundleIdentifier: "com.cmuxlite.app.debug.fix-grok-notifications",
             isDebugBuild: false
         )
 
@@ -146,7 +146,7 @@ import Testing
     @Test func stagingBundleHonorsSocketOverrideWithoutOptInFlag() {
         let path = SocketControlSettings.socketPath(
             environment: ["CMUX_SOCKET_PATH": "/tmp/cmux-staging-my-tag.sock"],
-            bundleIdentifier: "com.cmuxterm.app.staging.my-tag",
+            bundleIdentifier: "com.cmuxlite.app.staging.my-tag",
             isDebugBuild: false
         )
 
@@ -159,7 +159,7 @@ import Testing
                 "CMUX_SOCKET_PATH": "/tmp/cmux-debug-forced.sock",
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             probeStableDefaultPathEntry: { _ in .missing }
         )
@@ -175,7 +175,7 @@ import Testing
                 "CMUX_SOCKET_PATH": SocketControlSettings.stableDefaultSocketPath,
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+            bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
             isDebugBuild: false
         )
 
@@ -195,7 +195,7 @@ import Testing
                     "CMUX_SOCKET_PATH": alias,
                     "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
                 ],
-                bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+                bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
                 isDebugBuild: false,
                 currentUserID: 501
             )
@@ -210,7 +210,7 @@ import Testing
                 "CMUX_SOCKET_PATH": "/private/tmp/cmux.sock",
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+            bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
             isDebugBuild: false
         )
 
@@ -242,7 +242,7 @@ import Testing
                     "CMUX_SOCKET_PATH": alias,
                     "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
                 ],
-                bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+                bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
                 isDebugBuild: false,
                 currentUserID: 501
             )
@@ -265,7 +265,7 @@ import Testing
                 "CMUX_SOCKET_PATH": alias,
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+            bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
             isDebugBuild: false
         )
 
@@ -300,7 +300,7 @@ import Testing
                 "CMUX_SOCKET_PATH": aliases[0],
                 "CMUX_ALLOW_SOCKET_OVERRIDE": "1",
             ],
-            bundleIdentifier: "com.cmuxterm.app.debug.sockguard",
+            bundleIdentifier: "com.cmuxlite.app.debug.sockguard",
             isDebugBuild: false
         )
 
@@ -312,35 +312,35 @@ import Testing
     @Test func defaultSocketPathByChannel() {
         #expect(
             SocketControlSettings.defaultSocketPath(
-                bundleIdentifier: "com.cmuxterm.app",
+                bundleIdentifier: "com.cmuxlite.app",
                 isDebugBuild: false,
                 probeStableDefaultPathEntry: { _ in .missing }
             ) == SocketControlSettings.stableDefaultSocketPath
         )
         #expect(
             SocketControlSettings.defaultSocketPath(
-                bundleIdentifier: "com.cmuxterm.app.nightly",
+                bundleIdentifier: "com.cmuxlite.app.nightly",
                 isDebugBuild: false,
                 probeStableDefaultPathEntry: { _ in .missing }
             ) == "/tmp/cmux-nightly.sock"
         )
         #expect(
             SocketControlSettings.defaultSocketPath(
-                bundleIdentifier: "com.cmuxterm.app.nightly.tag",
+                bundleIdentifier: "com.cmuxlite.app.nightly.tag",
                 isDebugBuild: false,
                 probeStableDefaultPathEntry: { _ in .missing }
             ) == "/tmp/cmux-nightly-tag.sock"
         )
         #expect(
             SocketControlSettings.defaultSocketPath(
-                bundleIdentifier: "com.cmuxterm.app.debug.tag",
+                bundleIdentifier: "com.cmuxlite.app.debug.tag",
                 isDebugBuild: false,
                 probeStableDefaultPathEntry: { _ in .missing }
             ) == "/tmp/cmux-debug-tag.sock"
         )
         #expect(
             SocketControlSettings.defaultSocketPath(
-                bundleIdentifier: "com.cmuxterm.app.staging.tag",
+                bundleIdentifier: "com.cmuxlite.app.staging.tag",
                 isDebugBuild: false,
                 probeStableDefaultPathEntry: { _ in .missing }
             ) == "/tmp/cmux-staging-tag.sock"
@@ -349,7 +349,7 @@ import Testing
 
     @Test func stableReleaseFallsBackToUserScopedSocketWhenStablePathOwnedByDifferentUser() {
         let path = SocketControlSettings.defaultSocketPath(
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .socket(ownerUserID: 0) }
@@ -360,7 +360,7 @@ import Testing
 
     @Test func stableReleaseFallsBackToUserScopedSocketWhenStablePathIsBlockedByNonSocketEntry() {
         let path = SocketControlSettings.defaultSocketPath(
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .other(ownerUserID: 501) }
@@ -374,7 +374,7 @@ import Testing
     @Test func initialStableLaunchFallsBackToUserScopedSocketWhenSameUserStablePathIsLive() {
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: SocketControlSettings.stableDefaultSocketPath,
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .socket(ownerUserID: 501) },
@@ -388,7 +388,7 @@ import Testing
         var probedPath: String?
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: "/private/tmp/cmux.sock",
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { socketPath in
@@ -406,7 +406,7 @@ import Testing
         var didProbe = false
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: SocketControlSettings.stableDefaultSocketPath,
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .socket(ownerUserID: 501) },
@@ -424,7 +424,7 @@ import Testing
         var reclaimedPath: String?
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: SocketControlSettings.stableDefaultSocketPath,
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .socket(ownerUserID: 501) },
@@ -444,7 +444,7 @@ import Testing
         var didReclaim = false
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: userScopedPath,
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in
@@ -466,7 +466,7 @@ import Testing
         var reclaimedPath: String?
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: SocketControlSettings.stableDefaultSocketPath,
-            bundleIdentifier: "com.cmuxterm.app",
+            bundleIdentifier: "com.cmuxlite.app",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in .missing },
@@ -485,7 +485,7 @@ import Testing
         var didInspect = false
         let path = SocketControlSettings.initialSocketPathBeforeListenerStart(
             preferredPath: debugPath,
-            bundleIdentifier: "com.cmuxterm.app.debug.tag",
+            bundleIdentifier: "com.cmuxlite.app.debug.tag",
             isDebugBuild: false,
             currentUserID: 501,
             probeStableDefaultPathEntry: { _ in
@@ -504,7 +504,7 @@ import Testing
         #expect(
             !SocketControlSettings.shouldBlockUntaggedDebugLaunch(
                 environment: ["CMUX_TAG": "tests-v1"],
-                bundleIdentifier: "com.cmuxterm.app.debug",
+                bundleIdentifier: "com.cmuxlite.app.debug",
                 isDebugBuild: true
             )
         )
@@ -514,7 +514,7 @@ import Testing
         #expect(
             !SocketControlSettings.shouldBlockUntaggedDebugLaunch(
                 environment: [:],
-                bundleIdentifier: "com.cmuxterm.app.debug",
+                bundleIdentifier: "com.cmuxlite.app.debug",
                 isDebugBuild: false
             )
         )
@@ -532,7 +532,7 @@ import Testing
         #expect(
             !SocketControlSettings.shouldBlockUntaggedDebugLaunch(
                 environment: environment,
-                bundleIdentifier: "com.cmuxterm.app.debug",
+                bundleIdentifier: "com.cmuxlite.app.debug",
                 isDebugBuild: true
             )
         )

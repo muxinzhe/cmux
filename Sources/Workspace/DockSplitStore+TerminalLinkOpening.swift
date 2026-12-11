@@ -1,0 +1,76 @@
+import AppKit
+import CmuxPanes
+import Foundation
+
+extension DockSplitStore: TerminalLinkOpenContainer {
+    var terminalLinkContainerDebugName: String {
+        "dock:\(workspaceId.uuidString)"
+    }
+
+    func terminalLinkWorkingDirectory(for sourcePanelId: UUID) -> String? {
+        guard let panelId = panelID(forTerminalLinkSourceID: sourcePanelId) else {
+            return nil
+        }
+        return terminalWorkingDirectory(for: panelId)
+    }
+
+    func terminalLinkIsRemoteTerminal(_ sourcePanelId: UUID) -> Bool {
+        // An unplaced source may be any terminal, so it never resolves locally.
+        guard let panelId = panelID(forTerminalLinkSourceID: sourcePanelId) else {
+            return true
+        }
+        if detachedSurfaceTransfersByPanelId[panelId]?.isRemoteTerminal == true { return true }
+        return machineOwningSurface(panelId)?.isLocal != true
+    }
+
+    func cloudTerminalLinkTarget(url: URL, sourcePanelId: UUID) -> CloudTerminalLinkTarget? {
+        _ = (url, sourcePanelId)
+        return nil
+    }
+
+    func deferTerminalFileLinkOpen(
+        sourcePanelId _: UUID,
+        filePath _: String,
+        fallback _: @escaping @MainActor @Sendable () -> Void
+    ) -> Bool {
+        // The Dock currently hosts terminal and browser panels only. Returning
+        // false makes the shared coordinator hand the resolved file to macOS.
+        false
+    }
+
+    func openTerminalBrowserLink(url: URL, sourcePanelId: UUID, focus: Bool = true) -> Bool {
+        guard let panelId = panelID(forTerminalLinkSourceID: sourcePanelId),
+              let sourcePane = paneId(forPanelId: panelId) else { return false }
+        if let targetPane = BrowserRightSidePaneResolver().preferredPane(
+            from: sourcePane,
+            in: bonsplitController
+        ) {
+            if focus { noteKeyboardFocusIntent(window: NSApp.keyWindow ?? NSApp.mainWindow) }
+            guard let panelId = newSurface(
+                kind: .browser,
+                inPane: targetPane,
+                url: url,
+                focus: false
+            ) else { return false }
+            if focus { focusPanelFromDockInteraction(
+                panelId,
+                window: NSApp.keyWindow ?? NSApp.mainWindow
+            ) }
+            return true
+        }
+        if focus { noteKeyboardFocusIntent(window: NSApp.keyWindow ?? NSApp.mainWindow) }
+        guard let panelId = newSplit(
+            kind: .browser,
+            orientation: .horizontal,
+            insertFirst: false,
+            sourcePanelId: panelId,
+            url: url,
+            focus: false
+        ) else { return false }
+        if focus { focusPanelFromDockInteraction(
+            panelId,
+            window: NSApp.keyWindow ?? NSApp.mainWindow
+        ) }
+        return true
+    }
+}

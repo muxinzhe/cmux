@@ -17,8 +17,7 @@ struct AgentWakeVerification {
     /// `claude_code`); a Feed attention overlay for that agent counts too.
     /// Reports from another agent in the same pane leave the check pending.
     func acceptsReport(statusKey: String) -> Bool {
-        let source = agent.kind.rawValue
-        return statusKey == FeedCoordinator.lifecycleStatusKey(forSource: source)
-            || statusKey == FeedCoordinator.attentionStatusKey(forSource: source)
+        _ = statusKey
+        return false
     }
 }

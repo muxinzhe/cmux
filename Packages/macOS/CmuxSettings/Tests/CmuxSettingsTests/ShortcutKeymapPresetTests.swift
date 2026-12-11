@@ -43,7 +43,9 @@ struct ShortcutKeymapPresetTests {
         #expect(copyMode.after == StoredShortcut(first: ShortcutStroke(key: "c", command: true, shift: true)))
     }
 
-    @Test(arguments: ShortcutKeymapPreset.allCases.filter { $0 != .cmux })
+    private static let nonCmuxPresets: [ShortcutKeymapPreset] = ShortcutKeymapPreset.allCases.filter { $0 != .cmux }
+
+    @Test(arguments: Self.nonCmuxPresets)
     func switchingBackToCmuxRemovesEveryOverride(preset: ShortcutKeymapPreset) {
         let plan = ShortcutKeymapPreset.cmux.plan(from: snapshot(applied(preset)))
 

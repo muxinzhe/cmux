@@ -1,4 +1,4 @@
-import CmuxRemoteTuiLink
+import CmuxSurfaceCatalogModel
 import AppKit
 import CmuxFoundation
 

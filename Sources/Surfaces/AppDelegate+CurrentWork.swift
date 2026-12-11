@@ -7,7 +7,6 @@ extension AppDelegate {
         CurrentWorkQueryService(
             catalog: .shared,
             workspaceOwners: { [weak self] in self?.workspacesForRead(tabIds: $0) ?? [:] },
-            agentRecords: { TerminalController.shared.agentChatTranscriptService?.sessionRecords(workspaceID: nil) },
             unread: { TerminalNotificationStore.shared.sidebarUnread.snapshot },
             unreadSurfaces: { TerminalNotificationStore.shared.sidebarUnread.unreadSurfaceKeys }
         )

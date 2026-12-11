@@ -1,4 +1,3 @@
-import CMUXMobileCore
 import Foundation
 
 /// The catalog identity of one tagged cmux app instance on another Mac signed

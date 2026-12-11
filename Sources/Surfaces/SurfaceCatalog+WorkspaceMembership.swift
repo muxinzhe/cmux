@@ -1,4 +1,3 @@
-import CmuxRemoteTuiLink
 import CmuxCore
 import CmuxSurfaceCatalogModel
 import Foundation
@@ -16,7 +15,7 @@ extension SurfaceCatalog {
         let machineSnapshot = snapshot
         let machineInfo = machineSnapshot.machines.first { $0.id == machine }
         var workspace = machineInfo?.remoteWorkspaces?.first { $0.id == workspaceID }
-        let resources = machineSnapshot.cloudWorkspaceResources(on: machine)
+        let resources = machineSnapshot.resources.filter { $0.id.machine == machine }
 
         struct Candidate {
             let placement: SurfaceResourcePlacement
@@ -55,14 +54,6 @@ extension SurfaceCatalog {
                     ))
                 }
             }
-        }
-
-        for member in SurfaceProjection.localWorkspaceMembers(resources: resources, projections: machineSnapshot.projections)
-            where member.workspaceID == workspaceID {
-            candidates.append(Candidate(
-                placement: SurfaceResourcePlacement(resource: member.resource.id, remoteWorkspaceID: workspaceID),
-                layout: RemoteWorkspacePlacement(kindOrder: member.resource.kind == .browser ? 1 : 2)
-            ))
         }
 
         guard let workspace else {

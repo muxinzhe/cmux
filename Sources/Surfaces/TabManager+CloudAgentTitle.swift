@@ -11,11 +11,8 @@ extension TabManager {
         title: String,
         catalog: SurfaceCatalog? = nil
     ) -> Bool {
-        let catalog = catalog ?? SurfaceCatalog.shared
-        guard let workspace = workspacesById[tabId] else { return false }
-        if workspace.cloudProjectedResource(forPanel: panelId, catalog: catalog)?.kind == .terminal {
-            return workspace.setPanelCustomTitle(panelId: panelId, title: title, source: .auto, catalog: catalog)
-        }
+        _ = catalog
+        guard workspacesById[tabId] != nil else { return false }
         return updatePanelTitle(tabId: tabId, panelId: panelId, title: title)
     }
 }

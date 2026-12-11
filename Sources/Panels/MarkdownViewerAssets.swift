@@ -1,4 +1,4 @@
-import CmuxAgentChat
+import CmuxWebPreview
 import Foundation
 
 /// Loads the bundled markdown web renderer assets from Resources/markdown-viewer.

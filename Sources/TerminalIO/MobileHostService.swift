@@ -1,11 +1,8 @@
 import AppKit
 import Bonsplit
-import CMUXMobileCore
-import CmuxAgentChat
-import CmuxAuthRuntime
 import CmuxGit
-import CmuxAgentChatHost
 import CmuxSettings
+import CmuxTerminal
 import CmuxTerminalCore
 import CmuxWorkspaces
 import Foundation
@@ -39,7 +36,6 @@ struct MobileHostServiceStatus: Sendable {
     let port: Int?
     let configuredPort: Int
     let usesEphemeralFallback: Bool
-    let routes: [CmxAttachRoute]
     let activeConnectionCount: Int
     let lastErrorDescription: String?
     var pendingPortChange: Bool = false
@@ -51,7 +47,6 @@ struct MobileHostServiceStatus: Sendable {
         port: nil,
         configuredPort: 0,
         usesEphemeralFallback: false,
-        routes: [],
         activeConnectionCount: 0,
         lastErrorDescription: nil
     )
@@ -92,10 +87,7 @@ enum MobileAttachTicketStoreError: Error, Equatable {
     case invalidAttachURL
 }
 
-struct MobileIOSPairingTargetStore {
-    var selectedPairingURLScheme: CmxPairingURLScheme? { nil }
-    var selectedNamespace: MobileIOSAppNamespace? { nil }
-}
+struct MobileIOSPairingTargetStore {}
 
 enum MobileHostPublicStatusCache {
     nonisolated static func result(
@@ -158,10 +150,6 @@ struct MobileHostRPCExecutionContext: Sendable {
     let connectionID: UUID
     let authorization: MobileHostConnectionAuthorizationContext
     let artifactTransfers: MobileHostIrohArtifactTransferRegistry?
-
-    func issueArtifactTransfer(canonicalPath: String) async throws -> ChatArtifactLaneDescriptor {
-        throw MobileHostIrohArtifactTransferRegistry.Error.unavailable
-    }
 }
 
 struct DisabledIrxJournal: Sendable {
@@ -182,13 +170,11 @@ final class MobileHostIrxRuntime {
 @MainActor
 final class MobileHostService {
     static let shared = MobileHostService()
-    let workspaceChangesService = WorkspaceChangesService()
 
     nonisolated static var isListeningEnabled: Bool { false }
     nonisolated static func isListeningEnabled(defaults: UserDefaults) -> Bool { false }
     nonisolated static func isListeningEnabled(defaults: UserDefaults, policy: ManagedDevicePolicy) -> Bool { false }
 
-    func configure(auth: AuthCoordinator) {}
     func start() {}
     func stop() {}
     func syncToSettings() {}
@@ -199,18 +185,6 @@ final class MobileHostService {
     func clientIDs(forConnectionID connectionID: UUID) -> Set<String> { [] }
     func emitClientScopedEvent(topic: String, payloadBuilder: (Set<String>) -> [String: Any]?) {}
     func debugConfigureAcceptedStackAuthTokenForTesting(_ token: String?) {}
-    func createAttachTicket(
-        workspaceID: String?,
-        terminalID: String?,
-        ttl: TimeInterval,
-        routeID: String?,
-        routeKind: String?,
-        target: MobileAttachTarget?,
-        pairingURLScheme: CmxPairingURLScheme?
-    ) async throws -> [String: Any] {
-        throw MobileAttachTicketStoreError.noRoutes
-    }
-
     nonisolated func emitEvent(topic: String, payload: [String: Any]) {}
     nonisolated static func emitEvent(topic: String, payload: [String: Any]) {}
     nonisolated static func hasEventSubscribers(topic: String) -> Bool { false }
@@ -218,9 +192,6 @@ final class MobileHostService {
     nonisolated static var mobileHostCapabilities: [String] { [] }
     nonisolated static let taskCreateCapability = "task.create.v1"
     nonisolated static let workspaceChangesCapability = "workspace.changes.v1"
-    nonisolated static func publicStatusPayload(routes: [CmxAttachRoute]) -> [String: Any] {
-        ["is_running": false, "routes": [], "capabilities": []]
-    }
 }
 
 @MainActor

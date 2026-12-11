@@ -159,7 +159,7 @@ def main(argv=None):
     parser.add_argument("--root", default=pathlib.Path(__file__).resolve().parents[1])
     args = parser.parse_args(argv)
     root = pathlib.Path(args.root).resolve()
-    capability_path = root / "Sources/TerminalController+Capabilities.swift"
+    capability_path = root / "Sources/ControlSocket/TerminalController+Capabilities.swift"
     capability_text = capability_path.read_text(encoding="utf-8")
     simulator_path = root / (
         "Packages/macOS/CmuxControlSocket/Sources/CmuxControlSocket/Wire/"
@@ -170,7 +170,7 @@ def main(argv=None):
 
     dispatched = set()
     for relative in (
-        "Sources/TerminalController.swift",
+        "Sources/ControlSocket/TerminalController.swift",
         "Sources/RemoteMirror",
         "Sources/Surfaces",
         "Packages/macOS/CmuxControlSocket/Sources/CmuxControlSocket/Coordinator",

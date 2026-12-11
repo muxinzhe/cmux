@@ -3,7 +3,6 @@ internal import Foundation
 internal import GhosttyKit
 internal import CmuxFoundation
 internal import CmuxTerminalCore
-internal import CMUXAgentLaunch
 internal import Darwin
 #if DEBUG
 internal import CMUXDebugLog
@@ -132,10 +131,6 @@ extension TerminalSurface {
             protectedKeys: &protectedStartupEnvironmentKeys
         )
         setManagedEnvironmentValue("CMUX_SOCKET", "")
-        if let inheritedClaudeConfigDir = ProcessInfo.processInfo.environment["CLAUDE_CONFIG_DIR"],
-           !inheritedClaudeConfigDir.isEmpty {
-            env["CLAUDE_CONFIG_DIR"] = ClaudeConfigDirectoryPath.preferredPath(inheritedClaudeConfigDir)
-        }
         if let bundledCLIURL = Bundle.main.resourceURL?.appendingPathComponent("bin/cmux"),
            runtimeFilesystem.isExecutableFile(bundledCLIURL.path) {
             setManagedEnvironmentValue("CMUX_BUNDLED_CLI_PATH", bundledCLIURL.path)

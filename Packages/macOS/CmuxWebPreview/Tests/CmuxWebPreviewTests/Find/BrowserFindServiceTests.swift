@@ -6,7 +6,7 @@ import Testing
 private final class FakeEvaluator: BrowserFindScriptEvaluating {
     enum Outcome {
         case value(Any?)
-        case failure(Error)
+        case failure(any Error)
     }
 
     struct EvaluatorError: Error {}
