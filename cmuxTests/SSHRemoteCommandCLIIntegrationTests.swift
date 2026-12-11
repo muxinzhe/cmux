@@ -1,7 +1,7 @@
 import Darwin
 import CmuxFoundation
 import Foundation
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Testing
 
 #if canImport(cmux_DEV)

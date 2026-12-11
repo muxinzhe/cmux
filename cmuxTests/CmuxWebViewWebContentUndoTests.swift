@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import Carbon.HIToolbox
 import CmuxTerminal
 import Testing

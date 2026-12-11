@@ -1,7 +1,7 @@
 import CMUXAgentLaunch
 import CmuxSurfaceCatalogModel
 import CoreGraphics
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCore
 import Foundation
 import CmuxPanes

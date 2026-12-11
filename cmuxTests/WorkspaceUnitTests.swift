@@ -15,7 +15,7 @@ import CmuxSidebar
 import UserNotifications
 import Combine
 import CmuxTerminal
-import CmuxBrowser
+import CmuxWebPreview
 import struct CmuxSettings.IntegrationsCatalogSection
 import enum CmuxSettings.KiroNotificationLevel
 import XCTest

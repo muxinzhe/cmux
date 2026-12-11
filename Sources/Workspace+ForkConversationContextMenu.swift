@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Bonsplit
 import CmuxCore
 import CmuxSettings

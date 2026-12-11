@@ -1,7 +1,7 @@
 @preconcurrency import XCTest
 import CmuxAppKitSupportUI
 import CmuxSettings
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCore
 import CmuxRemoteDaemon
 import CmuxRemoteSession

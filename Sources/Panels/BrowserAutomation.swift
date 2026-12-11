@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import Foundation
 
 enum BrowserProfileAutomationError: LocalizedError, CustomStringConvertible {

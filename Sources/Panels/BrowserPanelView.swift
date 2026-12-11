@@ -1,5 +1,5 @@
 import Bonsplit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxFoundation
 import CmuxAppKitSupportUI
 import CmuxSettings

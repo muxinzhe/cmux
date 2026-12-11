@@ -1,5 +1,5 @@
 import CmuxSSHClipboardTrust
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxAppKitSupportUI
 import CMUXMobileCore
 import CmuxFoundation
@@ -20,7 +20,7 @@ import Bonsplit
 import CMUXAgentLaunch
 import CmuxAgentChat
 import CmuxSettings
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxSidebar
@@ -2772,9 +2772,9 @@ extension Workspace {
     }
 
 }
-/// Lifted to `CmuxBrowser.ClosedBrowserPanelRestoreSnapshot` (Workspace
+/// Lifted to `CmuxWebPreview.ClosedBrowserPanelRestoreSnapshot` (Workspace
 /// decomposition, Wave 3). This typealias keeps call sites byte-identical.
-typealias ClosedBrowserPanelRestoreSnapshot = CmuxBrowser.ClosedBrowserPanelRestoreSnapshot
+typealias ClosedBrowserPanelRestoreSnapshot = CmuxWebPreview.ClosedBrowserPanelRestoreSnapshot
 
 /// Workspace represents a sidebar tab.
 /// Each workspace contains one BonsplitController that manages split panes and nested surfaces.

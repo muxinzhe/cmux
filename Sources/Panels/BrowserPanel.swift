@@ -1,9 +1,9 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
 import CMUXMobileCore
 import CmuxCore
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxFoundation
 import CmuxSettings
 import Combine
@@ -307,7 +307,7 @@ enum BrowserImportHintSettings {
 }
 
 // `BrowserProfileDefinition` and `BrowserProfileClearOutcome` now live in the
-// `CmuxBrowser` package (imported above); the call sites reference them
+// `CmuxWebPreview` package (imported above); the call sites reference them
 // unqualified through that import.
 
 /// Disabled browser history stub in cmuxlite (built-in browser removed).
@@ -389,7 +389,7 @@ private final class BrowserProfileHistoryAdapter: BrowserProfileHistoryProviding
     }
 }
 
-// Adapts WebKit's `WKWebsiteDataStore` to the `CmuxBrowser` data-store
+// Adapts WebKit's `WKWebsiteDataStore` to the `CmuxWebPreview` data-store
 // seam, mapping the built-in default profile to the default store and bridging
 // the legacy completion-handler wipe to `async`/`await` at this one boundary.
 @MainActor

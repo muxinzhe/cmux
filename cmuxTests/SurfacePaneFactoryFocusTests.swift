@@ -1,9 +1,9 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
 import Bonsplit
 import CmuxAppKitSupportUI
 import CmuxAuthRuntime
-import CmuxCloudTui
+import CmuxRemoteTui
 import CmuxPanes
 import CmuxSurfaceCatalogModel
 import Testing

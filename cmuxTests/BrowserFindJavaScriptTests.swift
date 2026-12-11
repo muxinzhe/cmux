@@ -8,8 +8,8 @@ import WebKit
 @testable import cmux
 #endif
 
-// Find-in-page script generation and escaping moved into the CmuxBrowser package
-// (BrowserFindScript). Its behavior is covered by CmuxBrowserTests/Find/BrowserFindServiceTests.
+// Find-in-page script generation and escaping moved into the CmuxWebPreview package
+// (BrowserFindScript). Its behavior is covered by CmuxWebPreviewTests/Find/BrowserFindServiceTests.
 
 final class BrowserPopupDecisionTests: XCTestCase {
     func testLinkActivatedPlainLeftClickDoesNotCreatePopup() {

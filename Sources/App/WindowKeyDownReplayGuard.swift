@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxTerminal
 
 extension NSEvent {

@@ -1,5 +1,5 @@
-import CmuxCloud
-import CmuxCloudTui
+import CmuxRemoteTuiLink
+import CmuxRemoteTui
 import Foundation
 import CmuxCore
 

@@ -1,6 +1,6 @@
 import CMUXAgentLaunch
 import CmuxAgentChat
-@testable import CmuxMobileHost
+@testable import CmuxAgentChatHost
 import Foundation
 @preconcurrency import Network
 import Testing

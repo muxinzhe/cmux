@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 import Testing
 

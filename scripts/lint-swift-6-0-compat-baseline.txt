@@ -6,8 +6,8 @@ bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Attachments/At
 bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Store/HomeStore+Attachments.swift:@concurrent
 bare-concurrent:Packages/Shared/CmuxHomeCore/Sources/CmuxHomeCore/Store/HomeStore+BlobCache.swift:@concurrent
 bare-concurrent:Packages/Shared/CmuxIrohTransport/Sources/CmuxIrohTransport/CmxIrohLibConnection.swift:@concurrent
-bare-concurrent:Packages/macOS/CmuxBrowser/Sources/CmuxBrowser/DesignMode/BrowserDesignModeScript.swift:@concurrent
-bare-concurrent:Packages/macOS/CmuxCloudTui/Sources/CmuxCloudTui/CloudTuiManualIOConnection.swift:@concurrent public func sendChecked(line: Data) async throws {
+bare-concurrent:Packages/macOS/CmuxWebPreview/Sources/CmuxWebPreview/DesignMode/BrowserDesignModeScript.swift:@concurrent
+bare-concurrent:Packages/macOS/CmuxRemoteTui/Sources/CmuxRemoteTui/CloudTuiManualIOConnection.swift:@concurrent public func sendChecked(line: Data) async throws {
 bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/GitMetadataService+RepositoryDiscovery.swift:@concurrent
 bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/GitMetadataService.swift:@concurrent
 bare-concurrent:Packages/macOS/CmuxGit/Sources/CmuxGit/Parsing/GitMetadataService+ConfigWatchPaths.swift:@concurrent

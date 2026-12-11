@@ -171,7 +171,7 @@ def main(argv=None):
     dispatched = set()
     for relative in (
         "Sources/TerminalController.swift",
-        "Sources/Cloud",
+        "Sources/RemoteMirror",
         "Sources/Surfaces",
         "Packages/macOS/CmuxControlSocket/Sources/CmuxControlSocket/Coordinator",
     ):

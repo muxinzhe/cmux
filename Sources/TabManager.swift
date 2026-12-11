@@ -8,7 +8,7 @@ import SwiftUI
 import Foundation
 import CmuxTerminalSharing
 import Bonsplit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxGit
 import CmuxNotifications
 import CmuxPanes
@@ -466,7 +466,7 @@ class TabManager: ObservableObject {
     /// Per-panel notification-dismissal flow (CmuxNotifications).
     let notificationDismissal: any NotificationDismissing = NotificationDismissalModel()
     private var pendingProjectedNotificationFocusRequestID: UUID?
-    /// Recently-closed browser panel history (CmuxBrowser).
+    /// Recently-closed browser panel history (CmuxWebPreview).
     let browserModel = BrowserModel<ClosedBrowserPanelRestoreSnapshot>()
     /// Sidebar multi-selection state + sync events (CmuxSidebar).
     let sidebarMultiSelection = SidebarMultiSelectionModel()

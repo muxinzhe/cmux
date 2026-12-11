@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import CryptoKit
 import Foundation
 import WebKit

@@ -649,6 +649,8 @@ B900000BA1B2C3D4E5F60719 /* cmux in Copy CLI */ = {isa = PBXBuildFile; fileRef =
 		A5001654 /* CmuxActionTrust.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001655 /* CmuxActionTrust.swift */; };
 		AC4A6E7C4A700001AC4A0001 /* CmuxAgentChat in Frameworks */ = {isa = PBXBuildFile; productRef = AC4A6E7C4A700001AC4A0002 /* CmuxAgentChat */; };
 		AC4A6E7C4A700001AC4A0005 /* CmuxAgentChat in Frameworks */ = {isa = PBXBuildFile; productRef = AC4A6E7C4A700001AC4A0004 /* CmuxAgentChat */; };
+		C4B1E0000000000000000003 /* CmuxAgentChatHost in Frameworks */ = {isa = PBXBuildFile; productRef = C4B1E0000000000000000002 /* CmuxAgentChatHost */; };
+		C4B1E0000000000000000004 /* CmuxAgentChatHost in Frameworks */ = {isa = PBXBuildFile; productRef = C4B1E0000000000000000002 /* CmuxAgentChatHost */; };
 		D0F6A0000000000000000003 /* CmuxAgentDeliveryCore in Frameworks */ = {isa = PBXBuildFile; productRef = D0F6A0000000000000000002 /* CmuxAgentDeliveryCore */; };
 		D0F6A0000000000000000004 /* CmuxAgentDeliveryCore in Frameworks */ = {isa = PBXBuildFile; productRef = D0F6A0000000000000000002 /* CmuxAgentDeliveryCore */; };
 		D0F6A0000000000000000005 /* CmuxAgentDeliveryCore in Frameworks */ = {isa = PBXBuildFile; productRef = D0F6A0000000000000000002 /* CmuxAgentDeliveryCore */; };
@@ -675,8 +677,6 @@ E3309A07 /* cmuxApp+EqualizeSplitsMenu.swift in Sources */ = {isa = PBXBuildFile
 		A99940010000000000000001 /* CMUXAuthCore in Frameworks */ = {isa = PBXBuildFile; productRef = 29813FE5A6CBC1019289A251 /* CMUXAuthCore */; };
 		53750003A0B1C2D3E4F50003 /* CmuxAuthRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 53750002A0B1C2D3E4F50002 /* CmuxAuthRuntime */; };
 		A99940020000000000000001 /* CmuxAuthRuntime in Frameworks */ = {isa = PBXBuildFile; productRef = 53750002A0B1C2D3E4F50002 /* CmuxAuthRuntime */; };
-		D7032A060000000000000001 /* CmuxBrowser in Frameworks */ = {isa = PBXBuildFile; productRef = D7032A060000000000000002 /* CmuxBrowser */; };
-		E3B7A30000000000000000C3 /* CmuxBrowser in Frameworks */ = {isa = PBXBuildFile; productRef = E3B7A30000000000000000C2 /* CmuxBrowser */; };
 		947194719471947194719472 /* CmuxBundledBinPathIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 947194719471947194719471 /* CmuxBundledBinPathIntegrationTests.swift */; };
 		303E131D2D8A8F96C08F3825 /* CMUXCLI+AdmittedRestore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35D3513BB67E65A937E22D56 /* CMUXCLI+AdmittedRestore.swift */; };
 		0DFC9ACEAC8FE623B33CEC32 /* CMUXCLI+AgentHibernation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 356578A4696939A1CB24F66D /* CMUXCLI+AgentHibernation.swift */; };
@@ -842,10 +842,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */ = {isa = 
 		C0DE64950000000000000005 /* CMUXCLISessionsListTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE64950000000000000006 /* CMUXCLISessionsListTests.swift */; };
 		C0DE6495000000000000000B /* CMUXCLISessionsListTranscriptPidTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE6495000000000000000C /* CMUXCLISessionsListTranscriptPidTests.swift */; };
 		C0DE64950000000000000003 /* CMUXCLITestAssertions.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE64950000000000000004 /* CMUXCLITestAssertions.swift */; };
-		C10DC1000000000000000004 /* CmuxCloud in Frameworks */ = {isa = PBXBuildFile; productRef = C10DC1000000000000000002 /* CmuxCloud */; };
-D0F3A0000000000000000003 /* CmuxCloudImagePaste in Frameworks */ = {isa = PBXBuildFile; productRef = D0F3A0000000000000000002 /* CmuxCloudImagePaste */; };
-		D0F3A0000000000000000004 /* CmuxCloudImagePaste in Frameworks */ = {isa = PBXBuildFile; productRef = D0F3A0000000000000000002 /* CmuxCloudImagePaste */; };
-C1D7A0000000000000000004 /* CmuxCloudTui in Frameworks */ = {isa = PBXBuildFile; productRef = C1D7A0000000000000000002 /* CmuxCloudTui */; };
 C1A900000000000000000004 /* CmuxCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1A900000000000000000002 /* CmuxCommand.swift */; };
 		5E55500000000000000000E3 /* CmuxCommandPalette in Frameworks */ = {isa = PBXBuildFile; productRef = 5E55500000000000000000E2 /* CmuxCommandPalette */; };
 		5E55500000000000000000E4 /* CmuxCommandPalette in Frameworks */ = {isa = PBXBuildFile; productRef = 5E55500000000000000000E2 /* CmuxCommandPalette */; };
@@ -920,8 +916,6 @@ A117FF000000000000000003 /* CmuxFeatureFlagSource.swift in Sources */ = {isa = P
 		D0F7A0000000000000000005 /* CmuxMemoryPressure in Frameworks */ = {isa = PBXBuildFile; productRef = D0F7A0000000000000000003 /* CmuxMemoryPressure */; };
 		799F1BEF876006EEB8CD1035 /* CMUXMobileCore in Frameworks */ = {isa = PBXBuildFile; productRef = EFB18E3B3099DFE2ECA3C263 /* CMUXMobileCore */; };
 		EFB18E3C0000000000000001 /* CMUXMobileCore in Frameworks */ = {isa = PBXBuildFile; productRef = EFB18E3B3099DFE2ECA3C263 /* CMUXMobileCore */; };
-		C4B1E0000000000000000003 /* CmuxMobileHost in Frameworks */ = {isa = PBXBuildFile; productRef = C4B1E0000000000000000002 /* CmuxMobileHost */; };
-		C4B1E0000000000000000004 /* CmuxMobileHost in Frameworks */ = {isa = PBXBuildFile; productRef = C4B1E0000000000000000002 /* CmuxMobileHost */; };
 		CA1F0A01CA1F0A01CA1F0A01 /* CmuxModalAlertPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA1F0A02CA1F0A02CA1F0A02 /* CmuxModalAlertPresentation.swift */; };
 		C54860110000000000000001 /* CmuxNavigationResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = C54860110000000000000002 /* CmuxNavigationResolution.swift */; };
 		C54860120000000000000001 /* CmuxNavigationSurfaceDescriptor.swift in Sources */ = {isa = PBXBuildFile; fileRef = C54860120000000000000002 /* CmuxNavigationSurfaceDescriptor.swift */; };
@@ -947,7 +941,11 @@ A117FF000000000000000003 /* CmuxFeatureFlagSource.swift in Sources */ = {isa = P
 		CA9A10000000000000000004 /* CmuxProductAnalytics in Frameworks */ = {isa = PBXBuildFile; productRef = CA9A10000000000000000002 /* CmuxProductAnalytics */; };
 		A5C0DE0000000000000000A3 /* CMUXProjectModel in Frameworks */ = {isa = PBXBuildFile; productRef = A5C0DE0000000000000000A2 /* CMUXProjectModel */; };
 		CC0DE10000000000000000A3 /* CmuxRemoteDaemon in Frameworks */ = {isa = PBXBuildFile; productRef = CC0DE10000000000000000A2 /* CmuxRemoteDaemon */; };
+D0F3A0000000000000000003 /* CmuxRemoteImagePaste in Frameworks */ = {isa = PBXBuildFile; productRef = D0F3A0000000000000000002 /* CmuxRemoteImagePaste */; };
+		D0F3A0000000000000000004 /* CmuxRemoteImagePaste in Frameworks */ = {isa = PBXBuildFile; productRef = D0F3A0000000000000000002 /* CmuxRemoteImagePaste */; };
 		CC0DE30000000000000000A3 /* CmuxRemoteSession in Frameworks */ = {isa = PBXBuildFile; productRef = CC0DE30000000000000000A2 /* CmuxRemoteSession */; };
+C1D7A0000000000000000004 /* CmuxRemoteTui in Frameworks */ = {isa = PBXBuildFile; productRef = C1D7A0000000000000000002 /* CmuxRemoteTui */; };
+		C10DC1000000000000000004 /* CmuxRemoteTuiLink in Frameworks */ = {isa = PBXBuildFile; productRef = C10DC1000000000000000002 /* CmuxRemoteTuiLink */; };
 		CC0DE20000000000000000A3 /* CmuxRemoteWorkspace in Frameworks */ = {isa = PBXBuildFile; productRef = CC0DE20000000000000000A2 /* CmuxRemoteWorkspace */; };
 		A9F200000000000000000005 /* CmuxRuntimeDebugCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F100000000000000000005 /* CmuxRuntimeDebugCapture.swift */; };
 		A9F200000000000000000006 /* CmuxRuntimeDebugCaptureConfiguration.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9F100000000000000000006 /* CmuxRuntimeDebugCaptureConfiguration.swift */; };
@@ -1075,6 +1073,8 @@ ED88B312C3651E0A28469584 /* CmuxTuiSurfaceProvider+ProjectionLayout.swift in Sou
 		858200000000000000000006 /* CmuxVaultAgentRegistration+RegisteredResumeKind.swift in Sources */ = {isa = PBXBuildFile; fileRef = 858200000000000000000005 /* CmuxVaultAgentRegistration+RegisteredResumeKind.swift */; };
 		9520A0059520A0059520A005 /* CmuxVaultAgentRegistry+ProcessMatching.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9520B0059520B0059520B005 /* CmuxVaultAgentRegistry+ProcessMatching.swift */; };
 		9758D0139758D0139758D013 /* CmuxVaultHookSessionStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9758D0039758D0039758D003 /* CmuxVaultHookSessionStore.swift */; };
+		D7032A060000000000000001 /* CmuxWebPreview in Frameworks */ = {isa = PBXBuildFile; productRef = D7032A060000000000000002 /* CmuxWebPreview */; };
+		E3B7A30000000000000000C3 /* CmuxWebPreview in Frameworks */ = {isa = PBXBuildFile; productRef = E3B7A30000000000000000C2 /* CmuxWebPreview */; };
 		28D5747C49083296211956F2 /* CmuxWebViewAppHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30F3EF8FCFB8F4402A4F0DA9 /* CmuxWebViewAppHost.swift */; };
 		D7C0DE00000000000000A103 /* CmuxWebViewContextMenuLinkCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7C0DE00000000000000A104 /* CmuxWebViewContextMenuLinkCaptureTests.swift */; };
 		D0B1000CA1B2C3D4E5F60001 /* CmuxWebViewDragRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B1000DA1B2C3D4E5F60001 /* CmuxWebViewDragRoutingTests.swift */; };
@@ -4308,7 +4308,7 @@ CFSR00000000000000000001 /* CloudFileExplorerCommandRunning.swift */ = {isa = PB
 		6D9C29302A2C3C40E58D68C9 /* CloudFileExplorerTargetIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudFileExplorerTargetIdentity.swift"; sourceTree = "<group>"; };
 		42F77A3BC50BBFAB2127492E /* CloudFilePreviewCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudFilePreviewCache.swift"; sourceTree = "<group>"; };
 		E552C26ABB353CE0A826C1C7 /* CloudFilePreviewLease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudFilePreviewLease.swift"; sourceTree = "<group>"; };
-		124770000000000000000028 /* CloudImagePasteInputLease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Cloud/CloudImagePasteInputLease.swift"; sourceTree = SOURCE_ROOT; };
+		124770000000000000000028 /* CloudImagePasteInputLease.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/RemoteMirror/CloudImagePasteInputLease.swift"; sourceTree = SOURCE_ROOT; };
 		7A0CE1000000000000000731 /* CloudLoopbackPortForwardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudLoopbackPortForwardTests.swift; sourceTree = "<group>"; };
 C11324820000000000000001 /* CloudManualMirrorMaterialization.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudManualMirrorMaterialization.swift; sourceTree = "<group>"; };
 A12480000000000000000006 /* CloudPaneCreationFailureStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudPaneCreationFailureStore.swift"; sourceTree = "<group>"; };
@@ -4329,7 +4329,7 @@ A1329C020000000000000001 /* CloudSizingPhoneRelaying.swift */ = {isa = PBXFileRe
 		4E08576BC44C4D0A828F3406 /* CloudTerminalPlacementTestProvider.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTerminalPlacementTestProvider.swift; sourceTree = "<group>"; };
 		030176C8103741F8BDD27F26 /* CloudTerminalReconnectOverlayView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTerminalReconnectOverlayView.swift; sourceTree = "<group>"; };
 5ECF12C0C620A0999268B8BA /* CloudTuiManualMirrorHandshake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CloudTuiManualMirrorHandshake.swift; sourceTree = "<group>"; };
-		124770000000000000000006 /* CloudTuiManualMirrorSession+Capabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/Cloud/CloudTuiManualMirrorSession+Capabilities.swift"; sourceTree = SOURCE_ROOT; };
+		124770000000000000000006 /* CloudTuiManualMirrorSession+Capabilities.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Sources/RemoteMirror/CloudTuiManualMirrorSession+Capabilities.swift"; sourceTree = SOURCE_ROOT; };
 		FB12D123CA2A96F1DDBA3405 /* CloudTuiManualMirrorSession+PendingReplay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudTuiManualMirrorSession+PendingReplay.swift"; sourceTree = "<group>"; };
 		1D8DA9E8FCC6A6A56E0B6435 /* CloudTuiManualMirrorSession+ReplayFidelity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudTuiManualMirrorSession+ReplayFidelity.swift"; sourceTree = "<group>"; };
 		A1329C030000000000000001 /* CloudTuiManualMirrorSession+SharedSizing.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CloudTuiManualMirrorSession+SharedSizing.swift"; sourceTree = "<group>"; };
@@ -7269,10 +7269,10 @@ A5FB120E /* Workspace+CustomLayout.swift */ = {isa = PBXFileReference; lastKnown
 				C9A2B00000000000000000B3 /* CmuxAppKitSupportUI in Frameworks */,
 				5EDB6027B346C46521A93C74 /* CMUXAuthCore in Frameworks */,
 				53750003A0B1C2D3E4F50003 /* CmuxAuthRuntime in Frameworks */,
-				E3B7A30000000000000000C3 /* CmuxBrowser in Frameworks */,
-				C10DC1000000000000000004 /* CmuxCloud in Frameworks */,
-D0F3A0000000000000000003 /* CmuxCloudImagePaste in Frameworks */,
-C1D7A0000000000000000004 /* CmuxCloudTui in Frameworks */,
+				E3B7A30000000000000000C3 /* CmuxWebPreview in Frameworks */,
+				C10DC1000000000000000004 /* CmuxRemoteTuiLink in Frameworks */,
+D0F3A0000000000000000003 /* CmuxRemoteImagePaste in Frameworks */,
+C1D7A0000000000000000004 /* CmuxRemoteTui in Frameworks */,
 				5E55500000000000000000E3 /* CmuxCommandPalette in Frameworks */,
 				C750100000000000000000A3 /* CmuxControlSocket in Frameworks */,
 				CC0DE00000000000000000A3 /* CmuxCore in Frameworks */,
@@ -7285,7 +7285,7 @@ C1D7A0000000000000000004 /* CmuxCloudTui in Frameworks */,
 				4E2D7E500000000000000003 /* CmuxHerdrResume in Frameworks */,
 				D0F7A0000000000000000004 /* CmuxMemoryPressure in Frameworks */,
 				799F1BEF876006EEB8CD1035 /* CMUXMobileCore in Frameworks */,
-				C4B1E0000000000000000003 /* CmuxMobileHost in Frameworks */,
+				C4B1E0000000000000000003 /* CmuxAgentChatHost in Frameworks */,
 				E3B7A30000000000000000D3 /* CmuxNotifications in Frameworks */,
 				E3B7A30000000000000000F3 /* CmuxPanes in Frameworks */,
 				CA9A10000000000000000003 /* CmuxProductAnalytics in Frameworks */,
@@ -7376,8 +7376,8 @@ C79470010000000000000005 /* CmuxControlSocket in Frameworks */,
 				C9A2B00000000000000000C3 /* CmuxAppKitSupportUI in Frameworks */,
 				A99940010000000000000001 /* CMUXAuthCore in Frameworks */,
 				A99940020000000000000001 /* CmuxAuthRuntime in Frameworks */,
-				D7032A060000000000000001 /* CmuxBrowser in Frameworks */,
-D0F3A0000000000000000004 /* CmuxCloudImagePaste in Frameworks */,
+				D7032A060000000000000001 /* CmuxWebPreview in Frameworks */,
+D0F3A0000000000000000004 /* CmuxRemoteImagePaste in Frameworks */,
 5E55500000000000000000E4 /* CmuxCommandPalette in Frameworks */,
 				A79840010000000000000003 /* CmuxControlSocket in Frameworks */,
 				CC0DE00000000000000000A4 /* CmuxCore in Frameworks */,
@@ -7388,7 +7388,7 @@ D0F3A0000000000000000004 /* CmuxCloudImagePaste in Frameworks */,
 				4E2D7E500000000000000004 /* CmuxHerdrResume in Frameworks */,
 				D0F7A0000000000000000005 /* CmuxMemoryPressure in Frameworks */,
 				EFB18E3C0000000000000001 /* CMUXMobileCore in Frameworks */,
-				C4B1E0000000000000000004 /* CmuxMobileHost in Frameworks */,
+				C4B1E0000000000000000004 /* CmuxAgentChatHost in Frameworks */,
 				CA9A10000000000000000004 /* CmuxProductAnalytics in Frameworks */,
 				C0DE4A000000000000000005 /* CmuxSidebarProviderKit in Frameworks */,
 				D96970000000000000000003 /* CmuxSudoBroker in Frameworks */,
@@ -7626,7 +7626,7 @@ D0F3A0000000000000000004 /* CmuxCloudImagePaste in Frameworks */,
 			path = AgentChat;
 			sourceTree = "<group>";
 		};
-		59065015952E1B5BE5E23519 /* Mobile */ = {
+		59065015952E1B5BE5E23519 /* TerminalIO */ = {
 			isa = PBXGroup;
 			children = (
 				7ACA497A6831165EA879C642 /* MobileHostService.swift */,
@@ -7634,11 +7634,9 @@ D0F3A0000000000000000004 /* CmuxCloudImagePaste in Frameworks */,
 				C1B1810000000000000019 /* MobileHostDiagnostics.swift */,
 				ADEA38B4CDDF8277869BA0F8 /* MobileHostTerminalInputApplier.swift */,
 				4F05EBBC2FE0D5CB2F662B8A /* MobileTerminalByteTee.swift */,
-				5FBEE7A21EE7A21EE7A20002 /* MobileViewportApplyGovernor.swift */,
-				ACA7C4A70000000000000100 /* AgentChat */,
 			);
-			name = Mobile;
-			path = Mobile;
+			name = TerminalIO;
+			path = TerminalIO;
 			sourceTree = "<group>";
 		};
 		90813BBC44D79A5D2D0A2F09 /* Surfaces */ = {
@@ -7750,21 +7748,19 @@ C7BCD9ABC9D6C13310D39A98 /* CmuxTuiRemoteTreeRendering.swift */,
 			path = Surfaces;
 			sourceTree = "<group>";
 		};
-		590E4F5F342E5B27010ECC8D /* Cloud */ = {
+		590E4F5F342E5B27010ECC8D /* RemoteMirror */ = {
 			isa = PBXGroup;
 			children = (
 				A1329C030000000000000001 /* CloudTuiManualMirrorSession+SharedSizing.swift */,
 				C11322F20000000000000001 /* CloudTuiManualMirrorSession.swift */,
-7A0CE1000000000000000052 /* Tunnel */,
-				7A0CE1000000000000000708 /* PortForward */,
 627B5FB396A1BF22407E8B45 /* SurfaceResourceDragRegistry.swift */,
 1D8DA9E8FCC6A6A56E0B6435 /* CloudTuiManualMirrorSession+ReplayFidelity.swift */,
 FB12D123CA2A96F1DDBA3405 /* CloudTuiManualMirrorSession+PendingReplay.swift */,
 ED5D1E2BA55BA3938CF26AB4 /* CloudTuiManualMirrorStopReason.swift */,
 5ECF12C0C620A0999268B8BA /* CloudTuiManualMirrorHandshake.swift */,
 );
-			name = Cloud;
-			path = Cloud;
+			name = RemoteMirror;
+			path = RemoteMirror;
 			sourceTree = "<group>";
 		};
 		A5001040 = {
@@ -9652,13 +9648,14 @@ CFSR00000000000000000007 /* RemoteFileExplorerProvider.swift */,
 				CA52F0020000000000000000 /* TerminalController+ControlCanvasContext.swift */,
 				C51A73B40000000000000001 /* SurfaceTabBarButtonConfiguration.swift */,
 				105D8421DF4E2E09D255D785 /* Auth */,
-				590E4F5F342E5B27010ECC8D /* Cloud */,
+				590E4F5F342E5B27010ECC8D /* RemoteMirror */,
 				90813BBC44D79A5D2D0A2F09 /* Surfaces */,
 				FEED0000000000000000F003 /* Feed */,
 				C57B00040000000000000002 /* TerminalController+CustomSidebarCommands.swift */,
 				CC0033E15A1B2C3D4E5F0004 /* TerminalController+CommentsCommands.swift */,
 				C57B00050000000000000002 /* CmuxExtensionSidebarSelection+CustomSidebarName.swift */,
-				59065015952E1B5BE5E23519 /* Mobile */,
+				59065015952E1B5BE5E23519 /* TerminalIO */,
+				ACA7C4A70000000000000100 /* AgentChat */,
 				31B04B98376C9BA8B9E44DCB /* TerminalViewportUITestRecorder.swift */,
 				D0C2DEE58D119E3588D1DEBE /* TerminalNotificationOrigin.swift */,
 				719B6457B507938674F1E684 /* NSView+WindowPointHitTest.swift */,
@@ -11117,8 +11114,8 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 			name = cmux;
 			packageProductDependencies = (
 				D0F6A0000000000000000002 /* CmuxAgentDeliveryCore */,
-				C10DC1000000000000000002 /* CmuxCloud */,
-C1D7A0000000000000000002 /* CmuxCloudTui */,
+				C10DC1000000000000000002 /* CmuxRemoteTuiLink */,
+C1D7A0000000000000000002 /* CmuxRemoteTui */,
 				5CA7A1060000000000000002 /* CmuxSurfaceCatalogModel */,
 				5CB7B1060000000000000002 /* CmuxSSHClipboardTrust */,
 A1329A000000000000000101 /* CmuxTerminalSizing */,
@@ -11150,7 +11147,7 @@ A1329A000000000000000101 /* CmuxTerminalSizing */,
 				1A0B0C0D0E0F101112132212 /* IrohLib */,
 				C5B6A10000000000000000A2 /* CmuxSidebarGit */,
 				E3B7A30000000000000000B2 /* CmuxSidebar */,
-				E3B7A30000000000000000C2 /* CmuxBrowser */,
+				E3B7A30000000000000000C2 /* CmuxWebPreview */,
 				E3B7A30000000000000000D2 /* CmuxNotifications */,
 				E3B7A30000000000000000F2 /* CmuxPanes */,
 				E3B7A3000000000000000102 /* CmuxWorkspaces */,
@@ -11175,8 +11172,8 @@ CA9A10000000000000000002 /* CmuxProductAnalytics */,
 				CC0DE20000000000000000A2 /* CmuxRemoteWorkspace */,
 				CC0DE30000000000000000A2 /* CmuxRemoteSession */,
 				EFB18E3B3099DFE2ECA3C263 /* CMUXMobileCore */,
-				D0F3A0000000000000000002 /* CmuxCloudImagePaste */,
-				C4B1E0000000000000000002 /* CmuxMobileHost */,
+				D0F3A0000000000000000002 /* CmuxRemoteImagePaste */,
+				C4B1E0000000000000000002 /* CmuxAgentChatHost */,
 				C41EFC6ABCCA2CC66615C13F /* CmuxAgentQuestion */,
 			);
 			productName = cmux;
@@ -11283,7 +11280,7 @@ A1329A000000000000000101 /* CmuxTerminalSizing */,
 				5E27010400000000000000A4 /* CmuxWorkspaces */,
 				C9A2B00000000000000000C2 /* CmuxAppKitSupportUI */,
 				9758E0029758E0029758E002 /* CmuxAgentSessionStore */,
-				D7032A060000000000000002 /* CmuxBrowser */,
+				D7032A060000000000000002 /* CmuxWebPreview */,
 				5E55500000000000000000E2 /* CmuxCommandPalette */,
 				C0DE4A000000000000000004 /* CmuxSidebarProviderKit */,
 				5E55200000000000000000B2 /* CmuxWindowing */,
@@ -11299,8 +11296,8 @@ CA9A10000000000000000002 /* CmuxProductAnalytics */,
 				CC0033E15A1B2C3D4E5F0011 /* CmuxDiffComments */,
 				4E2D7E500000000000000002 /* CmuxHerdrResume */,
 				AC4A6E7C4A700001AC4A0004 /* CmuxAgentChat */,
-				D0F3A0000000000000000002 /* CmuxCloudImagePaste */,
-				C4B1E0000000000000000002 /* CmuxMobileHost */,
+				D0F3A0000000000000000002 /* CmuxRemoteImagePaste */,
+				C4B1E0000000000000000002 /* CmuxAgentChatHost */,
 				D0F7A0000000000000000003 /* CmuxMemoryPressure */,
 				C41EFC6ABCCA2CC66615C13F /* CmuxAgentQuestion */,
 			);
@@ -11345,8 +11342,8 @@ CA9A10000000000000000002 /* CmuxProductAnalytics */,
 			);
 			mainGroup = A5001040;
 			packageReferences = (
-				C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloud" */,
-C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudTui" */,
+				C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTuiLink" */,
+C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTui" */,
 				5CA7A1060000000000000001 /* XCLocalSwiftPackageReference "CmuxSurfaceCatalogModel" */,
 				5CB7B1060000000000000001 /* XCLocalSwiftPackageReference "CmuxSSHClipboardTrust" */,
 A1329A000000000000000100 /* XCLocalSwiftPackageReference "CmuxTerminalSizing" */,
@@ -11380,7 +11377,7 @@ A1329A000000000000000100 /* XCLocalSwiftPackageReference "CmuxTerminalSizing" */
 				C617000000000000000000A1 /* XCLocalSwiftPackageReference "CmuxGit" */,
 				C5B6A10000000000000000A1 /* XCLocalSwiftPackageReference "CmuxSidebarGit" */,
 				E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */,
-				E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxBrowser" */,
+				E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */,
 				E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */,
 				E3B7A30000000000000000F1 /* XCLocalSwiftPackageReference "CmuxPanes" */,
 				E3B7A3000000000000000101 /* XCLocalSwiftPackageReference "CmuxWorkspaces" */,
@@ -11407,8 +11404,8 @@ A5FB1A11 /* XCLocalSwiftPackageReference "CmuxTextActions" */,
 				CC0DE30000000000000000A1 /* XCLocalSwiftPackageReference "CmuxRemoteSession" */,
 				0C69E6A5FA9B0513E68DF443 /* XCLocalSwiftPackageReference "CMUXMobileCore" */,
 				1A0B0C0D0E0F101112132211 /* XCRemoteSwiftPackageReference "iroh-ffi" */,
-				D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudImagePaste" */,
-				C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxMobileHost" */,
+				D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteImagePaste" */,
+				C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxAgentChatHost" */,
 				C41EFB9E161569E98068258F /* XCLocalSwiftPackageReference "CmuxAgentQuestion" */,
 			);
 			productRefGroup = A5001042 /* Products */;
@@ -15651,13 +15648,13 @@ A36C009DF2E44501AA774136 /* VaultCheckpointForkTests.swift in Sources */,
 
 /* Begin XCLocalSwiftPackageReference section */
 		C41EFB9E161569E98068258F /* XCLocalSwiftPackageReference "CmuxAgentQuestion" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/Shared/CmuxAgentQuestion; };
-		C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloud" */ = {
+		C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTuiLink" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxCloud;
+			relativePath = Packages/macOS/CmuxRemoteTuiLink;
 		};
-C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudTui" */ = {
+C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTui" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxCloudTui;
+			relativePath = Packages/macOS/CmuxRemoteTui;
 		};
 		5CA7A1060000000000000001 /* XCLocalSwiftPackageReference "CmuxSurfaceCatalogModel" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -15767,9 +15764,9 @@ C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudTui" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/macOS/CmuxSidebar;
 		};
-		E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxBrowser" */ = {
+		E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxBrowser;
+			relativePath = Packages/macOS/CmuxWebPreview;
 		};
 		E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */ = {
 			isa = XCLocalSwiftPackageReference;
@@ -15869,13 +15866,13 @@ CA9A10000000000000000001 /* XCLocalSwiftPackageReference "CmuxProductAnalytics" 
 		};
 		A1329A000000000000000100 /* XCLocalSwiftPackageReference "CmuxTerminalSizing" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/Shared/CmuxTerminalSizing; };
 		A1329B000000000000000100 /* XCLocalSwiftPackageReference "CmuxTerminalSharing" */ = {isa = XCLocalSwiftPackageReference; relativePath = Packages/macOS/CmuxTerminalSharing; };
-D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudImagePaste" */ = {
+D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteImagePaste" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxCloudImagePaste;
+			relativePath = Packages/macOS/CmuxRemoteImagePaste;
 		};
-		C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxMobileHost" */ = {
+		C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxAgentChatHost" */ = {
 			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxMobileHost;
+			relativePath = Packages/macOS/CmuxAgentChatHost;
 		};
 /* End XCLocalSwiftPackageReference section */
 
@@ -15932,15 +15929,15 @@ D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudImagePaste" *
 
 /* Begin XCSwiftPackageProductDependency section */
 		C41EFC6ABCCA2CC66615C13F /* CmuxAgentQuestion */ = {isa = XCSwiftPackageProductDependency; package = C41EFB9E161569E98068258F /* XCLocalSwiftPackageReference "CmuxAgentQuestion" */; productName = CmuxAgentQuestion; };
-C10DC1000000000000000002 /* CmuxCloud */ = {
+C10DC1000000000000000002 /* CmuxRemoteTuiLink */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloud" */;
-			productName = CmuxCloud;
+			package = C10DC1000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTuiLink" */;
+			productName = CmuxRemoteTuiLink;
 		};
-		C1D7A0000000000000000002 /* CmuxCloudTui */ = {
+		C1D7A0000000000000000002 /* CmuxRemoteTui */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudTui" */;
-			productName = CmuxCloudTui;
+			package = C1D7A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteTui" */;
+			productName = CmuxRemoteTui;
 		};
 		5CA7A1060000000000000002 /* CmuxSurfaceCatalogModel */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -16087,15 +16084,15 @@ C10DC1000000000000000002 /* CmuxCloud */ = {
 			package = E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */;
 			productName = CmuxSidebar;
 		};
-		E3B7A30000000000000000C2 /* CmuxBrowser */ = {
+		E3B7A30000000000000000C2 /* CmuxWebPreview */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxBrowser" */;
-			productName = CmuxBrowser;
+			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */;
+			productName = CmuxWebPreview;
 		};
-		D7032A060000000000000002 /* CmuxBrowser */ = {
+		D7032A060000000000000002 /* CmuxWebPreview */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxBrowser" */;
-			productName = CmuxBrowser;
+			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */;
+			productName = CmuxWebPreview;
 		};
 		E3B7A30000000000000000D2 /* CmuxNotifications */ = {
 			isa = XCSwiftPackageProductDependency;
@@ -16232,15 +16229,15 @@ CA9A10000000000000000002 /* CmuxProductAnalytics */ = {
 			package = CE57E10000000000000000A1 /* XCLocalSwiftPackageReference "CmuxSentryTelemetry" */;
 			productName = CmuxSentryScrubbing;
 		};
-		D0F3A0000000000000000002 /* CmuxCloudImagePaste */ = {
+		D0F3A0000000000000000002 /* CmuxRemoteImagePaste */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxCloudImagePaste" */;
-			productName = CmuxCloudImagePaste;
+			package = D0F3A0000000000000000001 /* XCLocalSwiftPackageReference "CmuxRemoteImagePaste" */;
+			productName = CmuxRemoteImagePaste;
 		};
-		C4B1E0000000000000000002 /* CmuxMobileHost */ = {
+		C4B1E0000000000000000002 /* CmuxAgentChatHost */ = {
 			isa = XCSwiftPackageProductDependency;
-			package = C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxMobileHost" */;
-			productName = CmuxMobileHost;
+			package = C4B1E0000000000000000001 /* XCLocalSwiftPackageReference "CmuxAgentChatHost" */;
+			productName = CmuxAgentChatHost;
 		};
 		CE57E10000000000000000B2 /* CmuxSentryReporting */ = {
 			isa = XCSwiftPackageProductDependency;

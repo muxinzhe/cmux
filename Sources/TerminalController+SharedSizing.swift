@@ -1,6 +1,6 @@
 import AppKit
 import Bonsplit
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxTerminal
 import CmuxTerminalSharing
 import CmuxTerminalSizing

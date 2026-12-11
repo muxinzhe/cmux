@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxFoundation
 import Combine
 import Foundation

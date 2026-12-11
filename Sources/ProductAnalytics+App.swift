@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxProductAnalytics
 import CmuxSettings
 import Foundation

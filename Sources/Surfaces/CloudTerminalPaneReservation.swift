@@ -1,6 +1,6 @@
 import os
-import CmuxCloud
-import CmuxCloudTui
+import CmuxRemoteTuiLink
+import CmuxRemoteTui
 import CmuxSurfaceCatalogModel
 import CmuxTerminal
 import Foundation

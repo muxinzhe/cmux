@@ -1,11 +1,11 @@
 import CmuxSSHClipboardTrust
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxProductAnalytics
-import CmuxCloudTui
+import CmuxRemoteTui
 import AppKit
 import CmuxAppKitSupportUI
 import CmuxAuthRuntime
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxControlSocket
@@ -932,7 +932,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     var ghosttyGotoSplitNextShortcut: StoredShortcut?
     private var browserAddressBarFocusedPanelId: UUID?
     /// Owns the browser omnibar selection-repeat state machine, extracted into
-    /// `CmuxBrowser`. The app delegate is the composition root: it injects
+    /// `CmuxWebPreview`. The app delegate is the composition root: it injects
     /// the `NotificationCenter` selection-move sink and the debug-trace sink.
     private lazy var browserOmnibarSelectionRepeat: BrowserOmnibarSelectionRepeatCoordinator = {
         let debugLog: BrowserOmnibarSelectionRepeatCoordinator.DebugLog?

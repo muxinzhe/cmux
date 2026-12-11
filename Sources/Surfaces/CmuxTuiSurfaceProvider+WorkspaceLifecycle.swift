@@ -1,4 +1,4 @@
-import CmuxCloudTui
+import CmuxRemoteTui
 import Foundation
 
 @MainActor

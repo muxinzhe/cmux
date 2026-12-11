@@ -1,11 +1,11 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import WebKit
 
 /// The app's ``CmuxWebViewHost``: forwards each call to the current
 /// `AppDelegate.shared` (tests swap it per case), keyboard shortcut settings,
 /// and the terminal pasteboard service, which is what `CmuxWebView` called
-/// directly before it moved into CmuxBrowser.
+/// directly before it moved into CmuxWebPreview.
 @MainActor
 final class CmuxWebViewAppHost: CmuxWebViewHost {
     /// Stateless: every call reads `AppDelegate.shared` when it runs, so construction needs no isolation.

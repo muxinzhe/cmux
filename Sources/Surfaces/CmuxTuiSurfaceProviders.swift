@@ -1,7 +1,7 @@
 import CmuxSSHClipboardTrust
 import CmuxAuthRuntime
-import CmuxCloud
-import CmuxCloudTui
+import CmuxRemoteTuiLink
+import CmuxRemoteTui
 import CmuxCore
 import CmuxFoundation
 import CmuxSettings

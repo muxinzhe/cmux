@@ -1,5 +1,5 @@
-import CmuxCloud
-import CmuxBrowser
+import CmuxRemoteTuiLink
+import CmuxWebPreview
 import CmuxCore
 import CmuxRemoteWorkspace
 import CmuxSettings

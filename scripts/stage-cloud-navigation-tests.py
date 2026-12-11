@@ -47,9 +47,9 @@ def main():
 
     for name in ["CloudTreeTerminalNavigationCoordinator", "CloudTerminalNavigationCatalog",
                  "SurfaceResourceGroup+CloudNavigation"]:
-        stage(f"Sources/Cloud/{name}.swift")
+        stage(f"Sources/RemoteMirror/{name}.swift")
     for name in ["CloudTerminalNavigationHost", "CloudTerminalNavigationScheduling"]:
-        stage(f"Packages/macOS/CmuxCloud/Sources/CmuxCloud/Link/{name}.swift")
+        stage(f"Packages/macOS/CmuxRemoteTuiLink/Sources/CmuxRemoteTuiLink/Link/{name}.swift")
     stage("Packages/macOS/CmuxSurfaceCatalogModel/Sources/CmuxSurfaceCatalogModel/SurfaceMachineID.swift", "enum SurfaceMachineID:")
     for kind, name in [("enum", "SurfaceResourceKind"),
                        ("enum", "SurfaceLifecycle"), ("struct", "SurfaceAgentBadge"),

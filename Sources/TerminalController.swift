@@ -1,11 +1,11 @@
-import CmuxCloud
-import CmuxMobileHost
+import CmuxRemoteTuiLink
+import CmuxAgentChatHost
 import CmuxSettingsUI
 import AppKit
 import CmuxRemoteSession
 import CmuxCore
 import CmuxAuthRuntime
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxControlSocket
 import CmuxFoundation
 import CmuxPanes

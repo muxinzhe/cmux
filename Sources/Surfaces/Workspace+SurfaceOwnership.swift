@@ -1,5 +1,5 @@
 import CmuxSSHClipboardTrust
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
 import Bonsplit
 import CmuxSurfaceCatalogModel

@@ -1,6 +1,6 @@
 import AppKit
 import Bonsplit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxControlSocket
 import CmuxPanes
 import Foundation

@@ -1,5 +1,5 @@
 import AppKit
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxCommandPalette
 import Foundation
 

@@ -1,5 +1,5 @@
 import WebKit
-import CmuxBrowser
+import CmuxWebPreview
 
 @MainActor
 final class DiffViewerEditableFocusMessageHandler: NSObject, WKScriptMessageHandler {

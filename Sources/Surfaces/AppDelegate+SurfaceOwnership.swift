@@ -1,5 +1,5 @@
 import Bonsplit
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import Foundation
 

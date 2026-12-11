@@ -3,7 +3,7 @@ import Bonsplit
 import Combine
 import CmuxAgentChat
 import CmuxAppKitSupportUI
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCore
 import CmuxFoundation
 import CmuxNotifications

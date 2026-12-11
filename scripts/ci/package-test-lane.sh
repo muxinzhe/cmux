@@ -122,11 +122,11 @@ PY
 select_packages() {
   PACKAGES=(
     CMUXAuthCore
-    CmuxBrowser
+    CmuxWebPreview
     CmuxCanvasUI
-    CmuxCloud
+    CmuxRemoteTuiLink
     CmuxCloudMachines
-    CmuxCloudTui
+    CmuxRemoteTui
     CmuxComputerUse
     CmuxCore
     CmuxRemoteDaemon
@@ -171,7 +171,7 @@ select_packages() {
     CmuxCanvas
     CmuxCloudBannerCore
     CmuxCloudResizeCore
-    CmuxCloudImagePaste
+    CmuxRemoteImagePaste
     CmuxCloudTunnelCore
     CMUXDebugLog
     CmuxExtensionKit
@@ -226,7 +226,7 @@ select_packages() {
   output "selected_packages=$selected"
   output "selected_count=$count"
 
-  if grep -qxE 'CmuxTerminal|CmuxTerminalCore|CmuxCloudTui|CmuxCloud' "$selected"; then
+  if grep -qxE 'CmuxTerminal|CmuxTerminalCore|CmuxRemoteTui|CmuxRemoteTuiLink' "$selected"; then
     needs_ghosttykit=true
   else
     needs_ghosttykit=false
@@ -473,7 +473,7 @@ run_package_tests() {
     CmuxAgentChat|CmuxAuthRuntime|CmuxFoundation|CmuxIrohTransport|CmuxIrxTransport)
       ./scripts/ci/run-swift-testing-suites.sh "$pkgdir" || return $?
       ;;
-    CmuxTerminal|CmuxTerminalCore|CmuxCloudTui|CmuxCloud)
+    CmuxTerminal|CmuxTerminalCore|CmuxRemoteTui|CmuxRemoteTuiLink)
       run_swift_test
       if [ "$test_status" -ne 0 ]; then
         if [ "$test_status" -eq 1 ] \

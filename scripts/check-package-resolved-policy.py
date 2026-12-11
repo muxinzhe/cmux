@@ -227,7 +227,11 @@ def workspace_package_roots(
     text = (
         file_text_at(ref, workspace_file)
         if ref is not None
-        else Path(workspace_file).read_text(encoding="utf-8")
+        else (
+            Path(workspace_file).read_text(encoding="utf-8")
+            if Path(workspace_file).exists()
+            else ""
+        )
     )
     workspace_parent = Path(workspace_file).parent.parent.resolve()
     root_by_resolved_path = {
@@ -473,7 +477,7 @@ def main() -> int:
         )
         for root in changed_ios_workspace_members
     )
-    if (
+    if Path(IOS_WORKSPACE_FILE).exists() and (
         ios_workspace_dependencies_changed
         or ios_workspace_resolution_membership_changed
         or xcode_package_reference_changed(

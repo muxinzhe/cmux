@@ -1,5 +1,5 @@
 import CmuxSSHClipboardTrust
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 import CmuxAppKitSupportUI
 import CmuxTerminal

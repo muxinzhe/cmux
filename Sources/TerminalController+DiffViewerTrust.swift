@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import Foundation
 
 /// Off-main validation result passed through the socket worker's existing main hop.

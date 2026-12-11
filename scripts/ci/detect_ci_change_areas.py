@@ -853,7 +853,7 @@ SHARED_WEB_WORKFLOW_EXACT = frozenset({
 
 SHARED_WEB_WORKFLOW_PREFIXES = (
     "Native/DiffSidecar/",
-    "Packages/macOS/CmuxBrowser/Sources/CmuxBrowser/DiffViewer/",
+    "Packages/macOS/CmuxWebPreview/Sources/CmuxWebPreview/DiffViewer/",
 )
 
 

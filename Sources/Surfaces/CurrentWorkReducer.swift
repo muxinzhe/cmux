@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 
 /// Reduces an immutable owner capture. It performs no I/O and owns no mutable graph.

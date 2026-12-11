@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 
 extension CmuxTuiSurfaceProvider.ProviderError: CloudDiagnosticFailureClassifying {
     var cloudDiagnosticFailure: CloudDiagnosticFailure {

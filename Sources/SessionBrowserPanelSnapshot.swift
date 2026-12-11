@@ -1,6 +1,6 @@
 import CmuxSurfaceCatalogModel
 import Foundation
-import CmuxBrowser
+import CmuxWebPreview
 
 struct SessionBrowserPanelSnapshot: Codable, Sendable {
     var urlString: String?

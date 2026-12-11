@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxAuthRuntime
 import Foundation
 import Testing

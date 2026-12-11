@@ -1,6 +1,6 @@
 import AppKit
 import CmuxAppKitSupportUI
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxProductAnalytics
 import CmuxFoundation
 import CmuxSettingsUI

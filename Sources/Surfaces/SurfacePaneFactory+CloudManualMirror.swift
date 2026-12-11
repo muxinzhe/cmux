@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxSurfaceCatalogModel
 import CmuxTerminal
 import GhosttyKit

@@ -1,4 +1,4 @@
-@testable import CmuxMobileHost
+@testable import CmuxAgentChatHost
 import Foundation
 import Testing
 import Darwin

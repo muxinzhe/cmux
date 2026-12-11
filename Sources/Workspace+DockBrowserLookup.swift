@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCore
 import CmuxPanes
 import WebKit

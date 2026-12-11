@@ -1,5 +1,5 @@
-import CmuxCloud
-import CmuxCloudTui
+import CmuxRemoteTuiLink
+import CmuxRemoteTui
 import Darwin
 import Foundation
 import Testing

@@ -1,6 +1,6 @@
 import AppKit
 import CmuxAuthRuntime
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxSettings
 import CmuxSettingsUI
 import CmuxSurfaceCatalogModel

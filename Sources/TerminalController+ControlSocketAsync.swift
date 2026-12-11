@@ -1,5 +1,5 @@
 import CmuxControlSocket
-import CmuxBrowser
+import CmuxWebPreview
 import Foundation
 
 /// Async socket-dispatch helpers kept separate from the legacy synchronous

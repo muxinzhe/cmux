@@ -1,6 +1,6 @@
 import AppKit
 import CmuxAgentChat
-import CmuxBrowser
+import CmuxWebPreview
 import SwiftUI
 import WebKit
 

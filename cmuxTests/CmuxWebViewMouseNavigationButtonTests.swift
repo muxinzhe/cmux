@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import CoreGraphics
 import Foundation
 import Testing

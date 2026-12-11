@@ -1,6 +1,6 @@
 import AppKit
 import CMUXAgentLaunch
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 
 // MARK: - New-workspace plus-button context menu

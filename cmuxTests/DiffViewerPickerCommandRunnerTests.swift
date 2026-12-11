@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxFoundation
 import Darwin
 import Foundation
@@ -16,7 +16,7 @@ import WebKit
 /// `CmuxDiffViewerURLSchemeHandler`.
 ///
 /// Concurrency-limit and cancellation coverage for the runner itself lives in
-/// `CmuxBrowserTests/DiffViewerPickerCommandRunnerTests.swift`.
+/// `CmuxWebPreviewTests/DiffViewerPickerCommandRunnerTests.swift`.
 @MainActor
 @Suite(.serialized)
 struct DiffViewerPickerCommandRunnerTests {

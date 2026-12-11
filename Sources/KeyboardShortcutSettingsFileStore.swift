@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import Combine
 import CmuxFoundation
 import CmuxSettings

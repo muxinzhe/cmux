@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
 import CmuxTerminal
 import CmuxTerminalCore

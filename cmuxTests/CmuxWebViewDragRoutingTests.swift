@@ -1,4 +1,4 @@
-import CmuxBrowser
+import CmuxWebPreview
 import XCTest
 import AppKit
 import Bonsplit

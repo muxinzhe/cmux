@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import CmuxCommandPalette
 import CmuxSurfaceCatalogModel
 import Foundation

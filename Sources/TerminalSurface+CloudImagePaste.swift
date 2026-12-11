@@ -1,6 +1,6 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
-import CmuxCloudImagePaste
+import CmuxRemoteImagePaste
 import CmuxTerminal
 
 extension TerminalSurface {

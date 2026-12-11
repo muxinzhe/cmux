@@ -1,5 +1,5 @@
 import CmuxFoundation
-import CmuxBrowser
+import CmuxWebPreview
 import AppKit
 import CmuxSidebarProviderKit
 import SwiftUI

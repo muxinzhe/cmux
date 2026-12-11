@@ -125,7 +125,7 @@ DIFF_SIDECAR_EXACT = {
 }
 DIFF_SIDECAR_PREFIXES = (
     "Native/DiffSidecar/",
-    "Packages/macOS/CmuxBrowser/Sources/CmuxBrowser/DiffViewer/",
+    "Packages/macOS/CmuxWebPreview/Sources/CmuxWebPreview/DiffViewer/",
     "webviews/bench/",
     "webviews/src/diff/",
 )

@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import ObjectiveC.runtime
 import SwiftUI
 import Testing

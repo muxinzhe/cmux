@@ -1,6 +1,6 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
-import CmuxCloudImagePaste
+import CmuxRemoteImagePaste
 
 extension TextBoxInputContainer {
     /// A composer must never submit a Mac path or send an attachment before Submit.

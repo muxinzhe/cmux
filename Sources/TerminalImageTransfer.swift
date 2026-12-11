@@ -1,5 +1,5 @@
 import Foundation
-import CmuxCloudImagePaste
+import CmuxRemoteImagePaste
 import CmuxTerminal
 import AppKit
 import CmuxRemoteSession

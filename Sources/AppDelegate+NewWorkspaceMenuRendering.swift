@@ -1,5 +1,5 @@
 import AppKit
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 
 @MainActor

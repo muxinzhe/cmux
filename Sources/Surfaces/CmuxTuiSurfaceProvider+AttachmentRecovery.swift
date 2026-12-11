@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Foundation
 
 /// Keeps every open native pane of this machine attached.

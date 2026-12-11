@@ -1,5 +1,5 @@
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import Bonsplit
 import Combine
 import CmuxSimulatorUI

@@ -1,4 +1,4 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import Bonsplit
 import CmuxRemoteSession
 import CmuxSurfaceCatalogModel

@@ -1,6 +1,6 @@
-import CmuxCloud
+import CmuxRemoteTuiLink
 import AppKit
-import CmuxBrowser
+import CmuxWebPreview
 import CmuxCore
 import CmuxSettings
 import Foundation

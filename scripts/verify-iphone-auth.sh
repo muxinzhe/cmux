@@ -8,7 +8,7 @@
 # publish its `mobile.rpc.ready` event carrying this device's deterministic
 # dogfood client id. The Mac emits that event only after the app completes a
 # workspace.list AND holds a live event subscription with workspace+terminal
-# topics over the paired route (Sources/Mobile/MobileHostService.swift), which
+# topics over the paired route (Sources/TerminalIO/MobileHostService.swift), which
 # a signed-out or unpaired install can never reach from the login screen.
 # Because the relaunch injects nothing, only PERSISTED sign-in/pairing state
 # can pass, so this detects exactly the installed-but-signed-out builds that
