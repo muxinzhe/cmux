@@ -215,46 +215,8 @@ extension TerminalController {
     }
 
     func v2WorkspaceCloudVMTerminalReady(params: [String: Any]) -> V2CallResult {
-        // `DisableCloud` (MDM): these sit under the `workspace.` prefix, so the
-        // `vm.*` socket gate never sees them.
-        guard ManagedCloudPolicy.isEnabled, CloudMachinesFeature.offMainIsEnabled() else {
-            return .err(code: ManagedCloudPolicy.socketErrorCode, message: CloudMachinesFeature.disabledMessage, data: nil)
-        }
-        guard let tabManager = v2ResolveTabManager(params: params) else {
-            return .err(code: "unavailable", message: "TabManager not available", data: nil)
-        }
-        // A UUID or a handle ref (`workspace:3`), like every other workspace_id on the socket:
-        // `cmux vm open <machine> --workspace workspace:3` lands here.
-        guard let workspaceId = v2UUIDAny(params["workspace_id"]) else {
-            return .err(code: "invalid_params", message: "workspace_id is required", data: nil)
-        }
-        guard let workspace = tabManager.tabs.first(where: { $0.id == workspaceId }) else {
-            return .err(code: "not_found", message: "Workspace not found", data: ["workspace_id": workspaceId.uuidString])
-        }
-        guard let command = v2RawString(params, "initial_command")?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !command.isEmpty else {
-            return .err(code: "invalid_params", message: "initial_command is required", data: ["workspace_id": workspaceId.uuidString])
-        }
-
-        let focus = v2FocusAllowed(requested: v2Bool(params, "focus") ?? true)
-        guard let panelID = workspace.prepareCloudTerminalAttachment(
-            command: command, deferTerminal: v2Bool(params, "defer_terminal") ?? false, focus: focus
-        ) else {
-            return .err(
-                code: "not_found",
-                message: "Cloud VM loading surface not found",
-                data: ["workspace_id": workspaceId.uuidString]
-            )
-        }
-        let windowId = v2ResolveWindowId(tabManager: tabManager)
-        return .ok([
-            "window_id": v2OrNull(windowId?.uuidString),
-            "window_ref": v2Ref(kind: .window, uuid: windowId),
-            "workspace_id": workspaceId.uuidString,
-            "workspace_ref": v2Ref(kind: .workspace, uuid: workspaceId),
-            "surface_id": panelID.uuidString,
-            "surface_ref": v2Ref(kind: .surface, uuid: panelID),
-        ])
+        _ = params
+        return .err(code: ManagedCloudPolicy.socketErrorCode, message: CloudMachinesFeature.disabledMessage, data: nil)
     }
 
     /// `workspace.cloud_vm_bind`: record which cloud machine a cmux-tui workspace hosts.

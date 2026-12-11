@@ -633,8 +633,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
         allowsExternalBrowserFallback: Bool = true,
-        websiteDataStore: WKWebsiteDataStore? = nil,
-        conversationID: ConversationID? = nil
+        websiteDataStore: WKWebsiteDataStore? = nil
     ) -> UUID? {
         guard !isRetired, kind != .browser || acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
         ensureLoaded()
@@ -670,8 +669,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
             transparentBackground: transparentBackground,
             bypassRemoteProxy: bypassRemoteProxy,
             allowsExternalBrowserFallback: allowsExternalBrowserFallback,
-            websiteDataStore: websiteDataStore,
-            conversationID: conversationID
+            websiteDataStore: websiteDataStore
         ) else { return nil }
         let previousFocus = focus ? nil : focusedDockPaneSelection()
         guard let tabId = attachPanelAsTab(panel, kind: kind, title: panel.displayTitle, inPane: paneId) else {
@@ -718,8 +716,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         bypassRemoteProxy: Bool? = nil,
         allowsExternalBrowserFallback: Bool = true,
         websiteDataStore: WKWebsiteDataStore? = nil,
-        focus: Bool = true,
-        conversationID: ConversationID? = nil
+        focus: Bool = true
     ) -> UUID? {
         guard !isRetired, kind != .browser || acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
         ensureLoaded()
@@ -754,8 +751,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
             transparentBackground: transparentBackground,
             bypassRemoteProxy: bypassRemoteProxy,
             allowsExternalBrowserFallback: allowsExternalBrowserFallback,
-            websiteDataStore: websiteDataStore,
-            conversationID: conversationID
+            websiteDataStore: websiteDataStore
         ) else { return nil }
 
         guard let source, let sourcePaneId = paneId(forPanelId: source) else {
@@ -786,7 +782,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         let newTab = Bonsplit.Tab(
             title: panel.displayTitle,
             icon: panel.displayIcon,
-            iconAsset: kind == .chief ? ChiefPanel.iconAssetName : nil,
+            iconAsset: nil,
             kind: tabKindRaw(kind),
             isDirty: panel.isDirty,
             isPinned: false
@@ -1024,8 +1020,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
         allowsExternalBrowserFallback: Bool = true,
-        websiteDataStore: WKWebsiteDataStore? = nil,
-        conversationID: ConversationID? = nil
+        websiteDataStore: WKWebsiteDataStore? = nil
     ) -> (any Panel)? {
         guard !isRetired else { return nil }
         switch kind {
@@ -1063,8 +1058,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
                 websiteDataStore: websiteDataStore
             )
         case .chief:
-            guard ChiefSettings.isEnabled else { return nil }
-            return ChiefPanel(conversationID: conversationID)
+            return nil
         }
     }
 
@@ -1089,8 +1083,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
                 chromeVisibility: def.showsBrowserChrome ? .visible : .chromeless
             )
         case .chief:
-            guard ChiefSettings.isEnabled else { return nil }
-            return ChiefPanel()
+            return nil
         }
     }
 
@@ -1175,7 +1168,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         guard let tabId = bonsplitController.createTab(
             title: title,
             icon: panel.displayIcon,
-            iconAsset: kind == .chief ? ChiefPanel.iconAssetName : nil,
+            iconAsset: nil,
             kind: tabKindRaw(kind),
             isDirty: panel.isDirty,
             isPinned: false,

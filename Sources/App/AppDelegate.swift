@@ -541,7 +541,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     nonisolated(unsafe) static var shared: AppDelegate?
     /// Composition-root owner for the persisted per-SSH-machine clipboard-write policy.
     let sshClipboardWriteTrustStore: SSHClipboardWriteTrustStore
-    private(set) var devicesRegistry: DeviceSurfaceProviderRegistry?
     /// Stateless control-socket syscall layer (CmuxControlSocket); composition-root owned.
     nonisolated let socketTransport = SocketTransport()
     nonisolated let processSnapshotService = CmuxTopProcessSnapshot.makeProcessSnapshotService()
@@ -550,8 +549,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     lazy var debugWindowsCoordinator = CmuxDebugWindowsCoordinator(decorator: self)
     /// About Titlebar Debug options store, applied by the About/Acknowledgments windows.
     var aboutTitlebarDebugStore: AboutTitlebarDebugStore { debugWindowsCoordinator.aboutTitlebarStore }
-    /// Coordinates remote tmux (`ssh … tmux -CC`) mirroring; composition-root owned.
-    let remoteTmuxController = RemoteTmuxController()
+    /// Owns remote host origin color assignments; composition-root owned.
+    let remoteHostColorRegistry = RemoteHostColorRegistry()
     /// Owns every main-window registration, recovery, and close phase.
     let mainWindowLifecycleCoordinator = MainWindowLifecycleCoordinator()
     /// Owns the process-scoped idle-sleep assertion shared by every local and
@@ -809,10 +808,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     // left unwired (wiring it would double-record). The recorder-FREE members of the open/click
     // cluster did move into the package this wave: the reveal-in-Finder side effect now lives in `NotificationClickPerformer` (behind `FinderRevealing`), and the entire focused-mark state
     // machine lives in `FocusedNotificationMarker` (behind `FocusedNotificationResolving`).
-    var deviceWorkspaceCreationCoordinator: DeviceWorkspaceCreationCoordinator?
-    /// Strongly-held observers for every active TabManager. Each observer owns
-    /// Combine subscriptions that publish workspace.updated to mobile clients.
-    private var mobileWorkspaceListObservers: [ObjectIdentifier: MobileWorkspaceListObserver] = [:]
     var settingsRuntime: SettingsRuntime?
     weak var fileExplorerState: FileExplorerState?
     weak var fullscreenControlsViewModel: TitlebarControlsViewModel?
@@ -1502,7 +1497,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // menu mounts: it is lazy, and its consumers only observe its
         // notification, so nothing else would bring it up (#10866).
         BrowserAvailabilityMonitor.shared.activate()
-        startChiefIfEnabled()
         // Composition root for surfaces: local panes register through SurfaceCatalog.
         TerminalPredictionCenter.shared.bindEnabledSetting(
             userDefaultsKey: SettingCatalog().terminal.predictiveLocalEcho.userDefaultsKey,
@@ -1583,7 +1577,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             CmuxFeatureFlags.shared.start()
         } else if !isRunningUnderXCTest {
             // Still load local overrides into the off-main snapshot that
-            // `ChiefSettings.isAvailable` reads before session restore.
+            // `false` reads before session restore.
             _ = CmuxFeatureFlags.shared
         }
 
@@ -1798,7 +1792,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             windows: activationWindows,
             trigger: .applicationActivation
         )
-        MobileHostService.shared.syncToSettings()
 
         guard let notificationStore else { return }
         notificationStore.handleApplicationDidBecomeActive()
@@ -1842,41 +1835,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func deferTerminateForOwnedCleanupAndFreshSnapshot(reason: String) -> Bool {
-        let markedForKill = remoteTmuxController.windowsMarkedForKillOnClose()
-        let simulatorCleanupTasks: [Task<Void, Never>] = []
-        // A mirror that owes tmux a goodbye is owned cleanup too. Without this the app can quit
-        // with the deferred phase never running, and the remote half keeps the tmux client —
-        // along with the per-window size claims that pin those windows for everyone else.
-        let mirrorsOwingDetach = remoteTmuxController.connectionsOwingDeliberateDetach.count
-        let hasOwnedRuntimeCleanup = !markedForKill.isEmpty
-            || !simulatorCleanupTasks.isEmpty
-            || mirrorsOwingDetach > 0
         let hasLocalTerminalSurfaces = hasLocalTerminalSurfacesForQuit
-        guard hasOwnedRuntimeCleanup || hasLocalTerminalSurfaces else { return false }
+        guard hasLocalTerminalSurfaces else { return false }
         if !isAwaitingTerminateCleanup {
             isAwaitingTerminateCleanup = true
             terminateCleanupPhase = .ownedRuntimeCleanup
             StartupBreadcrumbLog.append(
                 "appDelegate.shouldTerminate.cleanupLater",
                 fields: [
-                    "windows": String(markedForKill.count),
-                    "simulatorPanels": String(simulatorCleanupTasks.count),
-                    "mirrorsOwingDetach": String(mirrorsOwingDetach),
+                    "windows": "0",
+                    "simulatorPanels": "0",
+                    "mirrorsOwingDetach": "0",
                     "freshAgentIndex": "1",
                     "reason": reason,
                 ]
             )
             let cleanupTask = Task { @MainActor [weak self] in
                 guard let self else { return }
-                // Before anything else: let go of the remote tmux clients, and wait for the
-                // server to say it heard us. Everything after this stops transports, which is
-                // what would otherwise swallow the goodbye.
-                await self.remoteTmuxController.detachAllAwaitingExit()
-                guard !Task.isCancelled else { return }
-                if !markedForKill.isEmpty {
-                    await self.remoteTmuxController.killMarkedSessionsBeforeTerminate()
-                }
-                guard !Task.isCancelled else { return }
                 self.terminateCleanupPhase = .freshSnapshot
                 let ttyDeviceBindings = self.currentSurfaceTTYDeviceBindings()
                 // A complete census is useful when it is already warm, but it is
@@ -1924,14 +1899,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // this quit request. Once owned cleanup succeeds, the fresh agent-index
             // load is the only remaining work; its timeout falls back to cached
             // indexes and lets termination proceed without reporting cleanup failure.
-            var cleanupDeadline: Duration
-            if !simulatorCleanupTasks.isEmpty {
-                cleanupDeadline = .seconds(155)
-            } else if !markedForKill.isEmpty {
-                cleanupDeadline = .milliseconds(8_500)
-            } else {
-                cleanupDeadline = .seconds(5)
-            }
+            let cleanupDeadline: Duration = .seconds(5)
             _ = hasLocalTerminalSurfaces
             terminateCleanupWatchdogTask?.cancel()
             terminateCleanupWatchdogTask = Task { @MainActor in
@@ -1945,7 +1913,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 cleanupTask.cancel()
                 let disposition = Self.terminateCleanupDeadlineDisposition(
                     phase: self.terminateCleanupPhase,
-                    hasOwnedRuntimeCleanup: hasOwnedRuntimeCleanup
+                    hasOwnedRuntimeCleanup: false
                 )
                 guard disposition == .cancelTerminationAfterRuntimeCleanupFailure else {
                     if disposition == .persistCachedSnapshotAndTerminate {
@@ -1992,11 +1960,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         _ = alert.runCmuxModal()
     }
 
-    private func clearMarkedRemoteTmuxKills() {
-        for windowId in remoteTmuxController.windowsMarkedForKillOnClose() {
-            remoteTmuxController.consumeKillSessionsOnWindowClose(windowId: windowId)
-        }
-    }
+    private func clearMarkedRemoteTmuxKills() {}
 
     private func prepareForConfirmedAppTermination() {
         isTerminatingApp = true
@@ -2171,13 +2135,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
         ClosedItemHistoryStore.shared.flushPendingSaves()
         terminationWatchdog.arm()
-        // Plain quit detaches local ssh clients; explicit close already killed marked sessions.
-        remoteTmuxController.detachAll()
         closeAllWebInspectorsBeforeAppTeardown()
         sessionAutosaveCoordinator.stop()
         CmuxSSHURLProcessLauncher.shared.terminateAll()
         caffeineController.setEnabled(false)
-        MobileHostService.shared.stop()
         TerminalController.shared.stopAutomationEngine()
         TerminalController.shared.stop(cleanupDiscoveryState: true)
         GhosttyApp.terminalPasteboard.cleanupAllOwnedTemporaryImageFiles()
@@ -2222,9 +2183,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         tabManager: TabManager,
         notificationStore: TerminalNotificationStore,
         sidebarState: SidebarState,
-        settingsRuntime: SettingsRuntime,
-        devicesRegistry: DeviceSurfaceProviderRegistry? = nil,
-        computersService: HiveComputersService? = nil
+        settingsRuntime: SettingsRuntime
     ) {
         captureSessionLaunchStateIfNeeded()
         self.tabManager = tabManager
@@ -2240,24 +2199,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         self.settingsRuntime = settingsRuntime
         self.notificationStore = notificationStore
         self.sidebarState = sidebarState
-        self.deviceWorkspaceCreationCoordinator = makeDeviceWorkspaceCreationCoordinator(catalog: .shared)
-        caffeineController.onStateChange = { [weak self] enabled in
+        caffeineController.onStateChange = { [weak self] _ in
             self?.menuBarExtraController?.refreshForDebugControls()
-            MobileHostService.emitEvent(
-                topic: "caffeine.status.changed",
-                payload: ["enabled": enabled]
-            )
-        }
-        self.devicesRegistry = devicesRegistry
-        if let devicesRegistry, let computersService {
-            devicesRegistry.configure(catalog: .shared, authorization: computersService)
         }
         TerminalController.shared.attachCaffeineController(caffeineController)
         if !isRunningUnderXCTest(ProcessInfo.processInfo.environment) {
             TerminalController.shared.startSimulatorMutationRecovery()
         }
-        ensureMobileWorkspaceListObserver(for: tabManager)
-        MobileTerminalRenderObserver.shared.start()
         installMobileHostSettingsObserver()
         installManagedPolicyEnforcement()
         scheduleGhosttyCrashBreadcrumbIfNeeded(notificationStore: notificationStore)
@@ -3745,8 +3693,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             deferBrowserPanels: true,
             workspaceCreateIdempotencyCache: TerminalController.shared.workspaceCreateIdempotencyCache
         )
-        // A snapshot saved with Chief on carries its Home; with Chief off, drop it.
-        ChiefHomeNavigation.removeHome(in: context.tabManager)
         context.restoreWindowDockSessionSnapshot(
             snapshot,
             notificationStore: notificationStore,
@@ -4868,27 +4814,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         NotificationCenter.default.post(name: .mainWindowContextsDidChange, object: self)
     }
 
-    func ensureMobileWorkspaceListObserver(for tabManager: TabManager) {
-        let id = ObjectIdentifier(tabManager)
-        let configStore = mainWindowContext(for: tabManager)?.cmuxConfigStore
-        if let observer = mobileWorkspaceListObservers[id] {
-            observer.updateConfigStore(configStore)
-        } else {
-            mobileWorkspaceListObservers[id] = MobileWorkspaceListObserver(
-                tabManager: tabManager,
-                sidebarUnread: notificationStore?.sidebarUnread,
-                configStore: configStore
-            )
-        }
-    }
-
-    private func removeMobileWorkspaceListObserverIfUnused(for tabManager: TabManager) {
-        guard !mainWindowContexts.values.contains(where: { $0.tabManager === tabManager }) else {
-            return
-        }
-        mobileWorkspaceListObservers.removeValue(forKey: ObjectIdentifier(tabManager))
-    }
-
     private func finalizeRejectedMainWindowRegistrationIfUnowned(_ tabManager: TabManager) {
         guard !ownsMainWindowTabManager(tabManager) else { return }
         tabManager.finalizeAllWorkspacesForWindowClose()
@@ -5086,7 +5011,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         )
 #endif
         ensureSocketListenerIfEnabled(tabManager: tabManager, source: "mainWindow.register")
-        ensureMobileWorkspaceListObserver(for: tabManager)
         notifyMainWindowContextsDidChange()
         if window.isKeyWindow {
             setActiveMainWindow(window)
@@ -6517,7 +6441,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // protection or frame-notification demand after its context is retired.
         removed.tabManager.workspaceSwitchCoordinator.cancel()
         removed.teardownWindowDock()
-        removeMobileWorkspaceListObserverIfUnused(for: removed.tabManager)
         notifyMainWindowContextsDidChange()
         return removed
     }
@@ -6526,7 +6449,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func discardOrphanedMainWindowContext(_ context: MainWindowContext, allowWindowlessFallback: Bool = false) {
         context.tabManager.workspaceSwitchCoordinator.cancel()
         guard transitionMainWindowContextToOrphaned(context) else { return }
-        removeMobileWorkspaceListObserverIfUnused(for: context.tabManager)
         notifyMainWindowContextsDidChange()
 
         if tabManager === context.tabManager {
@@ -7290,25 +7212,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return false
     }
 
-    /// Opens My Devices in the selected main window and scopes its reveal request
-    /// to that window so another mounted Machines panel cannot consume it first.
-    @MainActor
-    func openDevicesSidebarAndReveal(
-        instance: SurfaceDeviceInstanceID,
-        registry: DeviceSurfaceProviderRegistry
-    ) -> RightSidebarRemoteApplyResult? {
-        guard let context = preferredRegisteredMainWindowContext() else { return nil }
-        let target = SidebarRemoteTarget(windowId: context.windowId)
-        let result = applyRightSidebarRemoteCommand(.setMode(.machines, focus: true), target: target)
-        switch result {
-        case .ok, .state:
-            registry.reveal(instance: instance, windowID: context.windowId)
-        case .failure:
-            break
-        }
-        return result
-    }
-
     func sidebarRemoteContext(target: SidebarRemoteTarget) -> MainWindowContext? {
         if let windowId = target.windowId {
             return mainWindowContexts.values.first(where: { $0.windowId == windowId })
@@ -7889,7 +7792,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 tabManager: manager,
                 source: "bootstrapInitialMainWindow.\(debugSource)"
             )
-            MobileHostService.shared.start()
         }
         guard !didBootstrapInitialMainWindow else { return windowId }
 
@@ -7954,9 +7856,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let context = preferredTabManager.flatMap { mainWindowContext(for: $0) }
             ?? preferredMainWindowContextForWorkspaceCreation(event: event, debugSource: debugSource)
         let manager = context?.tabManager ?? preferredTabManager
-        if !staysLocal, let manager, let machine = manager.selectedWorkspace?.deviceMachineForNewWorkspace {
-            return deviceWorkspaceCreationCoordinator?.start(on: machine, in: manager) ?? false
-        }
         return performNewWorkspaceCreationAction(
             initialSurface: .terminal,
             preferredTabManager: preferredTabManager,
@@ -8017,7 +7916,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     private func isLocalWorkspaceForLocalCreation(_ workspace: Workspace) -> Bool {
         workspace.cloudVMBinding == nil
             && workspace.remoteConfiguration == nil
-            && workspace.deviceMachineForNewWorkspace == nil
     }
 
     /// Empty-area double-click in the sidebar. A configured
@@ -8052,8 +7950,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Whether a sidebar empty-area creation targets a remote-tmux mirror or a
     /// remote Mac, whose new workspaces are placed by the remote side.
     private func sidebarEmptyAreaUsesRemoteNewWorkspaceRouting(tabManager: TabManager) -> Bool {
-        remoteTmuxController.wouldNewWorkspaceSpawnRemote(in: tabManager)
-            || tabManager.selectedWorkspace?.deviceMachineForNewWorkspace != nil
+        _ = tabManager
+        return false
     }
 
     /// Whether the window owning `tabManager` has a `ui.newWorkspace.action`.
@@ -8140,61 +8038,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         bringWindowForward: Bool = false,
         debugSource: String = "mobileConnect"
     ) -> Workspace? {
-        // Shared chokepoint for every pairing-window entry (Settings, palette,
-        // menu): pairing is unavailable under a managed remote-control disable.
-        guard MobileRemoteControlPolicy.isEnabled else {
-#if DEBUG
-            cmuxDebugLog("mobileConnect.blocked_managed_policy source=\(debugSource)")
-#endif
-            return nil
-        }
-        guard !enforceFeatureFlag || CmuxFeatureFlags.shared.isMobileConnectButtonEnabled else {
-#if DEBUG
-            cmuxDebugLog("mobileConnect.blocked_flag source=\(debugSource)")
-#endif
-            return nil
-        }
-        guard let manager = preferredTabManager
-            ?? synchronizeActiveMainWindowContext(preferredWindow: preferredWindow) else {
-            return nil
-        }
-        if bringWindowForward {
-            guard let context = mainWindowContext(for: manager),
-                  let window = resolvedWindow(for: context),
-                  focusWindowForAppActivation(window, reason: .workspaceCreation) else {
-                return nil
-            }
-        }
-
-        if let workspace = manager.tabs.first(where: { workspace in
-            workspace.panels.values.contains { $0 is MobilePairingPanel }
-        }), let panel = workspace.panels.values.first(where: { $0 is MobilePairingPanel }) {
-            if focusWorkspace {
-                manager.selectedTabId = workspace.id
-                workspace.focusPanel(panel.id)
-            }
-            return workspace
-        }
-
-        let title = String(localized: "mobile.pairing.window.title", defaultValue: "Mobile Pairing")
-        guard let workspace = manager.addWorkspaceIfActive(
-            title: title,
-            select: focusWorkspace,
-            eagerLoadTerminal: false,
-            autoWelcomeIfNeeded: false,
-            autoRefreshMetadata: false,
-            allowTextBoxFocusDefault: false
-        ) else {
-            return nil
-        }
-        guard let initialPanelID = workspace.focusedPanelId,
-              let paneID = workspace.paneId(forPanelId: initialPanelID),
-              workspace.newMobilePairingSurface(inPane: paneID, focus: focusWorkspace) != nil else {
-            manager.closeWorkspace(workspace, recordHistory: false)
-            return nil
-        }
-        _ = workspace.closePanel(initialPanelID, force: true)
-        return workspace
+        _ = (preferredTabManager, preferredWindow, bringWindowForward, focusWorkspace, enforceFeatureFlag, debugSource)
+        return nil
     }
 
     func proUpgradeWorkspaceExists(workspaceId: UUID) -> Bool {
@@ -8362,17 +8207,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // "create a new tmux session on that workspace's host" — route it to the
         // remote and mirror it back instead of creating a local workspace. The
         // browser variant always stays local, and `forceLocal` (the "New Local
-        // Workspace" command) is the explicit escape hatch for opening local work
-        // alongside mirrors. `skipConfiguredAction` only preserves the primary
-        // Cmd+N/File menu behavior on ordinary local windows.
-        if initialSurface == .terminal,
-           !forceLocal,
-           let context,
-           !hasCustomConfiguredNewWorkspaceAction,
-           remoteTmuxController.handleNewWorkspaceRequested(in: context.tabManager) {
-            return true
-        }
-
         // The configured new-workspace action is the user's override for the
         // plain New Workspace behavior; the browser variant keeps its own
         // fixed semantics and skips it.
@@ -9027,12 +8861,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             ?? context.tabManager.addWorkspaceIfActive(select: shouldBringToFront, autoWelcomeIfNeeded: false) else {
             return false
         }
-        // In a remote tmux mirror workspace, paste targets the existing focused
-        // pane. Do NOT fall back to creating a new surface there: that would
-        // route to a remote `new-window` (a surprising side effect) yet still
-        // have no local pane to deliver the text to.
         let terminalPanel = workspace.focusedTerminalInputTarget()?.panel
-            ?? (workspace.isRemoteTmuxMirror ? nil : workspace.newTerminalSurfaceInFocusedPane(focus: shouldBringToFront))
+            ?? workspace.newTerminalSurfaceInFocusedPane(focus: shouldBringToFront)
         guard let terminalPanel else { return false }
 
 #if DEBUG
@@ -9624,8 +9454,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
         let root = ContentView(
             windowId: windowId,
-            titlebarControlsLayoutModel: titlebarControlsLayoutModel,
-            devicesModel: devicesRegistry.map { DevicesPanelViewModel(registry: $0, windowID: windowId) }
+            titlebarControlsLayoutModel: titlebarControlsLayoutModel
         )
             .environmentObject(tabManager)
             .environmentObject(notificationStore)
@@ -9751,21 +9580,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 self.mainWindowControllers.removeAll(where: { $0 === controller })
                 return
             }
-            let manager = exactOwner.tabManager
-            // An explicit close of the window's LAST remote workspace (a tab/session
-            // close) kills its remote session(s) — synced with tmux — even though it
-            // also closes the app window. A plain window/quit close leaves the marker
-            // unset and falls through to detach below (server stays alive for resume).
-            if self.remoteTmuxController.consumeKillSessionsOnWindowClose(
-                windowId: exactOwner.windowId
-            ) {
-                for workspace in manager.tabs where workspace.isRemoteTmuxMirror {
-                    self.remoteTmuxController.handleWorkspaceClosed(workspaceId: workspace.id)
-                }
-            }
-            self.remoteTmuxController.handleWindowWorkspacesClosed(
-                workspaceIds: manager.tabs.map { $0.id }
-            )
             self.mainWindowControllers.removeAll(where: { $0 === controller })
         }
         controller.shouldClose = { [weak self] candidateWindow in
@@ -10080,18 +9894,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         syncMenuBarExtraVisibility(defaults: defaults)
     }
 
-    private func installMobileHostSettingsObserver() {
-        guard mobileHostSettingsObserver == nil else { return }
-        mobileHostSettingsObserver = NotificationCenter.default.addUserDefaultsObserver(object: nil) { [weak self] in
-            Task { @MainActor [weak self] in
-                self?.syncMobileHostService()
-            }
-        }
-    }
+    private func installMobileHostSettingsObserver() {}
 
-    private func syncMobileHostService() {
-        MobileHostService.shared.syncToSettings()
-    }
+    private func syncMobileHostService() {}
 
     private func syncActivationPolicy(defaults: UserDefaults = .standard) {
         MenuBarOnlySettings.applyActivationPolicy(defaults: defaults)
@@ -14109,18 +13914,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return true
         }
 
-        // Open Chief: toggles Home, so the same keys return to the workspace.
-        // When chief.enabled is off the shortcut is not consumed, so the
-        // keystroke still reaches the focused surface.
-        if matchConfiguredShortcut(event: event, action: .openChief),
-           openChiefHome(
-               preferredWindow: preferredMainWindowContextForShortcutRouting(event: event)?.window,
-               toggle: true,
-               source: "shortcut.openChief"
-           ) {
-            return true
-        }
-
         if commandPaletteEffectiveInTargetWindow {
             if matchConfiguredShortcut(event: event, action: .commandPalette) {
                 let targetWindow = commandPaletteTargetWindow ?? event.window ?? shortcutRoutingActiveWindow
@@ -15792,7 +15585,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 #endif
             return nil
         }
-        leaveChiefHome(in: tabManager)
 
         let preferredProfileID =
             tabManager?.focusedBrowserPanel?.profileID
@@ -16176,7 +15968,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let targetWindow = preferredWindow ?? shortcutRoutingActiveWindow
         let terminalContext = focusedTerminalShortcutContext(preferredWindow: targetWindow)
         _ = synchronizeActiveMainWindowContext(preferredWindow: targetWindow)
-        leaveChiefHome(in: terminalContext?.tabManager ?? tabManager)
 
         let directionLabel: String
         switch direction {
@@ -16346,7 +16137,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     func createEmptyWorkspaceGroup(tabManager explicitTabManager: TabManager? = nil, preferredWindow: NSWindow? = nil) -> Bool {
         let targetWindow = preferredWindow ?? shortcutRoutingActiveWindow
         let resolvedTabs: TabManager? = explicitTabManager ?? contextForMainWindow(targetWindow)?.tabManager ?? self.tabManager
-        guard let tabs = resolvedTabs, tabs.selectedTab?.isRemoteTmuxMirror != true else { return false }
+        guard let tabs = resolvedTabs else { return false }
         return tabs.createWorkspaceGroup(name: "") != nil
     }
 
@@ -16856,14 +16647,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         case .builtIn(let builtIn):
             switch builtIn {
             case .newWorkspace:
-                // Same routing as Cmd+N: on an active mirror workspace the
-                // built-in action creates a session on that mirror's host.
-                if remoteTmuxController.handleNewWorkspaceRequested(
-                    in: context.tabManager,
-                    onCreated: onExecuted
-                ) {
-                    return true
-                }
                 guard context.tabManager.addWorkspaceIfActive() != nil else { return false }
                 onExecuted?()
                 return true
@@ -17671,12 +17454,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     private func handleCancelledMainTerminalWindowClose(windowId: UUID) {
         closedWindowHistorySuppressedWindowIds.remove(windowId)
-        // A cancelled close must not leave an explicit kill-on-close marker for
-        // a later window or app close. A confirmed quit keeps the marker so
-        // applicationWillTerminate kills the remote session before exit.
-        if !isTerminatingApp {
-            remoteTmuxController.consumeKillSessionsOnWindowClose(windowId: windowId)
-        }
     }
 
     func unregisterMainWindow(_ window: NSWindow) {
@@ -17815,13 +17592,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
 
         let closingWorkspaces = Array(closingTabManager.tabs)
-        let closingWorkspaceIds = closingWorkspaces.map(\.id)
-        if remoteTmuxController.consumeKillSessionsOnWindowClose(windowId: windowId) {
-            for workspace in closingWorkspaces where workspace.isRemoteTmuxMirror {
-                remoteTmuxController.handleWorkspaceClosed(workspaceId: workspace.id)
-            }
-        }
-        remoteTmuxController.handleWindowWorkspacesClosed(workspaceIds: closingWorkspaceIds)
         closingTabManager.finalizeAllWorkspacesForWindowClose()
         closingTabManager.window = nil
         windowConfigFrames.removeValue(forKey: windowId)

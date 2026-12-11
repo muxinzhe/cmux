@@ -86,7 +86,6 @@ final class SurfaceCatalog {
         self.maximumTrackedMaterializations = maximumTrackedMaterializations
         self.materializationClock = materializationClock
         cloudRenameCoordinator.onPendingNamesChanged = { [weak self] machine in
-            self?.reconcileDeviceNames(on: machine)
             self?.notifyChange(for: machine)
         }
     }
@@ -226,7 +225,6 @@ final class SurfaceCatalog {
         if let info { machines[machine] = machineInfoPreservingCanonicalCloudState(info) }
         let restoredProjectionIDs = resolvePendingRestoredProjections(on: machine)
         syncCloudTerminalTabIcons(on: machine)
-        reconcileDeviceNames(on: machine)
         notifyChange(for: machine)
         if !restoredProjectionIDs.isEmpty { providers[machine]?.projectionsRestored(resources: restoredProjectionIDs) }
         return true

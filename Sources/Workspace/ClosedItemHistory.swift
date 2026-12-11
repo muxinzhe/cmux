@@ -218,7 +218,7 @@ final class ClosedItemHistoryStore: ObservableObject {
     /// Whether a record is listed and reopenable now: Chief-only records are
     /// hidden while Chief is off and come back when it's on.
     private func isOffered(_ record: ClosedItemHistoryRecord) -> Bool {
-        !record.entry.holdsOnlyChief || ChiefSettings.isEnabled
+        !record.entry.holdsOnlyChief || false
     }
 
     private func advanceRevision() {
@@ -303,7 +303,7 @@ final class ClosedItemHistoryStore: ObservableObject {
 
     func menuSnapshot(maxItemCount: Int? = nil) -> ClosedItemHistoryMenuSnapshot {
         // Build only visible rows; this runs on every menu rebuild and persisted history can be larger.
-        let offered = ChiefSettings.isEnabled ? records : records.filter(isOffered)
+        let offered = false ? records : records.filter(isOffered)
         if let maxItemCount, maxItemCount >= 0, offered.count > maxItemCount {
             return ClosedItemHistoryMenuSnapshot(
                 items: offered.suffix(maxItemCount).reversed().map(Self.menuItem(for:)),

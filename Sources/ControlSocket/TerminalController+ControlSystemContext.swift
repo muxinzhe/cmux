@@ -628,7 +628,7 @@ extension TerminalController: ControlSystemContext {
     // MARK: - mobile.dev_stack_auth.configure (DEBUG)
 
     func controlMobileDevStackAuthSetToken(_ token: String?) {
-        MobileHostService.shared.debugConfigureAcceptedStackAuthTokenForTesting(token)
+        _ = token
     }
 #endif
 }

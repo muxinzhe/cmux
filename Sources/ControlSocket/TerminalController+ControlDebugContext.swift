@@ -417,7 +417,7 @@ extension TerminalController: ControlDebugContext {
     }
 
     func controlDebugRemoteTmuxSizingSettled() -> JSONValue? {
-        JSONValue(foundationObject: remoteTmuxSizingSettlementPayload())
+        nil
     }
 #endif
 }

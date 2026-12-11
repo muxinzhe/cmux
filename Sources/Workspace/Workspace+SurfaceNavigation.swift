@@ -2,34 +2,15 @@ import Bonsplit
 import CmuxPanes
 import CmuxWorkspaces
 import Foundation
+import GhosttyKit
 
 /// Surface navigation and sidebar status helpers extracted from `Workspace.swift`, which sits at its file-length budget.
 extension Workspace {
-    /// Synchronizes a nested remote-tmux pane with its outer workspace pane
-    /// without reactivating an already-selected container's hidden surface.
-    func focusRemoteTmuxContainerPaneIfNeeded(_ paneId: PaneID) {
-        guard bonsplitController.focusedPaneId != paneId else { return }
-        bonsplitController.focusPane(paneId)
-    }
-
-    /// Moves keyboard focus through the rendered pane hierarchy. A selected
-    /// remote-tmux window owns a nested split tree, so it gets first refusal;
-    /// an edge with no inner neighbor falls through to the workspace tree.
+    /// Moves keyboard focus through the rendered pane hierarchy.
     @discardableResult
     func moveFocus(direction: NavigationDirection) -> Bool {
         if layoutMode == .canvas {
             return moveCanvasFocus(direction: direction)
-        }
-        if let focusedPanelId,
-           let mirror = remoteTmuxWindowMirror(forPanelId: focusedPanelId) {
-            switch mirror.navigateFocus(direction: direction) {
-            case .moved:
-                return true
-            case .invalid:
-                return false
-            case .edge:
-                break
-            }
         }
 
         let previousFocusedPanelId = focusedPanelId
@@ -71,7 +52,6 @@ extension Workspace {
         allowMissingDestinationSplit: Bool = true
     ) -> Bool {
         guard layoutMode != .canvas,
-              !isRemoteTmuxMirror,
               panels[panelId] != nil,
               let sourcePaneId = paneId(forPanelId: panelId) else {
             return false
@@ -370,6 +350,66 @@ extension Workspace {
 
         if let tabId = bonsplitController.selectedTab(inPane: focusedPaneId)?.id {
             applyTabSelection(tabId: tabId, inPane: focusedPaneId)
+        }
+    }
+
+    @discardableResult
+    func reorderSurface(panelId: UUID, toIndex index: Int, focus: Bool = true) -> Bool {
+        guard let tabId = surfaceIdFromPanelId(panelId) else { return false }
+        guard bonsplitController.reorderTab(tabId, toIndex: index) else { return false }
+        if focus, let paneId = paneId(forPanelId: panelId) {
+            applyTabSelection(tabId: tabId, inPane: paneId)
+        } else {
+            scheduleFocusReconcile()
+        }
+        scheduleTerminalGeometryReconcile()
+        return true
+    }
+
+    func repairDraggedTabPlaceholder(in originalPane: PaneID, movedTabPane: PaneID, orientation: SplitOrientation) {
+        _ = (movedTabPane, orientation)
+        let controller = bonsplitController
+        let originalTabs = controller.tabs(inPane: originalPane)
+        let placeholderTabs = originalTabs.filter { panelIdFromSurfaceId($0.id) == nil }
+        if let replacementTab = placeholderTabs.first {
+            let inheritedConfig = inheritedTerminalConfig(inPane: originalPane)
+            let replacementPanel = TerminalPanel(
+                workspaceId: id,
+                context: GHOSTTY_SURFACE_CONTEXT_SPLIT,
+                configTemplate: inheritedConfig,
+                portOrdinal: portOrdinal,
+                additionalEnvironment: startupEnvironmentMergingWorkspaceEnvironment([:])
+            )
+            configureNewTerminalPanel(replacementPanel)
+            panels[replacementPanel.id] = replacementPanel
+            panelTitles[replacementPanel.id] = replacementPanel.displayTitle
+            bindSurface(replacementTab.id, toPanelId: replacementPanel.id)
+
+            bonsplitController.updateTab(
+                replacementTab.id,
+                title: replacementPanel.displayTitle,
+                icon: .some(replacementPanel.displayIcon),
+                iconImageData: .some(nil),
+                kind: .some(SurfaceKind.terminal.rawValue),
+                hasCustomTitle: false,
+                isDirty: replacementPanel.isDirty,
+                showsNotificationBadge: false,
+                isLoading: false,
+                isPinned: false
+            )
+            rememberTerminalConfigInheritanceSource(replacementPanel)
+            publishCmuxSurfaceCreated(replacementPanel.id, paneId: originalPane, kind: "terminal", origin: "placeholder_repair", focused: false)
+
+            for extraPlaceholder in placeholderTabs.dropFirst() {
+                bonsplitController.closeTab(extraPlaceholder.id)
+            }
+        } else {
+            _ = newTerminalSurface(inPane: originalPane, focus: false)
+            for tab in controller.tabs(inPane: originalPane) {
+                if panelIdFromSurfaceId(tab.id) == nil {
+                    bonsplitController.closeTab(tab.id)
+                }
+            }
         }
     }
 }

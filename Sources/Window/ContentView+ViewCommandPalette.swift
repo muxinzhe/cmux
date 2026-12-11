@@ -46,7 +46,7 @@ extension ContentView {
                 title: constant(String(localized: "command.openChief.title", defaultValue: "Open Chief")),
                 subtitle: constant(String(localized: "command.openChief.subtitle", defaultValue: "Chief")),
                 keywords: ["chief", "home", "agent", "assistant", "chat", "messages"],
-                when: { _ in ChiefSettings.isEnabled }
+                when: { _ in false }
             ),
             CommandPaletteCommandContribution(
                 commandId: "palette.newChiefSplit",
@@ -54,7 +54,7 @@ extension ContentView {
                 subtitle: constant(String(localized: "command.openChief.subtitle", defaultValue: "Chief")),
                 keywords: ["chief", "agent", "assistant", "chat", "split", "pane", "new"],
                 when: { context in
-                    ChiefSettings.isEnabled && context.bool(CommandPaletteContextKeys.panelHasPane)
+                    false && context.bool(CommandPaletteContextKeys.panelHasPane)
                 }
             ),
         ]
@@ -154,26 +154,10 @@ extension ContentView {
             TaskManagerWindowController.shared.show()
         }
         registry.register(commandId: "palette.openChief") {
-            if AppDelegate.shared?.openChiefHome(preferredWindow: observedWindow, source: "commandPalette.openChief") != true {
-                NSSound.beep()
-            }
+            NSSound.beep()
         }
         registry.register(commandId: "palette.newChiefSplit") {
-            guard ChiefSettings.isEnabled,
-                  let workspace = tabManager.selectedWorkspace,
-                  let panelId = workspace.focusedPanelId else {
-                NSSound.beep()
-                return
-            }
-            workspace.clearSplitZoom()
-            let direction = SplitDirection.right
-            if workspace.newChiefSplit(
-                from: panelId,
-                orientation: direction.orientation,
-                insertFirst: direction.insertFirst
-            ) == nil {
-                NSSound.beep()
-            }
+            NSSound.beep()
         }
     }
 }

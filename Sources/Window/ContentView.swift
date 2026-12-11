@@ -882,17 +882,14 @@ struct ContentView: View {
     let featureFlags: CmuxFeatureFlags
     let sidebarUnread: SidebarUnreadModel
     let titlebarControlsLayoutModel: TitlebarControlsLayoutModel
-    let devicesModel: DevicesPanelViewModel?
 
     @MainActor
     init(
         windowId: UUID,
         featureFlags: CmuxFeatureFlags? = nil,
         sidebarUnread: SidebarUnreadModel? = nil,
-        titlebarControlsLayoutModel: TitlebarControlsLayoutModel? = nil,
-        devicesModel: DevicesPanelViewModel? = nil
+        titlebarControlsLayoutModel: TitlebarControlsLayoutModel? = nil
     ) {
-        self.devicesModel = devicesModel
         self.windowId = windowId
         self.featureFlags = featureFlags ?? .shared
         self.sidebarUnread = sidebarUnread ?? TerminalNotificationStore.shared.sidebarUnread
@@ -1930,7 +1927,6 @@ struct ContentView: View {
 
     private func rightSidebarPanel(appearance: WindowAppearanceSnapshot) -> some View {
         return RightSidebarPanelView(
-            devicesModel: devicesModel,
             tabManager: tabManager,
             fileExplorerStore: fileExplorerStore,
             fileExplorerState: fileExplorerState,
@@ -2318,13 +2314,6 @@ struct ContentView: View {
     }
 
     @MainActor private func updateTitlebarText() {
-        // Chief Home names itself, as a workspace does; the hidden workspace's title stays out.
-        if sidebarSelectionState.selection == .home {
-            if titlebarText != ChiefStrings.chiefName {
-                titlebarText = ChiefStrings.chiefName
-            }
-            return
-        }
         guard let selectedId = tabManager.selectedTabId,
               let tab = tabManager.tabs.first(where: { $0.id == selectedId }) else {
             if !titlebarText.isEmpty {
@@ -2624,9 +2613,6 @@ struct ContentView: View {
         )
 
         view = AnyView(view.onAppear {
-            ChiefHomeNavigation.restoreConversations(in: tabManager)
-            // A session saved with Chief on restores its Home; with Chief off, drop it.
-            ChiefHomeNavigation.removeHome(in: tabManager)
             sidebarState.installVisibilityWillChangeHandler(ownerId: windowId) { isVisible in
                 if !isVisible {
                     restoreMainPanelFocusAfterAppKitSidebarHiddenIfNeeded()
@@ -2751,41 +2737,8 @@ struct ContentView: View {
             updateTitlebarText()
         })
 
-        view = AnyView(view.onChange(of: sidebarSelectionState.selection) { _, newValue in
-            if newValue == .home {
-                ChiefHomeNavigation(sidebarSelectionState: sidebarSelectionState, tabManager: tabManager).open()
-            }
+        view = AnyView(view.onChange(of: sidebarSelectionState.selection) { _, _ in
             updateTitlebarText()
-        })
-
-        view = AnyView(view.onChange(of: ChiefService.shared.conversations.map { $0.id.rawValue + ":" + $0.title }) { _, _ in
-            ChiefHomeNavigation.restoreConversations(in: tabManager)
-        })
-
-        view = AnyView(view.onChange(of: chiefEnabled && CmuxFeatureFlags.shared.isChiefAvailable) { _, enabled in
-            if enabled {
-                AppDelegate.shared?.startChiefIfEnabled()
-                _ = ChiefHomeNavigation.ensureHome(in: tabManager)
-            } else {
-                ChiefHomeNavigation(sidebarSelectionState: sidebarSelectionState, tabManager: tabManager).leave()
-                ChiefService.shared.stopBecauseDisabled()
-                ChiefHomeNavigation.removeHome(in: tabManager)
-                AppDelegate.shared?.existingWindowDock(forWindowId: windowId)?.removeChiefPanels()
-            }
-        })
-
-        view = AnyView(view.onReceive(NotificationCenter.default.publisher(for: .cmuxOpenChiefHome)) { notification in
-            guard ChiefHomeNavigation.notification(
-                notification, targets: observedWindow, sidebarSelectionState: sidebarSelectionState
-            ) else { return }
-            ChiefHomeNavigation(sidebarSelectionState: sidebarSelectionState, tabManager: tabManager).open()
-        })
-
-        view = AnyView(view.onReceive(NotificationCenter.default.publisher(for: .cmuxToggleChiefHome)) { notification in
-            guard ChiefHomeNavigation.notification(
-                notification, targets: observedWindow, sidebarSelectionState: sidebarSelectionState
-            ) else { return }
-            ChiefHomeNavigation(sidebarSelectionState: sidebarSelectionState, tabManager: tabManager).toggle()
         })
 
         view = AnyView(view.onChange(of: showModifierHoldHints) { _, _ in
@@ -11182,7 +11135,7 @@ struct VerticalTabsSidebar: View, Equatable {
             selectedContextTargetIds: renderContext.selectedContextTargetIds,
             anchorWorkspaceIds: Set(renderContext.workspaceGroups.compactMap(\.liveAnchorWorkspaceId)),
             workspaceGroupMenuSnapshot: renderContext.workspaceGroupMenuSnapshot,
-            canCreateEmptyGroup: tabManager.selectedTab?.isRemoteTmuxMirror != true,
+            canCreateEmptyGroup: true,
             notificationIndex: notificationIndex
         )
         return renderContext.workspaceRenderItems.compactMap { item -> SidebarWorkspaceTableRowConfiguration? in
@@ -11712,7 +11665,7 @@ struct VerticalTabsSidebar: View, Equatable {
             selectedContextTargetIds: renderContext.selectedContextTargetIds,
             anchorWorkspaceIds: Set(renderContext.workspaceGroups.compactMap(\.liveAnchorWorkspaceId)),
             workspaceGroupMenuSnapshot: renderContext.workspaceGroupMenuSnapshot,
-            canCreateEmptyGroup: tabManager.selectedTab?.isRemoteTmuxMirror != true,
+            canCreateEmptyGroup: true,
             notificationIndex: notificationIndex
         )
         let actionFactory = makeWorkspaceRowActionFactory()
@@ -12961,7 +12914,7 @@ struct VerticalTabsSidebar: View, Equatable {
         guard remoteTmuxOriginColorsEnabled,
               let destination = originDestination(for: workspace, mirrorDestinations: mirrorDestinations)
         else { return nil }
-        return AppDelegate.shared?.remoteTmuxController.hostColorRegistry.colorHex(for: destination)
+        return AppDelegate.shared?.remoteHostColorRegistry.colorHex(for: destination)
     }
 
     private func hostTitleSuffixes(tabs: [Workspace], mirrorDestinations: [UUID: String]?) -> [UUID: String] {
@@ -12979,11 +12932,8 @@ struct VerticalTabsSidebar: View, Equatable {
     }
 
     private func originDestination(for workspace: Workspace, mirrorDestinations: [UUID: String]?) -> String? {
-        var destination = workspace.remoteConfiguration?.destination
-        if destination == nil, workspace.isRemoteTmuxMirror {
-            destination = mirrorDestinations?[workspace.id]
-        }
-        guard let destination, !destination.isEmpty else { return nil }
+        _ = mirrorDestinations
+        guard let destination = workspace.remoteConfiguration?.destination, !destination.isEmpty else { return nil }
         return destination
     }
 
@@ -13002,13 +12952,12 @@ struct VerticalTabsSidebar: View, Equatable {
             return (nil, [:], [])
         }
 
-        let mirrorWorkspaceIds = Set(tabs.filter(\.isRemoteTmuxMirror).map(\.id))
-        let mirrorController = AppDelegate.shared?.remoteTmuxController
-        let mirrorDestinationsGeneration = mirrorController?.hostDestinationsGeneration ?? 0
+        let mirrorWorkspaceIds = Set<UUID>()
+        let mirrorDestinationsGeneration: UInt64 = 0
         let flagsChanged = sidebarOriginPresentationCache.colorsEnabled != colorsEnabled
             || sidebarOriginPresentationCache.hostTitlesEnabled != hostTitlesEnabled
         let mirrorSetChanged = sidebarOriginPresentationCache.mirrorWorkspaceIds != mirrorWorkspaceIds
-        let affectedMirrorChanged = changedWorkspaceIds?.contains { mirrorWorkspaceIds.contains($0) } == true
+        let affectedMirrorChanged = false
         let mirrorDestinationsGenerationChanged =
             sidebarOriginPresentationCache.mirrorDestinationsGeneration != mirrorDestinationsGeneration
         let shouldReloadMirrorDestinations = !sidebarOriginPresentationCache.hasLoadedMirrorDestinations
@@ -13018,8 +12967,7 @@ struct VerticalTabsSidebar: View, Equatable {
             || mirrorDestinationsGenerationChanged
         let previousMirrorDestinations = sidebarOriginPresentationCache.mirrorDestinations
         if shouldReloadMirrorDestinations {
-            sidebarOriginPresentationCache.mirrorDestinations =
-                mirrorController?.hostDestinationsByWorkspaceId() ?? [:]
+            sidebarOriginPresentationCache.mirrorDestinations = [:]
             sidebarOriginPresentationCache.mirrorDestinationsGeneration = mirrorDestinationsGeneration
             sidebarOriginPresentationCache.hasLoadedMirrorDestinations = true
         }
@@ -13919,7 +13867,7 @@ struct TabItemView: View, Equatable {
                         .padding(.trailing, SidebarCompactStatusGlyph.titleSpacing - titleRowSpacing)
                 }
 
-                SidebarCloudWorkspaceBadgeView(label: settings.showsCloudDeviceIcons && !settings.hidesAllDetails ? workspaceSnapshot.remoteWorkspaceBadgeLabel : nil, pointSize: scaledFontSize(10), tint: activeSecondaryColor(0.7), symbol: workspaceSnapshot.remoteWorkspaceBadgeSymbol)
+                EmptyView()
 
                 if isEditing {
                     SidebarInlineRenameField(

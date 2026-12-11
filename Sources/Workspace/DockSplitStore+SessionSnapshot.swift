@@ -410,13 +410,7 @@ extension DockSplitStore {
             )
             chiefSnapshot = nil
         case .chief:
-            guard let chiefPanel = panel as? ChiefPanel else { return nil }
-            terminalSnapshot = nil
-            browserSnapshot = nil
-            filePreviewSnapshot = nil
-            chiefSnapshot = SessionChiefPanelSnapshot(
-                conversationID: chiefPanel.conversationID?.rawValue
-            )
+            return nil
         default:
             return nil
         }

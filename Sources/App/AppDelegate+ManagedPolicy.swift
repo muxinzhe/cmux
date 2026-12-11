@@ -20,15 +20,8 @@ extension AppDelegate {
             enforceBrowserURLAllowlistPolicy: { [weak self] in
                 self?.enforceBrowserURLAllowlistPolicy()
             },
-            enforceRemoteControlPolicy: {
-                // syncToSettings() tears the mobile host down under the
-                // policy (including live connections) and re-arms it when
-                // the policy lifts.
-                MobileHostService.shared.syncToSettings()
-            },
-            enforceIncomingAccessPolicy: {
-                MobileHostService.shared.syncToSettings()
-            },
+            enforceRemoteControlPolicy: {},
+            enforceIncomingAccessPolicy: {},
             enforceCloudPolicy: { [weak self] in
                 self?.applyManagedCloudPolicy()
             },
@@ -87,7 +80,6 @@ extension AppDelegate {
                 )
             }
         }
-        remoteTmuxController.detachAllForManagedPolicy()
     }
 
     /// `DisableCloud` transitions, both directions. Activation ends Cloud

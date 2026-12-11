@@ -49,7 +49,7 @@ enum KeyboardShortcutSettings {
     /// False for an action whose feature the build doesn't offer now: Open
     /// Chief while Chief's release flag is off. Such an action is hidden from
     /// settings and never reported as a conflict.
-    static func isOffered(_ action: Action, isChiefAvailable: Bool = ChiefSettings.isAvailable) -> Bool {
+    static func isOffered(_ action: Action, isChiefAvailable: Bool = false) -> Bool {
         action != .openChief || isChiefAvailable
     }
 
@@ -58,7 +58,7 @@ enum KeyboardShortcutSettings {
     /// them out too.
     static func installSettingsAvailabilityProvider() {
         ShortcutAction.setHostUnavailableActionsProvider {
-            unavailableSettingsActions(isChiefAvailable: ChiefSettings.isAvailable)
+            unavailableSettingsActions(isChiefAvailable: false)
         }
     }
 
@@ -961,7 +961,7 @@ enum KeyboardShortcutSettings {
     static func conflictingAction(
         for proposedShortcut: StoredShortcut,
         excluding currentAction: Action,
-        isChiefAvailable: Bool = ChiefSettings.isAvailable
+        isChiefAvailable: Bool = false
     ) -> Action? {
         for action in Action.allCases
         where action != currentAction && isOffered(action, isChiefAvailable: isChiefAvailable) {

@@ -282,7 +282,7 @@ extension TerminalController {
         var targets: [TerminalCallerTTYBinding: TerminalCallerTarget] = [:]
         for manager in tabManagers {
             for workspace in manager.tabs {
-                guard !workspace.isRemoteWorkspace, !workspace.isRemoteTmuxMirror else { continue }
+                guard !workspace.isRemoteWorkspace else { continue }
                 for (surfaceId, panel) in workspace.panels {
                     guard let terminalPanel = panel as? TerminalPanel,
                           !workspace.isRemoteTerminalSurface(surfaceId) else { continue }

@@ -73,12 +73,9 @@ struct CmuxConfigFile: Codable, Sendable {
     var surfaceTabBarButtons: [CmuxSurfaceTabBarButton]?
     var commands: [CmuxCommandDefinition]
     var workspaceGroups: CmuxConfigWorkspaceGroupsDefinition?
-    /// Brokers a user declares for remote-tmux transports, named so the control socket can only
-    /// pick something already written down here. See ``CmuxRemoteTmuxConfigDefinition``.
-    var remoteTmux: CmuxRemoteTmuxConfigDefinition?
 
     private enum CodingKeys: String, CodingKey {
-        case packs, actions, settingPresets, ui, notifications, newWorkspaceCommand, surfaceTabBarButtons, commands, workspaceGroups, remoteTmux
+        case packs, actions, settingPresets, ui, notifications, newWorkspaceCommand, surfaceTabBarButtons, commands, workspaceGroups
     }
 
     init(
@@ -90,8 +87,7 @@ struct CmuxConfigFile: Codable, Sendable {
         newWorkspaceCommand: String? = nil,
         surfaceTabBarButtons: [CmuxSurfaceTabBarButton]? = nil,
         commands: [CmuxCommandDefinition] = [],
-        workspaceGroups: CmuxConfigWorkspaceGroupsDefinition? = nil,
-        remoteTmux: CmuxRemoteTmuxConfigDefinition? = nil
+        workspaceGroups: CmuxConfigWorkspaceGroupsDefinition? = nil
     ) {
         self.packs = packs
         self.actions = actions
@@ -102,7 +98,6 @@ struct CmuxConfigFile: Codable, Sendable {
         self.surfaceTabBarButtons = surfaceTabBarButtons
         self.commands = commands
         self.workspaceGroups = workspaceGroups
-        self.remoteTmux = remoteTmux
     }
 
     init(from decoder: Decoder) throws {
@@ -157,10 +152,6 @@ struct CmuxConfigFile: Codable, Sendable {
         workspaceGroups = try container.decodeIfPresent(
             CmuxConfigWorkspaceGroupsDefinition.self,
             forKey: .workspaceGroups
-        )
-        remoteTmux = try container.decodeIfPresent(
-            CmuxRemoteTmuxConfigDefinition.self,
-            forKey: .remoteTmux
         )
     }
 
@@ -2348,29 +2339,6 @@ final class CmuxConfigStore: ObservableObject {
         newWorkspaceCommandName = configuredNewWorkspaceCommandName
         newWorkspaceContextMenuItems = resolvedNewWorkspaceContextMenuItems.items
         newWorkspaceContextMenuIsConfigured = configuredNewWorkspaceContextMenu != nil
-        // Global config ONLY, unlike every other section here, because a broker entry names an
-        // executable cmux launches. A project-local `cmux.json` is a file you can acquire by
-        // cloning a repository, and this store publishes to one process-wide snapshot the socket
-        // boundary trusts — so honoring a local section would let a checked-in file pick the binary
-        // that carries a remote connection, with no prompt anywhere on that path. Project commands
-        // get a trust prompt before they run; this seam has no equivalent, so it takes the setting
-        // only from the file the user owns.
-        let remoteTmuxDefinition = globalConfig?.remoteTmux
-        let remoteTmuxBrokers: RemoteTmuxBrokerRegistry
-        let remoteTmuxBrokerRejections: [String: String]
-        if let remoteTmuxDefinition {
-            let resolved = RemoteTmuxBrokerRegistry.make(from: remoteTmuxDefinition)
-            remoteTmuxBrokers = resolved.registry
-            remoteTmuxBrokerRejections = resolved.rejected
-        } else {
-            remoteTmuxBrokers = RemoteTmuxBrokerRegistry()
-            remoteTmuxBrokerRejections = [:]
-        }
-        // Socket-only state does not invalidate SwiftUI through this config store.
-        // Publish for the parsing path, which cannot reach this actor mid-parse.
-        RemoteTmuxBrokerSnapshot.shared.update(
-            registry: remoteTmuxBrokers, rejections: remoteTmuxBrokerRejections
-        )
         let resolvedGroupConfigs = resolveWorkspaceGroupConfigsFromLayers(
             localConfig: localConfig,
             globalConfig: globalConfig,

@@ -51,15 +51,7 @@ extension TabManager {
                 userInfo: [GhosttyNotificationKey.tabId: tabId]
             )
         }
-        // A remote tmux mirror workspace rename propagates to `rename-session`,
-        // but only when the write landed (an `.auto` write rejected over a
-        // user-set title must not desync the remote session name).
-        if applied, propagateToRemoteTmux, tabs[index].isRemoteTmuxMirror {
-            AppDelegate.shared?.remoteTmuxController.handleMirrorWorkspaceRenamed(
-                workspaceId: tabId,
-                title: title
-            )
-        }
+        _ = propagateToRemoteTmux
         return applied
     }
 

@@ -65,8 +65,7 @@ extension Workspace {
         }
         return TerminalCopyDirectoryTarget(
             path: path,
-            isLocal: remoteTmuxControlPane(surfaceID: surfaceID) == nil
-                && allowsLocalDirectoryFallback(panelId: surfaceID)
+            isLocal: allowsLocalDirectoryFallback(panelId: surfaceID)
         )
     }
 }

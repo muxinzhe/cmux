@@ -30,24 +30,6 @@ extension Workspace {
         ))
     }
 
-    /// The SSH identity for a plain `ssh-tmux` mirror, when this workspace is
-    /// backed by one.
-    var remoteTmuxSSHClipboardMachine: SurfaceMachineID? {
-        guard let host = remoteTmuxSessionMirror?.host,
-              host.transport == .ssh else { return nil }
-        return .ssh(Self.sshEndpointIdentityDigest(
-            destination: host.destination,
-            port: host.port,
-            identityFile: host.identityFile
-        ))
-    }
-
-    /// Whether a new pane created by this plain `ssh-tmux` mirror may emit OSC 52.
-    var allowsRemoteTmuxClipboardWrites: Bool {
-        guard let machine = remoteTmuxSSHClipboardMachine else { return false }
-        return sshClipboardWriteTrustStore.allowsRemoteClipboardWrites(for: machine)
-    }
-
     var surfaceOwnershipPolicy: SurfaceOwnershipPolicy {
         SurfaceOwnershipPolicy(cloudMachine: cloudVMBinding.map { SurfaceMachineID(rawValue: $0.vmID) } ?? cloudVMID.map(SurfaceMachineID.cloud))
     }
@@ -81,21 +63,7 @@ extension Workspace {
             return machine
         }
 
-        // A window container remains an owner even when its terminal panel
-        // has retired. Catalog ownership above takes precedence over its host.
-        if remoteTmuxWindowMirrors[panelID] != nil {
-            return remoteTmuxSSHClipboardMachine
-        }
-
-        guard let panel = panels[panelID] else {
-            // Inner panes are mirror-owned, not Workspace.panels entries. This
-            // lookup is needed for a single context-menu target, never per
-            // ordinary panel in a batch propagation pass.
-            guard let containerID = remoteTmuxWindowMirrors.first(where: { _, mirror in
-                mirror.panelsByPaneId.values.contains { $0.id == panelID }
-            })?.key else { return nil }
-            return sshClipboardMachine(for: containerID, ownership: ownership)
-        }
+        guard let panel = panels[panelID] else { return nil }
         if let terminal = panel as? TerminalPanel,
            terminal.surface.ioMode == .manualMirror {
             // An unprojected generic/device mirror cannot borrow the SSH
@@ -124,13 +92,6 @@ extension Workspace {
         where sshClipboardMachine(for: panel.id, ownership: ownership) == machine {
             panel.surface.setAllowsRemoteClipboardWrites(allowed)
         }
-
-        for (containerID, mirror) in remoteTmuxWindowMirrors
-        where sshClipboardMachine(for: containerID, ownership: ownership) == machine {
-            for panel in mirror.panelsByPaneId.values {
-                panel.surface.setAllowsRemoteClipboardWrites(allowed)
-            }
-        }
     }
 
     func surfaceDropRejection(
@@ -149,7 +110,7 @@ extension Workspace {
             if panelIdFromSurfaceId(TabID(uuid: transfer.tabId)) != nil { return nil }
             guard let app = AppDelegate.shared else { return surfaceOwnershipPolicy.rejection(for: nil) }
             return app.ownershipRejection(forBonsplitTab: transfer.tabId, policy: surfaceOwnershipPolicy)
-        case .filePreview, .rightSidebarTool, .chiefConversation:
+        case .filePreview, .rightSidebarTool:
             return surfaceOwnershipPolicy.rejection(for: .local)
         case .workspaceMerge:
             // `canMergeWorkspace` checks every tab's machine; a refused merge stays quiet.

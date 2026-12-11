@@ -97,8 +97,7 @@ extension Workspace {
     /// name with the serialized command that launched a resumed agent.
     @discardableResult
     func applyFocusedPanelTitle(panelId: UUID, requiresFocus: Bool = true) -> Bool {
-        guard !isRemoteTmuxMirror,
-              !requiresFocus || focusedPanelId == panelId,
+        guard !requiresFocus || focusedPanelId == panelId,
               let resolvedTitle = panelTitle(panelId: panelId)?.trimmingCharacters(in: .whitespacesAndNewlines),
               !resolvedTitle.isEmpty else {
             return false
@@ -162,16 +161,14 @@ extension Workspace {
         // Only the spinner advanced. Everything below either writes @Published
         // state or signals the sidebar chokepoint, and all of it would land on
         // the same values it already holds.
-        guard !isRemoteTmuxMirror, panelTitles[panelId] != stable else {
+        guard panelTitles[panelId] != stable else {
             return stableTitle == nil && didRefreshTabLabel
         }
 
         var didMutateWorkspaceTitle = false
         panelTitles[panelId] = stable
 
-        if !isRemoteTmuxMirror {
-            syncTerminalTabAgentIconAsset(forPanelId: panelId)
-        }
+        syncTerminalTabAgentIconAsset(forPanelId: panelId)
 
         let previousWorkspaceTitle = self.title
         if applyFocusedPanelTitle(panelId: panelId) {
@@ -197,8 +194,7 @@ extension Workspace {
     /// the affected tab view without re-rendering the entire tab bar.
     @discardableResult
     private func refreshTabLabel(panelId: UUID, displayTitle: String) -> Bool {
-        guard !isRemoteTmuxMirror,
-              let tabId = surfaceIdFromPanelId(panelId),
+        guard let tabId = surfaceIdFromPanelId(panelId),
               let existing = bonsplitController.tab(tabId) else { return false }
         let resolvedTitle = resolvedPanelTitle(panelId: panelId, fallback: displayTitle)
         let titleUpdate: String? = existing.title == resolvedTitle ? nil : resolvedTitle

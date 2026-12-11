@@ -288,32 +288,8 @@ struct WorkspaceContentView: View {
                     isWorkspaceManuallyUnread: isWorkspaceManuallyUnread,
                     isWorkspaceManualUnreadRepresentative: workspaceManualUnreadPanelId == panel.id
                 )
-                if let windowMirror = workspace.remoteTmuxWindowMirror(forPanelId: panel.id) {
-                    // Every tmux window renders through one stable container,
-                    // including its initial one-pane layout.
-                    RemoteTmuxWindowMirrorSplitView(
-                        mirror: windowMirror,
-                        appearance: appearance,
-                        isOuterFocused: isFocused,
-                        isVisibleInUI: isVisibleInUI,
-                        portalPriority: workspacePortalPriority,
-                        onOuterFocus: { workspace.focusRemoteTmuxContainerPaneIfNeeded(paneId) },
-                        unreadSurfaceIDs: Set(
-                            windowMirror.surfaceIDsInLayoutOrder.lazy
-                                .filter {
-                                    notificationStore.hasVisibleNotificationIndicator(
-                                        forTabId: workspace.id,
-                                        surfaceId: $0
-                                    )
-                                }
-                        )
-                    )
-                    .onTapGesture {
-                        workspace.focusRemoteTmuxContainerPaneIfNeeded(paneId)
-                    }
-                } else {
-                    WorkspacePanelContentHostView(
-                        workspace: workspace,
+                WorkspacePanelContentHostView(
+                    workspace: workspace,
                         panel: panel,
                         paneId: paneId,
                         isFocused: isFocused,
@@ -365,7 +341,6 @@ struct WorkspaceContentView: View {
                     .onTapGesture {
                         workspace.bonsplitController.focusPane(paneId)
                     }
-                }
             } else if workspace.cloudVMID != nil {
                 TerminalPanelUnavailableView(appearance: appearance)
             } else {

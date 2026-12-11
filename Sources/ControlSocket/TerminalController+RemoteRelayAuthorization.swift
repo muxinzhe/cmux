@@ -171,14 +171,8 @@ extension TerminalController {
         // lifecycle set when both workspaces share a relay namespace. Its
         // launch provenance is still owned by the original workspace, so it
         // must not enter the destination relay's authorized surface set.
-        var surfaceIDs = workspace.activeRemoteTerminalSurfaceIds.filter {
+        let surfaceIDs = workspace.activeRemoteTerminalSurfaceIds.filter {
             workspace.surfaceRegistry.remoteTTYReportOriginWorkspaceIDs[$0] == ownerWorkspaceID
-        }
-        for mirror in workspace.remoteTmuxWindowMirrors.values {
-            surfaceIDs.formUnion(mirror.surfaceIDsInLayoutOrder)
-        }
-        if let sessionMirror = workspace.remoteTmuxSessionMirror {
-            surfaceIDs.formUnion(sessionMirror.controlPaneLocations().map(\.pane.panel.id))
         }
         return RemoteRelayAuthorizationSnapshot(
             ownerWorkspaceID: ownerWorkspaceID,
@@ -263,9 +257,6 @@ extension TerminalController {
         }
         if let origin = workspace.surfaceRegistry.remoteTTYReportOriginWorkspaceIDs[surfaceID] {
             return origin == ownerWorkspaceID
-        }
-        if case .pane = workspace.remoteTmuxControlSurfaceTarget(surfaceID: surfaceID) {
-            return true
         }
         return false
     }

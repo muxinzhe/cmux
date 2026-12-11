@@ -117,11 +117,7 @@ final class MobileTerminalByteTee {
         // the render-grid stream too: it advances `seq` (read as `stateSeq`)
         // and calls `noteTerminalBytes` to schedule the post-parse tick.
         // Iroh application-lane demand keeps its lock-free gate.
-        guard
-            MobileHostService.hasEventSubscribers(topic: "terminal.bytes")
-                || MobileHostService.hasEventSubscribers(topic: "terminal.render_grid")
-                || laneDemand.loadAcquire()
-        else {
+        guard laneDemand.loadAcquire() else {
             return
         }
         guard let base = bytes.baseAddress, bytes.count > 0 else { return }
@@ -274,7 +270,6 @@ final class MobileTerminalByteTee {
             "s=\(surfaceID.uuidString.prefix(8).lowercased()) seq=\(state.seq) bytes=\(data.count)"
         )
         #endif
-        MobileTerminalRenderObserver.shared.noteTerminalBytes(surfaceID: surfaceID)
 
         if let continuations = laneContinuationsBySurfaceID[surfaceID] {
             let chunk = OutputChunk(sequence: chunkSeq, data: data)
@@ -298,17 +293,7 @@ final class MobileTerminalByteTee {
         // The check is the same O(1) subscription read used elsewhere; the
         // `seq`/render-grid work above stays unconditional so render-grid
         // subscribers keep correct sequence continuity.
-        guard MobileHostService.hasEventSubscribers(topic: "terminal.bytes") else { return }
-
-        // JSON+base64 stopgap for the wire format. A future commit can
-        // switch to a binary opcode on the same connection if PTY
-        // throughput becomes a bottleneck.
-        let payload: [String: Any] = [
-            "surface_id": surfaceID.uuidString,
-            "seq": chunkSeq,
-            "data_b64": data.base64EncodedString(),
-        ]
-        MobileHostService.shared.emitEvent(topic: "terminal.bytes", payload: payload)
+        _ = (surfaceID, chunkSeq, data)
     }
 
     private func removeLaneContinuation(id: UUID, surfaceID: UUID) {

@@ -44,7 +44,7 @@ extension Workspace {
     /// Directory metadata for a cloud-bound or cloud-projected panel is remote
     /// state, even though its transport is not SSH.
     var usesRemoteDirectoryProvenance: Bool {
-        isRemoteWorkspace || isRemoteTmuxMirror || cloudVMBinding != nil ||
+        isRemoteWorkspace || cloudVMBinding != nil ||
             panels.keys.contains(where: { cloudDirectoryProvenanceRequired(panelId: $0) })
     }
 
@@ -53,7 +53,7 @@ extension Workspace {
     /// one local surface; a cloud-only projection is not a safe staging target
     /// until it has a local host pane.
     var canHostLocalTerminal: Bool {
-        guard !isRemoteWorkspace, !isRemoteTmuxMirror, cloudVMBinding == nil else { return false }
+        guard !isRemoteWorkspace, cloudVMBinding == nil else { return false }
         let hasCloudProjection = panels.keys.contains { cloudDirectoryProvenanceRequired(panelId: $0) }
         return !hasCloudProjection || panels.keys.contains { machineOwningSurface($0)?.isLocal == true }
     }
@@ -93,10 +93,6 @@ extension Workspace {
     }
 
     func effectivePanelDirectory(panelId: UUID, localFallback: String? = nil) -> String? {
-        if let remotePane = remoteTmuxControlPane(surfaceID: panelId),
-           let directory = remotePane.windowMirror?.cwdByPaneId[remotePane.pane.tmuxPaneID] {
-            return normalizedSidebarDirectory(directory)
-        }
         if let directory = reportedPanelDirectory(panelId: panelId) {
             return directory
         }
@@ -109,8 +105,7 @@ extension Workspace {
         if !usesRemoteDirectoryProvenance { return true }
         if cloudDirectoryProvenanceRequired(panelId: panelId) { return false }
         guard !remoteDirectoryTrustRequiredPanelIds.contains(panelId),
-              !isRemoteTerminalSurface(panelId),
-              !isRemoteTmuxMirror else { return false }
+              !isRemoteTerminalSurface(panelId) else { return false }
         return terminalPanel(for: panelId) != nil
     }
 

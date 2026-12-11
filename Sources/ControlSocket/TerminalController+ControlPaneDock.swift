@@ -53,8 +53,7 @@ extension TerminalController {
             initialDividerPosition: initialDividerPosition,
             preferredProfileID: preferredProfileID,
             preloadInitialNavigationInBackground: kind == .browser,
-            focus: false,
-            conversationID: nil
+            focus: false
         )
         guard let newPanelId else {
             return .createFailed

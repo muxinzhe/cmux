@@ -151,7 +151,7 @@ extension DockSplitStore {
         deferBrowserPanel: Bool = false,
         restorableAgentIndex: RestorableAgentSessionIndex? = nil
     ) -> UUID? {
-        guard acceptsRestoredDisplay(snapshot), snapshot.type != .chief || ChiefSettings.isEnabled else { return nil }
+        guard acceptsRestoredDisplay(snapshot), snapshot.type != .chief || false else { return nil }
         if (!deferBrowserPanel || snapshot.type != .browser),
            let sourceWorkspaceId,
            let sourceWorkspace = sourceWorkspaceResolver(sourceWorkspaceId),
@@ -224,19 +224,7 @@ extension DockSplitStore {
                 excludingStableIdentities: excludingStableIdentities
             )
         case .chief:
-            guard ChiefSettings.isEnabled, let chiefSnapshot = snapshot.chief else { return nil }
-            let panel = ChiefPanel(
-                id: panels[snapshot.id] == nil ? snapshot.id : UUID(),
-                conversationID: chiefSnapshot.conversationID.map(ConversationID.init(rawValue:))
-            )
-            guard attachSessionRestoredPanel(panel, snapshot: snapshot, inPane: paneId) != nil else {
-                return nil
-            }
-            if let stableSurfaceId = snapshot.stableSurfaceId,
-               !excludingStableIdentities.contains(stableSurfaceId) {
-                panel.adoptStableSurfaceId(stableSurfaceId)
-            }
-            return panel.id
+            return nil
         default:
             return nil
         }
@@ -453,7 +441,7 @@ extension DockSplitStore {
             title: title,
             hasCustomTitle: snapshot.customTitle != nil,
             icon: panel.displayIcon,
-            iconAsset: panel is ChiefPanel ? ChiefPanel.iconAssetName : nil,
+            iconAsset: nil,
             kind: Self.surfaceKind(for: panel),
             isDirty: panel.isDirty,
             showsNotificationBadge: snapshot.isManuallyUnread,

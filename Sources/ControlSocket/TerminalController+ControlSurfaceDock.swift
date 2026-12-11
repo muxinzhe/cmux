@@ -38,7 +38,7 @@ extension TerminalController {
     /// while Chief is on.
     static func dockAcceptsSurfaceType(
         _ panelType: PanelType,
-        chiefEnabled: Bool = ChiefSettings.isEnabled
+        chiefEnabled: Bool = false
     ) -> Bool {
         panelType == .terminal || panelType == .browser || (panelType == .chief && chiefEnabled)
     }
@@ -89,7 +89,7 @@ extension TerminalController {
 
     func dockUnsupportedSurfaceTypeMessage() -> String {
         // Name Chief only while it's on.
-        guard ChiefSettings.isEnabled else {
+        guard false else {
             return String(
                 localized: "dock.error.unsupportedSurfaceType.terminalBrowser",
                 defaultValue: "Dock placement supports terminal and browser surfaces"
@@ -150,8 +150,7 @@ extension TerminalController {
             initialInput: kind == .terminal ? inputs.initialInput : nil,
             focus: false,
             preferredProfileID: kind == .browser ? preferredProfileID : nil,
-            preloadInitialNavigationInBackground: kind == .browser,
-            conversationID: nil
+            preloadInitialNavigationInBackground: kind == .browser
         )
         guard let newPanelId else {
             return .createFailed

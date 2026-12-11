@@ -309,9 +309,12 @@ extension TerminalController {
             return await surfaceWaitTextChangeResponse(request)
         }
         if request.method.hasPrefix("chief.") {
-            // Remote relay requests never reach here (`RemoteRelayCommandPolicy`
-            // denies `chief.*`); the handler refuses relay provenance again.
-            return await chiefResponse(request)
+            return Self.v2Encoder.error(
+                id: request.id,
+                code: "unavailable",
+                message: "Chief is disabled in cmuxlite.",
+                data: nil
+            )
         }
         if request.params[WorkspaceRemoteRelayCommandRewriter.remoteWorkspaceIDKey] == nil,
            ControlCommandExecutionPolicy.servesFromPublishedReadSnapshot(method: request.method),

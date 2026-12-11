@@ -891,9 +891,6 @@ class TerminalController {
     /// Update which window's TabManager receives socket commands.
     /// This is used when the user switches between multiple terminal windows.
     func setActiveTabManager(_ tabManager: TabManager?) {
-        if let tabManager {
-            AppDelegate.shared?.ensureMobileWorkspaceListObserver(for: tabManager)
-        }
         self.tabManager = tabManager
     }
 
@@ -1425,26 +1422,6 @@ class TerminalController {
             return v2Result(id: request.id, v2WorkspaceRemotePTYBridge(params: request.params))
         case "workspace.remote.pty_resize":
             return v2Result(id: request.id, v2WorkspaceRemotePTYResize(params: request.params))
-        case "remote.tmux.sessions":
-            return v2RemoteTmuxSessions(id: request.id, params: request.params)
-        case "remote.tmux.attach":
-            return v2RemoteTmuxAttach(id: request.id, params: request.params)
-        case "remote.tmux.detach":
-            return v2RemoteTmuxDetach(id: request.id, params: request.params)
-        case "remote.tmux.state":
-            return v2RemoteTmuxState(id: request.id, params: request.params)
-        case "remote.tmux.attach_progress": return v2RemoteTmuxAttachProgress(id: request.id, params: request.params)
-        case "remote.tmux.mirror": return v2RemoteTmuxMirror(id: request.id, params: request.params)
-        case "remote.tmux.window": return v2RemoteTmuxWindow(id: request.id, params: request.params)
-        case "remote.tmux.pane_grids": return v2RemoteTmuxPaneGrids(id: request.id, params: request.params)
-        case "remote.tmux.pane_surfaces":
-            return v2RemoteTmuxPaneSurfaces(id: request.id, params: request.params)
-#if DEBUG
-        case "remote.tmux.test_exec": return v2RemoteTmuxTestExec(id: request.id, params: request.params)
-        case "remote.tmux.test_set_frame": return v2RemoteTmuxTestSetFrame(id: request.id, params: request.params)
-        case "remote.tmux.test_perturb_divider": return v2RemoteTmuxTestPerturbDivider(id: request.id, params: request.params)
-        case "remote.tmux.root_frames": return v2RemoteTmuxRootFrames(id: request.id)
-#endif
         case "sidebar.custom.validate", "sidebar.custom.reload", "sidebar.custom.select", "sidebar.custom.open":
             return v2Result(id: request.id, .err(code: "unavailable", message: "Custom sidebars are disabled in cmuxlite.", data: nil))
 #if DEBUG
@@ -1503,93 +1480,6 @@ class TerminalController {
                 code: "invalid_dispatch",
                 message: "debug.global_search.query requires asynchronous socket dispatch"
             )
-        case "debug.mobile.transport.disconnect":
-            let selectedConnectionID: UUID?
-            if let rawConnectionID = request.params["connection_id"] {
-                guard let value = rawConnectionID as? String,
-                      let parsed = UUID(uuidString: value) else {
-                    return v2Error(
-                        id: request.id,
-                        code: "invalid_params",
-                        message: "connection_id must be a UUID"
-                    )
-                }
-                selectedConnectionID = parsed
-            } else {
-                selectedConnectionID = nil
-            }
-            return v2AsyncResultCall(id: request.id, timeoutSeconds: 10) {
-                let closed = await MobileHostConnectionRegistry.shared
-                    .debugCloseConnections(connectionID: selectedConnectionID)
-                return .ok([
-                    "closed_connection_ids": closed.map(\.uuidString),
-                    "closed_count": closed.count,
-                ])
-            }
-        case "debug.mobile.transport.reconnect_loop":
-            guard let duration = request.params["duration_seconds"] as? NSNumber,
-                  let interval = request.params["interval_seconds"] as? NSNumber else {
-                return v2Error(
-                    id: request.id,
-                    code: "invalid_params",
-                    message: "duration_seconds and interval_seconds are required"
-                )
-            }
-            let durationSeconds = duration.doubleValue
-            let intervalSeconds = interval.doubleValue
-            guard durationSeconds > 0, durationSeconds <= 1_800,
-                  intervalSeconds >= 0.25, intervalSeconds <= 300 else {
-                return v2Error(
-                    id: request.id,
-                    code: "invalid_params",
-                    message: "duration_seconds must be 0<value<=1800 and interval_seconds must be 0.25...300"
-                )
-            }
-            let selectedConnectionID: UUID?
-            if let rawConnectionID = request.params["connection_id"] {
-                guard let value = rawConnectionID as? String,
-                      let parsed = UUID(uuidString: value) else {
-                    return v2Error(
-                        id: request.id,
-                        code: "invalid_params",
-                        message: "connection_id must be a UUID"
-                    )
-                }
-                selectedConnectionID = parsed
-            } else {
-                selectedConnectionID = nil
-            }
-            return v2AsyncResultCall(id: request.id, timeoutSeconds: durationSeconds + 30) {
-                let startedAt = ContinuousClock.now
-                let clock = ContinuousClock()
-                var cycles = 0
-                var closedConnectionIDs: [String] = []
-                while startedAt.duration(to: ContinuousClock.now) < .seconds(durationSeconds) {
-                    guard !Task.isCancelled else { break }
-                    let closed = await MobileHostConnectionRegistry.shared
-                        .debugCloseConnections(connectionID: selectedConnectionID)
-                    cycles += 1
-                    closedConnectionIDs.append(contentsOf: closed.map(\.uuidString))
-                    mobileReconnectDebugLog.info(
-                        "debug.reconnect_loop cycle=\(cycles) closed=\(closed.count) interval_s=\(intervalSeconds)"
-                    )
-                    let elapsed = startedAt.duration(to: ContinuousClock.now)
-                    let elapsedComponents = elapsed.components
-                    let elapsedSeconds = Double(elapsedComponents.seconds)
-                        + Double(elapsedComponents.attoseconds) / 1_000_000_000_000_000_000
-                    let remaining = durationSeconds - elapsedSeconds
-                    guard remaining > 0 else { break }
-                    let delay = min(intervalSeconds, remaining)
-                    try? await clock.sleep(for: .seconds(delay))
-                }
-                return .ok([
-                    "duration_seconds": durationSeconds,
-                    "interval_seconds": intervalSeconds,
-                    "cycles": cycles,
-                    "closed_connection_ids": closedConnectionIDs,
-                    "closed_count": closedConnectionIDs.count,
-                ])
-            }
 #endif
         case "current.list":
             return socketWorkerCurrentWorkResponse(id: request.id, params: request.params)
@@ -3369,9 +3259,6 @@ class TerminalController {
         if let rejection = error as? SurfaceTransferRejection {
             return rejection.message
         }
-        if let remoteTmuxError = error as? RemoteTmuxError {
-            return remoteTmuxError.message
-        }
         return fallback
     }
 
@@ -3529,7 +3416,14 @@ class TerminalController {
             if let tm = app.tabManagerFor(windowId: item.windowId) {
                 for ws in tm.tabs {
                     _ = v2EnsureHandleRef(kind: .workspace, uuid: ws.id)
-                    v2RefreshRemoteTmuxAwarePaneAndSurfaceRefs(workspace: ws)
+                    for paneID in ws.bonsplitController.allPaneIds {
+                        _ = v2EnsureHandleRef(kind: .pane, uuid: paneID.id)
+                        for tab in ws.bonsplitController.tabs(inPane: paneID) {
+                            if let panelID = ws.panelIdFromSurfaceId(tab.id) {
+                                _ = v2EnsureHandleRef(kind: .surface, uuid: panelID)
+                            }
+                        }
+                    }
                 }
                 // Mint workspace_group refs for groups that exist before any
                 // workspace.group.* call so callers can pass `workspace_group:N`
@@ -4519,10 +4413,7 @@ class TerminalController {
         if let surfaceId = v2UUID(params, "surface_id")
             ?? v2UUID(params, "terminal_id")
             ?? v2UUID(params, "tab_id") {
-            return tabManager.tabs.first(where: {
-                $0.panels[surfaceId] != nil
-                    || $0.remoteTmuxControlPane(surfaceID: surfaceId) != nil
-            })
+            return tabManager.tabs.first(where: { $0.panels[surfaceId] != nil })
         }
         if let paneId = v2UUID(params, "pane_id"),
            let located = v2LocatePane(paneId) {
@@ -7004,13 +6895,6 @@ class TerminalController {
                 return
             }
 
-            if tab.isRemoteTmuxMirror, direction.insertFirst {
-                // Routed tmux `split-window` cannot insert before the target
-                // pane; reject before mutating the remote session.
-                result = Self.v1MirrorDirectionError
-                return
-            }
-
             switch tab.newTerminalSplitOutcome(
                 from: targetSurface,
                 orientation: direction.orientation,
@@ -7083,12 +6967,8 @@ class TerminalController {
             }
 
             guard let surfaceId = resolveSurfaceId(from: trimmed, tab: tab) else { return }
-            if tab.remoteTmuxControlPane(surfaceID: surfaceId) != nil {
-                tab.focusPanel(surfaceId)
-            } else {
-                guard tab.surfaceIdFromPanelId(surfaceId) != nil else { return }
-                tabManager.focusSurface(tabId: tab.id, surfaceId: surfaceId)
-            }
+            guard tab.surfaceIdFromPanelId(surfaceId) != nil else { return }
+            tabManager.focusSurface(tabId: tab.id, surfaceId: surfaceId)
             success = true
         }
 
@@ -7976,7 +7856,7 @@ class TerminalController {
 
     private func resolveSurfaceId(from arg: String, tab: Workspace) -> UUID? {
         if let uuid = UUID(uuidString: arg),
-           tab.panels[uuid] != nil || tab.remoteTmuxControlPane(surfaceID: uuid) != nil {
+           tab.panels[uuid] != nil {
             return uuid
         }
 
@@ -8263,9 +8143,7 @@ class TerminalController {
         }
 
         func isSelectedTerminalPanel(_ terminalPanel: TerminalPanel) -> Bool {
-            let containerPanelID = workspace.remoteTmuxControlPane(surfaceID: terminalPanel.id)?.containerPanelID
-                ?? terminalPanel.id
-            guard let surfaceId = workspace.surfaceIdFromPanelId(containerPanelID) else {
+            guard let surfaceId = workspace.surfaceIdFromPanelId(terminalPanel.id) else {
                 return false
             }
             return workspace.bonsplitController.allPaneIds.contains { paneId in

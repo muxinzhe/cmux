@@ -157,27 +157,13 @@ struct PanelContentView: View {
         case .cloudVMLoading:
             EmptyView()
         case .mobilePairing:
-            if panel is MobilePairingPanel {
-                MobilePairingPanelView(
-                    appearance: appearance,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
+            EmptyView()
         case .accountSignIn:
             EmptyView()
         case .cloudVPNSetup:
             EmptyView()
         case .chief:
-            if let chiefPanel = panel as? ChiefPanel {
-                ChiefPanelView(
-                    panel: chiefPanel,
-                    tabManager: customSidebarTabManager,
-                    isFocused: isFocused,
-                    isVisibleInUI: isVisibleInUI
-                )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                    .simultaneousGesture(TapGesture().onEnded { onRequestPanelFocus() })
-            }
+            EmptyView()
 
         }
     }

@@ -33,14 +33,8 @@ enum MobileRemoteControlPolicy {
     /// User availability and managed policy both gate every incoming transport.
     /// Outgoing device connections use their own discovery preference.
     static func allowsIncomingAccess(defaults: UserDefaults = .standard, cloudEnabled: Bool? = nil) -> Bool {
-        guard DevicesFeature.isAvailable(defaults: defaults, cloudEnabled: cloudEnabled) else { return false }
-        let key = DevicesCatalogSection().incomingAccessEnabled
-        let enabled = defaults.object(forKey: key.userDefaultsKey) as? Bool ?? key.defaultValue
-        let policy = ManagedDevicePolicy(defaults: defaults)
-        let broadAllowed = overrideForTesting.map { !$0 }
-            ?? !policy.isEnforced(.disableRemoteControl)
-        let managedAllowed = broadAllowed && !policy.isIncomingDeviceAccessDisabled
-        return managedAllowed && enabled
+        _ = (defaults, cloudEnabled)
+        return false
     }
 
     /// Whether MDM independently blocks discovery of other Macs.

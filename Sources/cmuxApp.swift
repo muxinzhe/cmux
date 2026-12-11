@@ -26,10 +26,6 @@ struct cmuxApp: App {
     private var showSidebarDevBuildBanner = DevBuildBannerDebugSettings.defaultShowSidebarBanner
     @AppStorage(SocketControlSettings.appStorageKey) private var socketControlMode = SocketControlSettings.defaultMode.rawValue
     @AppStorage(BrowserToolbarAccessorySpacingDebugSettings.key) private var browserToolbarAccessorySpacingRaw = BrowserToolbarAccessorySpacingDebugSettings.defaultSpacing
-    @AppStorage(SettingCatalog().betaFeatures.remoteTmuxNewWorkspaceOnHost.userDefaultsKey)
-    private var remoteTmuxNewWorkspaceOnHostEnabled = SettingCatalog().betaFeatures.remoteTmuxNewWorkspaceOnHost.defaultValue
-    @AppStorage(ChiefCatalogSection().enabled.userDefaultsKey)
-    private var chiefEnabled = ChiefCatalogSection().enabled.defaultValue
     @State private var aboutWindowController: AboutWindowController?
     @State private var browserFocusModeMenuRevision = 0
     @State private var browserAvailabilityMenuRevision = 0
@@ -130,12 +126,8 @@ struct cmuxApp: App {
         // Reconcile saved language preference before any UI loads
         LanguageSettingsStore(defaults: .standard, domainName: ProcessDefaultsDomain.name).reconcileLanguageOverrideAtLaunch()
         StartupBreadcrumbLog.append("app.init.language.applied")
-        let devices = MacDevicesComposition(defaults: .standard, catalog: settingsCatalog)
-        let devicesRegistry = devices.registry
-        let computersService = devices.computers
         let hostSettingsActions = HostSettingsActions(
-            configFileURL: configFileURL,
-            computersActions: devices.settingsActions
+            configFileURL: configFileURL
         )
         // Load flag overrides, then hide unavailable shortcuts before the
         // Settings search index reads their names.
@@ -143,7 +135,7 @@ struct cmuxApp: App {
         KeyboardShortcutSettings.installSettingsAvailabilityProvider()
         self.settingsRuntime = SettingsRuntime(
             catalog: settingsCatalog,
-            userDefaultsStore: devices.defaultsStore,
+            userDefaultsStore: UserDefaultsSettingsStore(defaults: .standard, migrating: settingsCatalog.all),
             jsonStore: JSONConfigStore(fileURL: configFileURL),
             secretStore: secretStore,
             errorLog: SettingsErrorLog(),
@@ -234,9 +226,7 @@ struct cmuxApp: App {
             tabManager: tabManager,
             notificationStore: notificationStore,
             sidebarState: sidebarState,
-            settingsRuntime: settingsRuntime,
-            devicesRegistry: devicesRegistry,
-            computersService: computersService
+            settingsRuntime: settingsRuntime
         )
         historyMenuCoordinator.refreshIfNeeded()
         StartupBreadcrumbLog.append("app.init.delegate.configured")
@@ -1096,12 +1086,6 @@ struct cmuxApp: App {
             splitCommandButton(title: String(localized: "menu.view.showNotifications", defaultValue: "Show Notifications"), shortcut: menuShortcut(for: .showNotifications)) {
                 showNotificationsPopover()
             }
-
-            if chiefEnabled, CmuxFeatureFlags.shared.isChiefAvailable {
-                splitCommandButton(title: String(localized: "menu.view.chief", defaultValue: "Chief"), shortcut: menuShortcut(for: .openChief)) {
-                    AppDelegate.shared?.openChiefHome(toggle: true, source: "menu.view.chief")
-                }
-            }
         }
     }
 
@@ -1229,11 +1213,7 @@ struct cmuxApp: App {
     /// selection changes when that happens. The setting read keeps the menu in sync when
     /// routing is toggled while the selected mirror remains unchanged.
     private var newLocalWorkspaceMenuItemVisible: Bool {
-        let _ = historyMenuCoordinator.state
-        let _ = remoteTmuxNewWorkspaceOnHostEnabled
-        guard let appDelegate = AppDelegate.shared else { return false }
-        let _ = appDelegate.remoteTmuxController.mirrorMembership.workspaceIDs
-        return appDelegate.remoteTmuxController.wouldNewWorkspaceSpawnRemote(in: activeTabManager)
+        false
     }
 
     private func notificationMenuItemTitle(for notification: TerminalNotification) -> String {

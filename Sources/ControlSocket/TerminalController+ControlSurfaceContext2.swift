@@ -118,16 +118,6 @@ extension TerminalController {
         guard let ws = resolveSurfaceWorkspace(routing: routing, tabManager: tabManager) else {
             return .workspaceNotFound
         }
-        if let remote = controlRemoteTmuxSurfaceSplit(
-            workspace: ws,
-            tabManager: tabManager,
-            inputs: inputs,
-            direction: direction,
-            panelType: panelType,
-            routedPaneID: routing.paneID
-        ) {
-            return remote
-        }
         let targetSurfaceId: UUID?
         if let requested = inputs.requestedSourceSurfaceID {
             guard ws.panels[requested] != nil else {
@@ -148,23 +138,6 @@ extension TerminalController {
             return .requestedSurfaceNotFound(targetSurfaceId)
         }
 
-        if ws.isRemoteTmuxMirror, panelType == .terminal {
-            let unsupported = mirrorRoutedUnsupportedOptions(
-                insertFirst: direction.insertFirst,
-                workingDirectory: inputs.workingDirectory,
-                initialCommand: inputs.initialCommand,
-                initialInput: inputs.initialInput,
-                tmuxStartCommand: inputs.tmuxStartCommand,
-                startupEnvironment: inputs.startupEnvironment,
-                initialDividerPosition: inputs.initialDividerPosition,
-                remotePTYSessionID: inputs.remotePTYSessionID
-            )
-                + inputs.clientUnsupportedRemoteTmuxOptions
-            if !unsupported.isEmpty {
-                return .mirrorUnsupportedOptions(unsupported)
-            }
-        }
-
         v2MaybeFocusWindow(for: tabManager)
         v2MaybeSelectWorkspace(tabManager, workspace: ws)
 
@@ -175,7 +148,7 @@ extension TerminalController {
         let useLocalContext = surfaceRemoteContextWantsLocal(inputs.remoteContextRaw)
         // Terminal splits check the minimum pane size in
         // `newTerminalSplitOutcome`; other panel types check it here (#15371).
-        if panelType != .terminal, !ws.isRemoteTmuxMirror,
+        if panelType != .terminal,
            ws.splitSpaceVerdict(
                splittingPanel: targetSurfaceId,
                orientation: orientation,
@@ -198,13 +171,7 @@ extension TerminalController {
         } else if panelType == .simulator {
             newId = nil
         } else if panelType == .chief {
-            newId = ws.newChiefSplit(
-                from: targetSurfaceId,
-                orientation: orientation,
-                insertFirst: insertFirst,
-                focus: focus,
-                initialDividerPosition: dividerPosition
-            )?.id
+            newId = nil
         } else {
             switch ws.newTerminalSplitOutcome(
                 from: targetSurfaceId,
@@ -260,16 +227,6 @@ extension TerminalController {
         inputs: ControlSurfaceRespawnInputs
     ) -> ControlSurfaceRespawnResolution {
         let fallbackTabManager = resolveTabManager(routing: routing)
-        if let tabManager = fallbackTabManager,
-           let workspace = resolveSurfaceWorkspace(routing: routing, tabManager: tabManager),
-           let remote = controlRemoteTmuxSurfaceRespawn(
-               workspace: workspace,
-               tabManager: tabManager,
-               inputs: inputs,
-               routedPaneID: routing.paneID
-           ) {
-            return remote
-        }
 
         let ws: Workspace
         let tabManager: TabManager
@@ -487,7 +444,6 @@ extension TerminalController {
         }
         v2MaybeFocusWindow(for: tabManager)
         v2MaybeSelectWorkspace(tabManager, workspace: ws)
-        if let remote = controlRemoteTmuxSurfaceCreate(workspace: ws, tabManager: tabManager, inputs: inputs, panelType: panelType) { return remote }
         let paneId: PaneID? = {
             if let paneUUID = inputs.requestedPaneID {
                 return ws.bonsplitController.allPaneIds.first(where: { $0.id == paneUUID })
@@ -496,20 +452,6 @@ extension TerminalController {
         }()
         guard let paneId else {
             return .paneNotFound
-        }
-
-        if ws.isRemoteTmuxMirror, panelType == .terminal {
-            let unsupported = mirrorRoutedUnsupportedOptions(
-                workingDirectory: inputs.workingDirectory,
-                initialCommand: inputs.initialCommand,
-                initialInput: inputs.initialInput,
-                tmuxStartCommand: inputs.tmuxStartCommand,
-                startupEnvironment: inputs.startupEnvironment,
-                remotePTYSessionID: inputs.remotePTYSessionID
-            )
-            if !unsupported.isEmpty {
-                return .mirrorUnsupportedOptions(unsupported)
-            }
         }
 
         let focus = v2FocusAllowed(requested: inputs.requestedFocus)
@@ -527,10 +469,7 @@ extension TerminalController {
         } else if panelType == .simulator {
             newPanelId = nil
         } else if panelType == .chief {
-            newPanelId = ChiefSettings.isEnabled ? ws.newChiefSurface(
-                inPane: paneId,
-                focus: focus
-            )?.id : nil
+            newPanelId = nil
         } else if panelType == .agentSession {
             newPanelId = nil
         } else {
@@ -621,16 +560,6 @@ extension TerminalController {
         }
         if let message = browserReplTabRefusalMessage(surfaceId) {
             return .denied(surfaceId, message: message)
-        }
-        if let remote = controlRemoteTmuxSurfaceClose(
-            workspace: ws,
-            tabManager: tabManager,
-            surfaceID: surfaceId,
-            isImplicitTarget: surfaceID == nil && routing.surfaceID == nil,
-            routedPaneID: routing.paneID,
-            force: force
-        ) {
-            return remote
         }
         if let windowDock = windowDockContainingPanel(surfaceId) {
             if windowDockMismatchesExplicitWindow(routing, dock: windowDock) {

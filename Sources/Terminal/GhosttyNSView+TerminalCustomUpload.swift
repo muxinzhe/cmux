@@ -18,16 +18,6 @@ extension GhosttyNSView {
             onCompleted()
             return false
         }
-        let handledByMirror = MainActor.assumeIsolated {
-            AppDelegate.shared?.remoteTmuxController.pasteIntoMirror(
-                surfaceId: surface.id,
-                text: text
-            ) ?? false
-        }
-        if handledByMirror {
-            onCompleted()
-            return true
-        }
 
         // Keep owned temporary image files alive while a runtime clipboard
         // read is still holding input. The replay closure invokes the same

@@ -2338,8 +2338,6 @@ class TabManager: ObservableObject {
         placement: WorkspaceGroupNewPlacement? = nil,
         referenceWorkspaceId: UUID? = nil
     ) {
-        if let workspace = tabs.first(where: { $0.id == workspaceId }),
-           workspace.isChiefHome, let currentGroup = workspace.groupId, currentGroup != groupId { return }
         workspaceGrouping.addWorkspaceToGroup(
             workspaceId: workspaceId,
             groupId: groupId,
@@ -2349,7 +2347,6 @@ class TabManager: ObservableObject {
     }
 
     func removeWorkspaceFromGroup(workspaceId: UUID) {
-        guard tabs.first(where: { $0.id == workspaceId })?.isChiefHome != true else { return }
         workspaceGrouping.removeWorkspaceFromGroup(workspaceId: workspaceId)
     }
 
@@ -2358,7 +2355,6 @@ class TabManager: ObservableObject {
         groupId: UUID,
         removeGeneratedAnchor: Bool = false
     ) -> WorkspaceGroupUngroupResult {
-        guard workspaceGroupAnchor(for: groupId)?.isChiefHome != true else { return .emptyPinnedCannotUngroup }
         return workspaceGrouping.ungroupWorkspaceGroup(
             groupId: groupId,
             removeGeneratedAnchor: removeGeneratedAnchor
@@ -2367,20 +2363,17 @@ class TabManager: ObservableObject {
 
     @discardableResult
     func deleteWorkspaceGroup(groupId: UUID, recordHistory: Bool = true) -> Int {
-        guard !isChiefHomeGroup(groupId) else { return 0 }
         return workspaceGrouping.deleteWorkspaceGroup(groupId: groupId, recordHistory: recordHistory)
     }
 
     @discardableResult
     func deleteWorkspaceGroup(confirmed confirmation: WorkspaceGroupDeletionConfirmation) -> Int {
-        guard !isChiefHomeGroup(confirmation.groupId) else { return 0 }
         return workspaceGrouping.deleteWorkspaceGroup(confirmed: confirmation)
     }
 
     func isChiefHomeGroup(_ groupId: UUID) -> Bool {
-        guard ChiefSettings.isEnabled else { return false }
-        return workspaceGroups.contains { $0.id == groupId && $0.externalID == ChiefHomeNavigation.homeGroupExternalID }
-            || tabs.contains { $0.groupId == groupId && $0.isChiefHome }
+        _ = groupId
+        return false
     }
 
     func renameWorkspaceGroup(groupId: UUID, name: String) {
@@ -2396,15 +2389,11 @@ class TabManager: ObservableObject {
     }
 
     func toggleWorkspaceGroupPinned(groupId: UUID) {
-        guard workspaceGroupAnchor(for: groupId)?.isChiefHome != true else { return }
         workspaceGrouping.toggleWorkspaceGroupPinned(groupId: groupId)
     }
 
-    /// Pins or unpins a group. Returns false when the change was refused:
-    /// Chief Home's group stays pinned while `chief.enabled` is on.
     @discardableResult
     func setWorkspaceGroupPinned(groupId: UUID, isPinned: Bool) -> Bool {
-        guard isPinned || workspaceGroupAnchor(for: groupId)?.isChiefHome != true else { return false }
         workspaceGrouping.setWorkspaceGroupPinned(groupId: groupId, isPinned: isPinned)
         return true
     }
@@ -2427,7 +2416,6 @@ class TabManager: ObservableObject {
     }
 
     func setWorkspaceGroupAnchor(groupId: UUID, workspaceId: UUID) {
-        guard workspaceGroupAnchor(for: groupId)?.isChiefHome != true else { return }
         workspaceGrouping.setWorkspaceGroupAnchor(groupId: groupId, workspaceId: workspaceId)
     }
 
@@ -2603,34 +2591,13 @@ class TabManager: ObservableObject {
     }
 
     func closeWorkspace(_ workspace: Workspace, recordHistory: Bool = true) {
-        guard !workspace.isChiefHome, tabs.count > 1 else { return }
+        guard tabs.count > 1 else { return }
         guard tabs.contains(where: { $0.id == workspace.id }) else { return }
-        if workspace.groupId.flatMap({ id in workspaceGroups.first { $0.id == id }?.externalID })
-            == ChiefHomeNavigation.homeGroupExternalID {
-            var hidden = Set(UserDefaults.standard.stringArray(forKey: ChiefHomeNavigation.hiddenConversationsKey) ?? [])
-            for panel in workspace.panels.values.compactMap({ $0 as? ChiefPanel }) {
-                if let id = panel.conversationID { hidden.insert(id.rawValue) }
-            }
-            UserDefaults.standard.set(hidden.sorted(), forKey: ChiefHomeNavigation.hiddenConversationsKey)
-        }
         // Teardown SIGHUPs child processes and publishes a closed event. Only this
         // manager may close its own live workspaces; stale or foreign objects must
         // never tear down terminals or publish a second close.
         guard tabs.contains(where: { $0.id == workspace.id }) else { return }
         panelTitleUpdateCoalescer.flushNow()
-        // Closing a mirrored remote tmux workspace DETACHES from the remote session,
-        // leaving it alive on the server for resume. Killing the session is never a
-        // side effect of closing a tab (PR #7264 review); it is only ever an explicit
-        // disconnect action.
-        if workspace.isRemoteTmuxMirror {
-            AppDelegate.shared?.remoteTmuxController.detachMirrorWorkspaceKeptOpenLocally(workspaceId: workspace.id)
-        }
-        // Closing the login cmux opened for a reconnect is the user declining it, and that is the
-        // only signal for it — a closed tab is not a filesystem or protocol event, so the waiter
-        // watching for the shared master would never hear about it.
-        if workspace.isRemoteTmuxAuthLogin {
-            AppDelegate.shared?.remoteTmuxController.noteLoginWorkspaceClosed(workspaceId: workspace.id)
-        }
         if recordHistory,
            workspace.isRestorableInSessionSnapshot,
            let index = tabs.firstIndex(where: { $0.id == workspace.id }) {
@@ -2772,8 +2739,7 @@ class TabManager: ObservableObject {
     /// Used by the socket API for cross-window moves.
     @discardableResult
     func detachWorkspace(tabId: UUID) -> Workspace? {
-        guard let index = tabs.firstIndex(where: { $0.id == tabId }),
-              !tabs[index].isChiefHome else { return nil }
+        guard let index = tabs.firstIndex(where: { $0.id == tabId }) else { return nil }
         panelTitleUpdateCoalescer.flushNow()
         sidebarGitMetadataService.clearWorkspaceGitProbes(workspaceId: tabId)
         sidebarMultiSelection.removeFromSelection(tabId)
@@ -2910,12 +2876,11 @@ class TabManager: ObservableObject {
     }
 
     func canCloseWorkspace(_ workspace: Workspace, allowPinned: Bool = false) -> Bool {
-        !workspace.isChiefHome && (allowPinned || !workspace.isPinned)
+        allowPinned || !workspace.isPinned
     }
 
     @discardableResult
     func closeWorkspaceWithConfirmation(_ workspace: Workspace) -> Bool {
-        guard !workspace.isChiefHome else { return false }
         if workspace.isPinned {
             let pinnedConfirmation = confirmPinnedWorkspaceClose(source: .workspace)
             guard pinnedConfirmation != .cancelled else { return false }
@@ -2930,7 +2895,6 @@ class TabManager: ObservableObject {
 
     @discardableResult
     func closeWorkspaceFromCloseTabGesture(_ workspace: Workspace) -> Bool {
-        guard !workspace.isChiefHome else { return false }
         if workspace.isPinned {
             let pinnedConfirmation = confirmPinnedWorkspaceClose(source: .tabClose)
             guard pinnedConfirmation != .cancelled else { return false }
@@ -2945,7 +2909,6 @@ class TabManager: ObservableObject {
 
     @discardableResult
     func closeWorkspaceFromTabCloseButton(_ workspace: Workspace) -> Bool {
-        guard !workspace.isChiefHome else { return false }
         if workspace.isPinned {
             let pinnedConfirmation = confirmPinnedWorkspaceClose(source: .tabCloseButton)
             guard pinnedConfirmation != .cancelled else { return false }
@@ -2972,14 +2935,6 @@ class TabManager: ObservableObject {
     /// No-op: closing a remote-tmux mirror workspace/tab/window must DETACH from the
     /// remote session, never kill it. Killing a live tmux session is only ever an
     /// explicit disconnect action, never a side effect of closing a tab (PR #7264
-    /// review by the ssh-tmux author). This seam formerly set the window
-    /// kill-on-close marker so the close committed a `kill-session`; it is retained
-    /// as a no-op (still called from the last-workspace and batch/anchor close paths)
-    /// so those paths fall through to detach via `AppDelegate`'s window-close handlers
-    /// and the app-quit deferral gate stays empty. The marker machinery is left in
-    /// place for a future explicit "disconnect host" action.
-    func markRemoteTmuxKillOnWindowCloseIfNeeded(for workspaces: [Workspace]) {}
-
     func closeWorkspacesWithConfirmation(_ workspaceIds: [UUID], allowPinned: Bool) {
         let workspaces = orderedClosableWorkspaces(workspaceIds, allowPinned: allowPinned)
         guard !workspaces.isEmpty else { return }
@@ -3041,10 +2996,6 @@ class TabManager: ObservableObject {
 
         if plan.workspaces.count == tabs.count,
            let firstWorkspace = plan.workspaces.first {
-            // Closing every tab routes through the window-close path, which DETACHES
-            // the remote-tmux session(s) (kept alive on the server for resume); the
-            // mark seam is a retained no-op (see markRemoteTmuxKillOnWindowCloseIfNeeded).
-            markRemoteTmuxKillOnWindowCloseIfNeeded(for: plan.workspaces)
             if closeWindowForLastWorkspace(
                 workspaceId: firstWorkspace.id,
                 closeAlreadyConfirmed: closeAlreadyConfirmed
@@ -3307,7 +3258,6 @@ class TabManager: ObservableObject {
         source: CloseConfirmationSource = .workspace,
         closeAlreadyConfirmed: Bool = false
     ) -> Bool {
-        guard !workspace.isChiefHome else { return false }
         // Closing a group's anchor is non-destructive to the group: its next
         // member is promoted to anchor in closeWorkspace, so the members stay
         // grouped instead of scattering to root. No special anchor prompt is
@@ -3341,12 +3291,6 @@ class TabManager: ObservableObject {
         // Reaching here after a shown dialog means the user accepted it.
         let closeConfirmed = closeAlreadyConfirmed || showsCloseConfirmation
         if tabs.count <= 1 {
-            // Last workspace in this window closes via the window-close path. For a
-            // remote-tmux mirror this DETACHES from the remote session (kept alive for
-            // resume); the mark seam is a retained no-op (see
-            // markRemoteTmuxKillOnWindowCloseIfNeeded). Non-last workspaces also detach
-            // via closeWorkspace.
-            markRemoteTmuxKillOnWindowCloseIfNeeded(for: [workspace])
             closeWindowForLastWorkspace(
                 workspaceId: workspace.id,
                 closeAlreadyConfirmed: closeConfirmed
@@ -3488,23 +3432,6 @@ class TabManager: ObservableObject {
     }
 
     private func closePanelWithConfirmation(tab: Workspace, panelId: UUID) {
-        // Mirror leaves are not in workspace.panels. Resolve the focused leaf
-        // before the outer container can fall through to a whole-window close.
-        let remotePane = tab.remoteTmuxControlPane(surfaceID: panelId)
-            ?? tab.activeRemoteTmuxControlPane(containerPanelID: panelId)
-        if let remotePane {
-            let prompt = DockPaneCloseConfirmationPrompt(titles: [remotePane.pane.panel.displayTitle])
-            guard confirmClose(
-                title: prompt.title,
-                message: prompt.message,
-                acceptCmdD: false
-            ) else { return }
-            // Modal confirmation can outlive a layout change. Re-resolve the
-            // exact surface, never a newly focused pane or the window wrapper.
-            _ = tab.remoteTmuxControlPane(surfaceID: remotePane.pane.panel.id)?.requestKill()
-            return
-        }
-        guard !tab.isRemoteTmuxControlContainer(panelId) else { return }
         guard tab.panels[panelId] != nil else {
 #if DEBUG
             cmuxDebugLog(
@@ -3550,10 +3477,6 @@ class TabManager: ObservableObject {
     }
 
     private func shortcutCloseTargetPanelId(in workspace: Workspace) -> UUID? {
-        if let focusedPanelId = workspace.focusedPanelId,
-           workspace.remoteTmuxControlPane(surfaceID: focusedPanelId) != nil {
-            return focusedPanelId
-        }
         if let focusedPanelId = workspace.focusedPanelId,
            workspace.panels[focusedPanelId] != nil {
             return focusedPanelId
@@ -4088,10 +4011,6 @@ class TabManager: ObservableObject {
         notificationDismissalContext: NotificationDismissalContext?
     ) {
         guard selectedTabId != tabId else {
-            // Selecting the workspace that is already selected (its sidebar row, ⌘1…9, the
-            // palette, `cmux select-workspace`) still means "show this workspace": leave Chief
-            // Home, which a selection change does through ContentView's selectedTabId observer.
-            AppDelegate.shared?.leaveChiefHome(in: self)
             notificationDismissal.setPendingSelectionContext(nil)
             if let notificationDismissalContext {
                 notificationDismissal.dismissFocusedPanelNotificationIfActive(
@@ -4214,7 +4133,6 @@ class TabManager: ObservableObject {
         }
         let previousDisplayTitle = resolvedWorkspaceDisplayTitle(for: tab).trimmingCharacters(in: .whitespacesAndNewlines)
         let applied = tab.updatePanelTitle(panelId: panelId, title: title, stableTitle: stableTitle)
-        guard !tab.isRemoteTmuxMirror else { return applied }
         // A spinner-only frame has already refreshed the AppKit tab label inside
         // `tab.updatePanelTitle`. Nothing below it can produce a different result,
         // so stop before the window title and the display-title comparison.
@@ -4249,7 +4167,6 @@ class TabManager: ObservableObject {
     func shouldScheduleRawTitleRefresh(forWorkspaceId workspaceId: UUID?) -> Bool { workspaceId == selectedTabId && !PanelTitleUpdateCoalescingSettings.isEnabled(settings: settings) }
     func focusedSurfaceTitleDidChange(tabId: UUID) {
         guard let tab = workspacesById[tabId],
-              !tab.isRemoteTmuxMirror,
               let focusedPanelId = tab.focusedPanelId else { return }
         tab.applyFocusedPanelTitle(panelId: focusedPanelId)
         if selectedTabId == tabId { updateWindowTitle(for: tab) }
@@ -4340,51 +4257,6 @@ class TabManager: ObservableObject {
             AppDelegate.shared?.armJumpUnreadFocusRecord(tabId: tabId, surfaceId: desiredPanelId)
         }
 #endif
-        if let surfaceId,
-           let location = tab.remoteTmuxControlPane(surfaceID: surfaceId),
-           location.containerPanelID != surfaceId {
-            let requestID = UUID()
-            pendingProjectedNotificationFocusRequestID = requestID
-            let accepted = location.controlFocus { [weak self] confirmed in
-                guard let self else { return }
-                guard self.pendingProjectedNotificationFocusRequestID == requestID else { return }
-                guard effectIsCurrent() else {
-                    self.pendingProjectedNotificationFocusRequestID = nil
-                    completion?(false)
-                    return
-                }
-                self.pendingProjectedNotificationFocusRequestID = nil
-                guard confirmed else {
-                    completion?(false)
-                    return
-                }
-
-                // Present and dismiss only after tmux publishes the requested
-                // pane as authoritative. Until then, the mirror's optimistic
-                // projection routes input without focusing a stale pane.
-                tab.clearSplitZoom()
-                self.notificationDismissal.setSuppressesFocusFlash(true)
-                self.focusTab(
-                    tabId,
-                    surfaceId: surfaceId,
-                    suppressFlash: true,
-                    focusPanelIdOverride: location.containerPanelID
-                )
-                self.notificationDismissal.setSuppressesFocusFlash(false)
-                _ = self.dismissNotificationOnDirectInteraction(
-                    tabId: tabId,
-                    surfaceId: surfaceId
-                )
-                completion?(true)
-            }
-            if !accepted {
-                if pendingProjectedNotificationFocusRequestID == requestID {
-                    pendingProjectedNotificationFocusRequestID = nil
-                }
-                return false
-            }
-            return true
-        }
         // Jump-to-unread should reveal the destination pane instead of keeping an old split-zoom
         // state active around it.
         guard effectIsCurrent() else {
@@ -4567,14 +4439,12 @@ class TabManager: ObservableObject {
 
     /// Create a new terminal surface in the focused pane of the selected workspace
     func newSurface() {
-        AppDelegate.shared?.leaveChiefHome(in: self)
         // Cmd+T should always focus the newly created surface.
         selectedWorkspace?.clearSplitZoom()
         selectedWorkspace?.newTerminalSurfaceInFocusedPane(focus: true)
     }
 
     func newSurface(initialInput: String) {
-        AppDelegate.shared?.leaveChiefHome(in: self)
         selectedWorkspace?.clearSplitZoom()
         selectedWorkspace?.newTerminalSurfaceInFocusedPane(focus: true, initialInput: initialInput)
     }
@@ -5129,7 +4999,7 @@ class TabManager: ObservableObject {
             return false
         }
         // A workspace of only Chief panes has nothing to reopen while Chief is off.
-        guard ChiefSettings.isEnabled || !entry.snapshot.holdsOnlyChiefPanels else { return false }
+        guard false || !entry.snapshot.holdsOnlyChiefPanels else { return false }
 
         let preRestoreFocus = currentFocusHistoryEntry
         var reservedWorkspaceIds = callerExcludedWorkspaceIds
@@ -5160,12 +5030,6 @@ class TabManager: ObservableObject {
         guard !workspace.panels.isEmpty else {
             closeWorkspace(workspace, recordHistory: false)
             return false
-        }
-        // A workspace closed while Chief was on can carry Chief panes. With
-        // Chief off, drop them; a workspace that held only Chief stays closed.
-        if !ChiefSettings.isEnabled, workspace.holdsChiefPane {
-            ChiefHomeNavigation.removeHome(in: self)
-            guard tabs.contains(where: { $0.id == workspace.id }) else { return false }
         }
         reconcileWorkspaceCustomization(afterRestoring: entry.snapshot, to: workspace)
         // The snapshot may carry a groupId for a group that no longer exists

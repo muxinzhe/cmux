@@ -272,9 +272,7 @@ extension AppDelegate {
 extension SessionWindowSnapshot {
     @MainActor
     func omitsRemoteMirrorOnlyWindow(liveWorkspaces: [Workspace]) -> Bool {
-        tabManager.workspaces.isEmpty &&
-            dock == nil &&
-            !liveWorkspaces.isEmpty &&
-            liveWorkspaces.allSatisfy { $0.isRemoteTmuxMirror }
+        _ = liveWorkspaces
+        return false
     }
 }

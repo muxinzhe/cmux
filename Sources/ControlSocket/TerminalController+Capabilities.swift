@@ -239,16 +239,14 @@ extension TerminalController {
         methods.append("chief.debug")
         methods.append(contentsOf: Self.v2DebugMethodNames)
 #endif
-        if !ChiefSettings.isEnabled {
-            methods.removeAll { $0.hasPrefix("chief.") }
-        }
+        methods.removeAll { $0.hasPrefix("chief.") }
 
         return [
             "protocol": "cmux-socket",
             "version": 2,
             "socket_path": socketServer.currentSocketPath,
             "access_mode": socketServer.accessMode.rawValue,
-            "capabilities": MobileHostService.mobileHostCapabilities,
+            "capabilities": [String](),
             "methods": methods.sorted()
         ]
     }

@@ -331,7 +331,7 @@ struct SidebarWorkspaceRowMenuBuilder {
 
     private func addGroupSection(to menu: NSMenu, tabManager: TabManager) {
         let newGroupShortcut = KeyboardShortcutSettings.shortcut(for: .newWorkspaceGroup)
-        let canCreateEmpty = tabManager.selectedTab?.isRemoteTmuxMirror != true
+        let canCreateEmpty = true
         menu.addItem(item(
             String(localized: "contextMenu.workspaceGroup.newEmpty", defaultValue: "New Empty Workspace Group"),
             enabled: canCreateEmpty,

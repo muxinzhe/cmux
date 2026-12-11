@@ -201,11 +201,6 @@ enum SettingsSearchIndex {
             ].joined(separator: " ")
         ),
         setting(.automation, "agent-messages", String(localized: "settings.automation.agentMessages", defaultValue: "Agent Messages"), "agentMessages.enabled agent message inbox communication mute disable off send deliver"),
-        setting(.automation, "chief", String(localized: "settings.automation.chief", defaultValue: "Chief"), "chief.enabled home agent assistant imessage messages hide show disable off"),
-        setting(.automation, "chief-harness", String(localized: "settings.automation.chief.harness", defaultValue: "Chief Harness"), "chief.harness home agent claude code codex provider"),
-        setting(.automation, "chief-model", String(localized: "settings.automation.chief.model", defaultValue: "Chief Model"), "chief.model home agent model opus sonnet gpt"),
-        setting(.automation, "chief-effort", String(localized: "settings.automation.chief.effort", defaultValue: "Chief Effort"), "chief.effort home agent reasoning effort thinking low medium high"),
-        setting(.automation, "chief-dangerous-permissions", ChiefStrings.settingsDangerousPermissions, "chief.dangerouslySkipPermissions skip permission prompts bypass approval cards dangerous full access yolo"),
         setting(.automation, "canonical-agent-scratch", String(localized: "settings.automation.canonicalAgentScratch", defaultValue: "Canonical Agent Scratch"), "agent artifacts temporary files cleanup retention claude codex opencode storage"),
         setting(.automation, "cursor", String(localized: "settings.automation.cursor", defaultValue: "Cursor Integration"), "agent hooks notifications"),
         setting(.automation, "gemini", String(localized: "settings.automation.gemini", defaultValue: "Gemini CLI Integration"), "agent hooks notifications"),
@@ -435,7 +430,7 @@ enum SettingsSearchIndex {
         let tokens = normalizedQueryTokens(for: query)
         guard !tokens.isEmpty else { return sectionEntries }
         let normalizedQuery = normalized(query).trimmingCharacters(in: .whitespacesAndNewlines)
-        let chiefAvailable = ChiefSettings.isAvailable
+        let chiefAvailable = false
         return allEntries.enumerated()
             .compactMap { offset, entry -> (entry: SettingsSearchEntry, score: Int, offset: Int)? in
                 if !chiefAvailable, chiefEntryIDs.contains(entry.id) { return nil }

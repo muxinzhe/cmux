@@ -505,9 +505,6 @@ extension AppDelegate {
     ) {
         clearTransientMainWindowState(windowId: windowId, tabManager: manager)
         let workspaces = manager.tabs
-        remoteTmuxController.handleWindowWorkspacesClosed(
-            workspaceIds: workspaces.map(\.id)
-        )
         for workspace in workspaces {
             workspace.withClosedPanelHistorySuppressed {
                 workspace.teardownAllPanels()
@@ -834,11 +831,9 @@ extension AppDelegate {
         // already finalized would otherwise re-enter this retirement for the
         // same route without bound (a stack overflow in the app host).
         mainWindowLifecycleCoordinator.removeRecoverableRoute(windowId: route.windowId)
-        let workspaceIds = recoverableRouteWorkspaceIdsForRemoteTeardown(route)
         let manager = route.tabManager
         manager?.clearRecoverableMainWindowRouteOwnerRegistration(for: route)
         route.markForTeardown()
-        remoteTmuxController.handleWindowWorkspacesClosed(workspaceIds: workspaceIds)
 #if DEBUG
         cmuxDebugLog(
             "recoverableRoute.retire reason=\(reason) windowId=\(String(route.windowId.uuidString.prefix(8)))"
