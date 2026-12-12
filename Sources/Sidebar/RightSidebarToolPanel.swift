@@ -342,14 +342,10 @@ struct RightSidebarToolPanelView: View {
                 onContainerChange: panel.attachFileExplorerContainer
             )
         case .find:
-            FileExplorerPanelView(
-                store: panel.fileExplorerStore,
-                state: panel.fileExplorerState,
-                onOpenFilePreview: panel.openFilePreview,
-                presentation: .find,
-                placement: .pane,
-                onFocus: requestPanelFocusIfNeeded,
-                onContainerChange: panel.attachFileExplorerContainer
+            VSCodeSearchView(
+                fileExplorerStore: panel.fileExplorerStore,
+                fileExplorerState: panel.fileExplorerState,
+                onOpenFilePreview: panel.openFilePreview
             )
         case .git:
             GitSourceControlView(

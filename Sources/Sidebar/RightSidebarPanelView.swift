@@ -465,11 +465,10 @@ struct RightSidebarPanelView: View {
                     presentation: .files
                 )
             case .find:
-                FileExplorerPanelView(
-                    store: fileExplorerStore,
-                    state: fileExplorerState,
-                    onOpenFilePreview: onOpenFilePreview,
-                    presentation: .find
+                VSCodeSearchView(
+                    fileExplorerStore: fileExplorerStore,
+                    fileExplorerState: fileExplorerState,
+                    onOpenFilePreview: onOpenFilePreview
                 )
             case .git:
                 GitSourceControlView(

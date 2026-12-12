@@ -741,7 +741,8 @@ final class MainWindowFocusController {
         case .files:
             return fileExplorerHost?.focusOutline() == true
         case .find:
-            return fileSearchHost?.focusSearchField() == true
+            NotificationCenter.default.post(name: .cmuxFocusVSCodeSearchField, object: nil)
+            return fileSearchHost?.focusSearchField() == true || focusFallbackRightSidebarHost()
         case .sessions, .customSidebar:
             return mode == .customSidebar ? focusFallbackRightSidebarHost() : false
         case .git, .gitGraph, .machines:

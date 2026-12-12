@@ -1,12 +1,49 @@
 import Darwin
 import Foundation
 
-struct FileSearchResult: Equatable, Sendable {
+struct FileSearchSubmatch: Equatable, Sendable {
+    /// UTF-16 offset range within `FileSearchResult.preview`.
+    let utf16Start: Int
+    let utf16End: Int
+}
+
+struct FileSearchOptions: Equatable, Sendable {
+    var matchCase: Bool = false
+    var wholeWord: Bool = false
+    var useRegex: Bool = false
+    var includePattern: String = ""
+    var excludePattern: String = ""
+    var useIgnoreFiles: Bool = true
+    var maxResults: Int = 5_000
+
+    static let `default` = FileSearchOptions()
+}
+
+struct FileSearchResult: Equatable, Sendable, Identifiable {
     let path: String
     let relativePath: String
     let lineNumber: Int
     let columnNumber: Int
     let preview: String
+    let submatches: [FileSearchSubmatch]
+
+    var id: String { "\(path):\(lineNumber):\(columnNumber)" }
+
+    init(
+        path: String,
+        relativePath: String,
+        lineNumber: Int,
+        columnNumber: Int,
+        preview: String,
+        submatches: [FileSearchSubmatch] = []
+    ) {
+        self.path = path
+        self.relativePath = relativePath
+        self.lineNumber = lineNumber
+        self.columnNumber = columnNumber
+        self.preview = preview
+        self.submatches = submatches
+    }
 }
 
 enum FileSearchRipgrepParser {
@@ -23,15 +60,42 @@ enum FileSearchRipgrepParser {
             return nil
         }
 
-        let submatches = payload["submatches"] as? [[String: Any]]
-        let firstStart = submatches?.first?["start"] as? Int
+        let submatchesRaw = payload["submatches"] as? [[String: Any]] ?? []
+        let firstStart = submatchesRaw.first?["start"] as? Int
         let columnNumber = (firstStart ?? 0) + 1
+
+        // Strip trailing newlines first, then leading whitespace, tracking UTF-8 byte trim
+        // so we can map rg's UTF-8 byte offsets accurately into UTF-16 offsets of `preview`.
+        let withoutTrailing = lineText.trimmingCharacters(in: .newlines)
+        let leadingWSCount = withoutTrailing.prefix(while: { $0.isWhitespace }).utf8.count
+        let preview = withoutTrailing.trimmingCharacters(in: .whitespacesAndNewlines)
+        let previewUTF8 = preview.utf8
+        let previewUTF8Count = previewUTF8.count
+
+        var parsedSubmatches: [FileSearchSubmatch] = []
+        parsedSubmatches.reserveCapacity(submatchesRaw.count)
+        for sm in submatchesRaw {
+            guard let byteStart = sm["start"] as? Int,
+                  let byteEnd = sm["end"] as? Int else { continue }
+            let adjStart = max(0, min(previewUTF8Count, byteStart - leadingWSCount))
+            let adjEnd = max(adjStart, min(previewUTF8Count, byteEnd - leadingWSCount))
+            guard adjEnd > adjStart else { continue }
+            let startIdx = previewUTF8.index(previewUTF8.startIndex, offsetBy: adjStart)
+            let endIdx = previewUTF8.index(previewUTF8.startIndex, offsetBy: adjEnd)
+            let utf16Start = preview.utf16.distance(from: preview.utf16.startIndex, to: startIdx)
+            let utf16End = preview.utf16.distance(from: preview.utf16.startIndex, to: endIdx)
+            if utf16End > utf16Start {
+                parsedSubmatches.append(FileSearchSubmatch(utf16Start: utf16Start, utf16End: utf16End))
+            }
+        }
+
         return FileSearchResult(
             path: path,
             relativePath: FileExplorerTerminalPathInsertion.relativePath(for: path, rootPath: rootPath),
             lineNumber: lineNumber,
             columnNumber: columnNumber,
-            preview: lineText.trimmingCharacters(in: .whitespacesAndNewlines)
+            preview: preview,
+            submatches: parsedSubmatches
         )
     }
 
@@ -443,6 +507,7 @@ final class FileSearchController: FileSearchControlling {
         let query: String
         let rootPath: String
         let scope: FileSearchScope
+        let options: FileSearchOptions
         let contentRevision: Int
     }
 
@@ -473,11 +538,25 @@ final class FileSearchController: FileSearchControlling {
     }
 
     func search(query rawQuery: String, rootPath: String, scope: FileSearchScope, contentRevision: Int = 0) {
-        let query = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
+        var options = FileSearchOptions.default
+        options.maxResults = maxResults
+        search(query: rawQuery, rootPath: rootPath, scope: scope, options: options, contentRevision: contentRevision)
+    }
+
+    func search(
+        query rawQuery: String,
+        rootPath: String,
+        scope: FileSearchScope,
+        options: FileSearchOptions,
+        contentRevision: Int = 0
+    ) {
+        let query = rawQuery
+        let trimmedQuery = rawQuery.trimmingCharacters(in: .whitespacesAndNewlines)
         let nextRequest = Request(
             query: query,
             rootPath: rootPath,
             scope: scope,
+            options: options,
             contentRevision: contentRevision
         )
         if (nextRequest == request && process?.isRunning == true) ||
@@ -489,7 +568,7 @@ final class FileSearchController: FileSearchControlling {
         stopAndAdvanceGeneration()
         results.removeAll()
 
-        guard !query.isEmpty else {
+        guard !trimmedQuery.isEmpty else {
             emit(status: .idle, isSearching: false)
             return
         }
@@ -524,26 +603,42 @@ final class FileSearchController: FileSearchControlling {
         let searchGeneration = generation
         emit(status: .searching, isSearching: true)
 
-        let process = Process()
-        process.executableURL = executable.url
-        process.arguments = executable.prefixArguments + [
+        var args: [String] = executable.prefixArguments + [
             "--json",
             "--line-number",
             "--column",
-            "--smart-case",
-            "--fixed-strings",
+            options.matchCase ? "--case-sensitive" : "--ignore-case",
             "--max-columns", "300",
             "--max-columns-preview",
             "--color", "never",
             "--hidden",
-            // Process converts arguments to decomposed Unicode, which would turn a Hangul
-            // or accented query into a pattern that never matches precomposed file text.
-            // Passing the pattern on stdin keeps the query's exact UTF-8 bytes.
-            "--file", "-",
-        ] + excludedSearchGlobs.flatMap { ["--glob", $0] } + [
-            "--",
-            rootPath,
         ]
+        if options.wholeWord {
+            args.append("--word-regexp")
+        }
+        if !options.useRegex {
+            args.append("--fixed-strings")
+        }
+        if !options.useIgnoreFiles {
+            args.append("--no-ignore")
+        } else {
+            for glob in excludedSearchGlobs {
+                args.append(contentsOf: ["--glob", glob])
+            }
+        }
+        for glob in Self.parseGlobList(options.includePattern) {
+            args.append(contentsOf: ["--glob", glob])
+        }
+        for glob in Self.parseGlobList(options.excludePattern) {
+            let negated = glob.hasPrefix("!") ? glob : "!\(glob)"
+            args.append(contentsOf: ["--glob", negated])
+        }
+        // Passing the pattern on stdin keeps the query's exact UTF-8 bytes.
+        args.append(contentsOf: ["--file", "-", "--", rootPath])
+
+        let process = Process()
+        process.executableURL = executable.url
+        process.arguments = args
 
         let stdin = Pipe()
         let stdout = Pipe()
@@ -553,7 +648,7 @@ final class FileSearchController: FileSearchControlling {
         process.standardError = stderr
         let pipeline = FileSearchOutputPipeline(
             rootPath: rootPath,
-            maxResults: maxResults,
+            maxResults: options.maxResults,
             snapshotInterval: snapshotInterval
         )
         self.pipeline = pipeline
@@ -639,6 +734,12 @@ final class FileSearchController: FileSearchControlling {
             status: status,
             isSearching: isSearching
         ))
+    }
+
+    static func parseGlobList(_ raw: String) -> [String] {
+        raw.split(separator: ",")
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+            .filter { !$0.isEmpty }
     }
 
     func clearPipelineForLifecycle() {
