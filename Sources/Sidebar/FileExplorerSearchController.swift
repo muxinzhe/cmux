@@ -158,11 +158,18 @@ enum RipgrepExecutableResolver {
             "/usr/local/bin/rg",
             "/opt/local/bin/rg",
             "/usr/bin/rg",
+            "\(homeDirectory)/.cargo/bin/rg",
+            "\(homeDirectory)/.local/bin/rg",
+            "\(homeDirectory)/.pi/agent/bin/rg",
+            "\(homeDirectory)/.mise/shims/rg",
+            "\(homeDirectory)/.asdf/shims/rg",
             "/etc/profiles/per-user/\(userName)/bin/rg",
             "/run/current-system/sw/bin/rg",
             "/nix/var/nix/profiles/default/bin/rg",
             "\(homeDirectory)/.nix-profile/bin/rg",
             "/nix/var/nix/profiles/per-user/\(userName)/profile/bin/rg",
+            "/Applications/Visual Studio Code.app/Contents/Resources/app/node_modules/@vscode/ripgrep/bin/rg",
+            "/Applications/Cursor.app/Contents/Resources/app/node_modules/@vscode/ripgrep/bin/rg",
         ]
     }
 }
