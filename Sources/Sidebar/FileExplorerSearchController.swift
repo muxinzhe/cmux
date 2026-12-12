@@ -103,6 +103,7 @@ enum RipgrepExecutableResolution: Equatable, Sendable {
 enum RipgrepExecutableResolver {
     static func resolve(
         configuredPath: String? = RipgrepIntegrationSettings.rawCustomRipgrepPath(),
+        bundledPath: String? = Bundle.main.resourceURL?.appendingPathComponent("bin/rg").path,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         userName: String = NSUserName(),
         homeDirectory: String = NSHomeDirectory(),
@@ -110,6 +111,7 @@ enum RipgrepExecutableResolver {
     ) -> FileSearchRipgrepExecutable? {
         guard case .found(let executable) = resolution(
             configuredPath: configuredPath,
+            bundledPath: bundledPath,
             environment: environment,
             userName: userName,
             homeDirectory: homeDirectory,
@@ -122,6 +124,7 @@ enum RipgrepExecutableResolver {
 
     static func resolution(
         configuredPath: String? = RipgrepIntegrationSettings.rawCustomRipgrepPath(),
+        bundledPath: String? = Bundle.main.resourceURL?.appendingPathComponent("bin/rg").path,
         environment: [String: String] = ProcessInfo.processInfo.environment,
         userName: String = NSUserName(),
         homeDirectory: String = NSHomeDirectory(),
@@ -135,6 +138,10 @@ enum RipgrepExecutableResolver {
                 return .found(FileSearchRipgrepExecutable(url: URL(fileURLWithPath: configuredPath), prefixArguments: []))
             }
             return .configuredPathNotExecutable(configuredPath)
+        }
+
+        if let bundledPath, isExecutable(bundledPath) {
+            return .found(FileSearchRipgrepExecutable(url: URL(fileURLWithPath: bundledPath), prefixArguments: []))
         }
 
         for path in defaultSearchPaths(userName: userName, homeDirectory: homeDirectory) where isExecutable(path) {
