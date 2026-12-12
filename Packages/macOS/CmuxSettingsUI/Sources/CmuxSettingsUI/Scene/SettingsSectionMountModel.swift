@@ -45,21 +45,16 @@ public final class SettingsSectionMountModel {
     /// Detail-stack order of the sections that own a slot. `browserImport`
     /// is an anchor inside the Browser section rather than a section of
     /// its own, so it never appears here.
-    public static let displayOrder: [SettingsSectionID] = [
-        .account, .app, .themes, .terminal, .textBox, .sleepyMode, .mobile, .cloudMachines,
-        .computers, .networking, .sidebarAppearance, .customSidebars, .betaFeatures,
-        .automation, .computerUse, .browser, .globalHotkey, .keyboardShortcuts,
+    nonisolated public static let displayOrder: [SettingsSectionID] = [
+        .app, .themes, .terminal, .textBox,
+        .sidebarAppearance, .betaFeatures,
+        .globalHotkey, .keyboardShortcuts,
         .workspaceColors, .settingsJSON, .reset,
     ]
 
     /// The slot that hosts `section`'s content.
     nonisolated public static func hostSection(for section: SettingsSectionID) -> SettingsSectionID {
-        switch section {
-        case .browserImport:
-            return .browser
-        default:
-            return section
-        }
+        displayOrder.contains(section) ? section : .app
     }
 
     /// Sections mounted progressively, in detail-stack order. Sections

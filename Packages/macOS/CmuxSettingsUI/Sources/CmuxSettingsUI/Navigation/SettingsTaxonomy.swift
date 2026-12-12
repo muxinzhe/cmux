@@ -10,9 +10,6 @@ enum SettingsTaxonomyGroup: String, CaseIterable, Identifiable, Sendable {
     case terminal
     case workspace
     case sidebarAndDock
-    case agentsAndAutomation
-    case browserAndFiles
-    case remoteAndDevices
     case keyboardAndAdvanced
 
     /// Stable identity for SwiftUI section iteration.
@@ -42,24 +39,6 @@ enum SettingsTaxonomyGroup: String, CaseIterable, Identifiable, Sendable {
                 defaultValue: "Sidebar & Dock",
                 bundle: .module
             )
-        case .agentsAndAutomation:
-            return String(
-                localized: "settings.taxonomy.agentsAndAutomation",
-                defaultValue: "Agents & Automation",
-                bundle: .module
-            )
-        case .browserAndFiles:
-            return String(
-                localized: "settings.taxonomy.browserAndFiles",
-                defaultValue: "Browser & Files",
-                bundle: .module
-            )
-        case .remoteAndDevices:
-            return String(
-                localized: "settings.taxonomy.remoteAndDevices",
-                defaultValue: "Remote & Devices",
-                bundle: .module
-            )
         case .keyboardAndAdvanced:
             return String(
                 localized: "settings.taxonomy.keyboardAndAdvanced",
@@ -73,19 +52,13 @@ enum SettingsTaxonomyGroup: String, CaseIterable, Identifiable, Sendable {
     var sections: [SettingsSectionID] {
         switch self {
         case .general:
-            return [.account, .app, .themes, .sleepyMode]
+            return [.app, .themes]
         case .terminal:
             return [.terminal, .textBox]
         case .workspace:
             return [.workspaceColors]
         case .sidebarAndDock:
-            return [.sidebarAppearance, .customSidebars]
-        case .agentsAndAutomation:
-            return [.automation, .computerUse]
-        case .browserAndFiles:
-            return [.browser, .browserImport]
-        case .remoteAndDevices:
-            return [.mobile, .cloudMachines, .computers, .networking]
+            return [.sidebarAppearance]
         case .keyboardAndAdvanced:
             return [.globalHotkey, .keyboardShortcuts, .betaFeatures, .settingsJSON, .reset]
         }

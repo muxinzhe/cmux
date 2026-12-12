@@ -47,8 +47,11 @@ public struct SettingsWindowRoot: View {
         // target has to be known before the first body evaluation because
         // that pass runs inside `NSWindow(contentViewController:)`.
         let defaults = UserDefaults.standard
-        let restoredSection = defaults.string(forKey: Self.selectedSectionDefaultsKey)
-            .flatMap(SettingsSectionID.init(rawValue:)) ?? .account
+        let candidateRestored = defaults.string(forKey: Self.selectedSectionDefaultsKey)
+            .flatMap(SettingsSectionID.init(rawValue:)) ?? .app
+        let restoredSection = SettingsSidebarEntryVisibility.removedSections.contains(candidateRestored)
+            ? .app
+            : candidateRestored
         let cloudAvailable = !ManagedDevicePolicy().isEnforced(.disableCloud)
             && runtime.hostActions.isCloudMachinesAvailable
         _mountModel = State(initialValue: mountModel ?? SettingsSectionMountModel(
@@ -86,8 +89,8 @@ public struct SettingsWindowRoot: View {
     // sibling hits inside one section must each be selectable.
     // @AppStorage (not @SceneStorage): the window is AppKit-hosted, so
     // there is no SwiftUI scene to store into (cmux issue #7777).
-    @AppStorage(SettingsWindowRoot.selectedSectionDefaultsKey) private var selectedSectionRaw: String = SettingsSectionID.account.rawValue
-    @AppStorage("selectedSettingsSidebarEntry") private var selectedSidebarEntryID: String = "section:\(SettingsSectionID.account.rawValue)"
+    @AppStorage(SettingsWindowRoot.selectedSectionDefaultsKey) private var selectedSectionRaw: String = SettingsSectionID.app.rawValue
+    @AppStorage("selectedSettingsSidebarEntry") private var selectedSidebarEntryID: String = "section:\(SettingsSectionID.app.rawValue)"
     // Legacy `SettingsRootView` binds `NavigationSplitView`'s
     // `columnVisibility` so the user can collapse the sidebar via the
     // toolbar button (or the SidebarCommands menu) and have that state
@@ -132,7 +135,8 @@ public struct SettingsWindowRoot: View {
     /// defaulting to ``SettingsSectionID/account`` when the stored value
     /// is unrecognized (e.g., after dropping a case).
     var selectedSection: SettingsSectionID {
-        SettingsSectionID(rawValue: selectedSectionRaw) ?? .account
+        let candidate = SettingsSectionID(rawValue: selectedSectionRaw) ?? .app
+        return SettingsSidebarEntryVisibility.removedSections.contains(candidate) ? .app : candidate
     }
     /// The section whose pane the detail shows.
     var activeSection: SettingsSectionID {
@@ -251,7 +255,7 @@ public struct SettingsWindowRoot: View {
             _ = mountModel.skip(.cloudMachines)
         }
         if !isCloudSectionAvailable && selectedSection == .cloudMachines {
-            navigate(to: .account)
+            navigate(to: .app)
         }
     }
 
@@ -350,12 +354,13 @@ public struct SettingsWindowRoot: View {
     private func parentSection(for entryID: String) -> SettingsSectionID {
         if entryID.hasPrefix("section:") {
             let raw = String(entryID.dropFirst("section:".count))
-            return SettingsSectionID(rawValue: raw) ?? .account
+            let candidate = SettingsSectionID(rawValue: raw) ?? .app
+            return SettingsSidebarEntryVisibility.removedSections.contains(candidate) ? .app : candidate
         }
         if let entry = searchIndex.entries.first(where: { $0.id == entryID }) {
             if case .setting(let parent) = entry.kind { return parent }
         }
-        return .account
+        return .app
     }
 
     @ViewBuilder

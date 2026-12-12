@@ -110,6 +110,13 @@ private struct SettingsSidebarRows: View {
 
 /// Which search entries the sidebar offers, given the host's availability.
 enum SettingsSidebarEntryVisibility {
+    /// Sections removed in cmuxlite whose detail slots are empty.
+    static let removedSections: Set<SettingsSectionID> = [
+        .account, .sleepyMode, .mobile, .cloudMachines, .computers,
+        .networking, .customSidebars, .automation, .computerUse,
+        .browser, .browserImport,
+    ]
+
     /// Search entries for the Chief card (`setting:automation:chief*`), hidden
     /// with the card while the host doesn't offer Chief.
     static let chiefEntryIDPrefix = "setting:\(SettingsSectionID.automation.rawValue):chief"
@@ -120,12 +127,21 @@ enum SettingsSidebarEntryVisibility {
         isChiefAvailable: Bool
     ) -> Bool {
         if !isChiefAvailable, entry.id.hasPrefix(chiefEntryIDPrefix) { return false }
-        guard !isCloudSectionAvailable else { return true }
         switch entry.kind {
         case .section:
-            return entry.id != "section:\(SettingsSectionID.cloudMachines.rawValue)"
+            if entry.id.hasPrefix("section:"),
+               let section = SettingsSectionID(rawValue: String(entry.id.dropFirst("section:".count))),
+               removedSections.contains(section) {
+                return false
+            }
+            if !isCloudSectionAvailable, entry.id == "section:\(SettingsSectionID.cloudMachines.rawValue)" {
+                return false
+            }
+            return true
         case .setting(let parent):
-            return parent != .cloudMachines
+            if removedSections.contains(parent) { return false }
+            if !isCloudSectionAvailable, parent == .cloudMachines { return false }
+            return true
         }
     }
 }
