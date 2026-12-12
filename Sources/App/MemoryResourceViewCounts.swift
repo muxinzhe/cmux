@@ -10,14 +10,11 @@ struct MemoryResourceViewCounts: Sendable {
     @MainActor
     static func capture() -> Self {
         let surfaces = GhosttyApp.terminalSurfaceRegistry.allTerminalSurfacesUnordered()
-        let browsers = AppDelegate.shared?.allLiveBrowserPanels() ?? []
         return Self(
             visibleTerminals: surfaces.filter(\.isRendererEffectivelyVisible).count,
             realizedRenderers: surfaces.filter(\.isRendererRealized).count,
             presentedRenderers: surfaces.filter(\.isRendererPresented).count,
-            browserStates: browsers.reduce(into: [:]) {
-                $0[$1.webViewLifecycleState(), default: 0] += 1
-            }
+            browserStates: [:]
         )
     }
 

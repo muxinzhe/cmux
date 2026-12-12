@@ -1,10 +1,10 @@
-/// Username and password the loopback remote-workspace browser proxy requires.
+/// Username and password the loopback remote-workspace proxy requires.
 ///
 /// The proxy listens on `127.0.0.1`, which every local account can reach, so
-/// each tunnel start mints a fresh random credential and hands it only to the
-/// embedded browser. The value stays in process memory: descriptions are
-/// redacted, and it is never written to logs, argv or socket payloads.
-public struct BrowserProxyCredential: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
+/// each tunnel start mints a fresh random credential. The value stays in
+/// process memory: descriptions are redacted, and it is never written to logs,
+/// argv or socket payloads.
+public struct RemoteProxyCredential: Equatable, Sendable, CustomStringConvertible, CustomDebugStringConvertible {
     /// SOCKS5 username (RFC 1929) and HTTP Basic user.
     public let username: String
     /// SOCKS5 password (RFC 1929) and HTTP Basic password.
@@ -17,7 +17,7 @@ public struct BrowserProxyCredential: Equatable, Sendable, CustomStringConvertib
     }
 
     /// Mints a credential whose password carries 256 random bits.
-    public static func random() -> BrowserProxyCredential {
+    public static func random() -> RemoteProxyCredential {
         var generator = SystemRandomNumberGenerator()
         let hexDigits = Array("0123456789abcdef".utf8)
         var passwordBytes: [UInt8] = []
@@ -27,7 +27,7 @@ public struct BrowserProxyCredential: Equatable, Sendable, CustomStringConvertib
             passwordBytes.append(hexDigits[Int(byte >> 4)])
             passwordBytes.append(hexDigits[Int(byte & 0x0F)])
         }
-        return BrowserProxyCredential(
+        return RemoteProxyCredential(
             username: "cmux",
             password: String(decoding: passwordBytes, as: UTF8.self)
         )
@@ -42,7 +42,7 @@ public struct BrowserProxyCredential: Equatable, Sendable, CustomStringConvertib
     }
 
     /// Redacted so interpolating the credential never exposes the password.
-    public var description: String { "BrowserProxyCredential(redacted)" }
+    public var description: String { "RemoteProxyCredential(redacted)" }
 
     /// Redacted like ``description``.
     public var debugDescription: String { description }

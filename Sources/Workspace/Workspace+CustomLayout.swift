@@ -193,21 +193,7 @@ extension Workspace {
             }
 
         case .browser:
-            let url = surface.url.flatMap { URL(string: $0) }
-            if let panel = newBrowserSurface(
-                inPane: paneId,
-                url: url,
-                focus: false,
-                creationPolicy: .layoutApplication,
-                // Applying a layout with the browser disabled must not fan
-                // out one system-browser tab per declared browser surface;
-                // the surfaces are simply skipped.
-                allowsExternalBrowserFallback: false
-            ) {
-                _ = closePanel(panelId, force: true)
-                if let name = surface.name { setPanelCustomTitle(panelId: panel.id, title: name) }
-                if surface.focus == true { focusPanelId = panel.id }
-            }
+            break
 
         case .project:
             if let panel = newProjectSurface(
@@ -246,20 +232,7 @@ extension Workspace {
             }
 
         case .browser:
-            let url = surface.url.flatMap { URL(string: $0) }
-            if let panel = newBrowserSurface(
-                inPane: paneId,
-                url: url,
-                focus: false,
-                creationPolicy: .layoutApplication,
-                // Applying a layout with the browser disabled must not fan
-                // out one system-browser tab per declared browser surface;
-                // the surfaces are simply skipped.
-                allowsExternalBrowserFallback: false
-            ) {
-                if let name = surface.name { setPanelCustomTitle(panelId: panel.id, title: name) }
-                if surface.focus == true { focusPanelId = panel.id }
-            }
+            break
 
         case .project:
             if let panel = newProjectSurface(

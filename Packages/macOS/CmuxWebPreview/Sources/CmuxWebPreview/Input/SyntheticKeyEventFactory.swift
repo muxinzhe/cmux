@@ -53,51 +53,6 @@ public enum SyntheticKeyEventFactory {
         return specification(key: key, modifierFlags: flags)
     }
 
-    /// Resolves the canonical browser automation key vocabulary into the
-    /// AppKit key specification used by the native WebKit input seam.
-    ///
-    /// Browser automation keys are expressed with W3C/Playwright names,
-    /// whereas the CGEvent factory uses macOS virtual-key names. Keeping this
-    /// conversion beside the existing factory makes mobile replay and socket
-    /// automation share one native mapping instead of maintaining two event
-    /// pipelines.
-    public static func specification(forBrowserEvent event: BrowserKeyboardEvent) -> SyntheticKeySpecification? {
-        guard let nativeKey = event.nativeKey else { return nil }
-        return specification(forBrowserNativeKey: nativeKey)
-    }
-
-    /// Converts the browser package's platform-neutral descriptor into the
-    /// AppKit representation consumed by CGEvent construction.
-    public static func specification(
-        forBrowserNativeKey key: BrowserKeyboardNativeKey,
-        additionalModifierFlags: NSEvent.ModifierFlags = []
-    ) -> SyntheticKeySpecification {
-        let flags = appKitModifierFlags(for: key.modifiers).union(additionalModifierFlags)
-
-        return SyntheticKeySpecification(
-            storedKey: key.charactersIgnoringModifiers ?? "",
-            keyCode: key.keyCode,
-            modifierFlags: flags,
-            characters: key.characters ?? "",
-            charactersIgnoringModifiers: key.charactersIgnoringModifiers ?? ""
-        )
-    }
-
-    /// Converts the browser package's modifier bitset into AppKit flags.
-    static func appKitModifierFlags(
-        for modifiers: BrowserKeyboardNativeModifiers
-    ) -> NSEvent.ModifierFlags {
-        var flags: NSEvent.ModifierFlags = []
-        if modifiers.contains(.shift) { flags.insert(.shift) }
-        if modifiers.contains(.control) { flags.insert(.control) }
-        if modifiers.contains(.option) { flags.insert(.option) }
-        if modifiers.contains(.command) { flags.insert(.command) }
-        if modifiers.contains(.numericPad) { flags.insert(.numericPad) }
-        if modifiers.contains(.capsLock) { flags.insert(.capsLock) }
-        if modifiers.contains(.function) { flags.insert(.function) }
-        return flags
-    }
-
     public static func specification(forASCIICharacter character: Character) -> SyntheticKeySpecification? {
         switch character {
         case "\n", "\r": return specification(key: "return", modifierFlags: [])
@@ -126,27 +81,19 @@ public enum SyntheticKeyEventFactory {
         return result
     }
 
-    /// Builds an `NSEvent` backed by a real `CGEvent` so WebKit text input can
-    /// safely interpret it. Callers choose their own direct delivery target.
-    ///
-    /// - Parameter marksBrowserAutomation: Marks the event as a key browser
-    ///   automation delivers to a web view (``NSEvent/isBrowserAutomationKeyEvent``),
-    ///   so the app can drop WebKit's resend of it to the key window.
+    /// Builds an `NSEvent` backed by a real `CGEvent`. Callers choose their own
+    /// direct delivery target.
     public static func keyEvent(
         specification: SyntheticKeySpecification,
         keyDown: Bool,
         timestamp: TimeInterval,
-        characters: String? = nil,
-        marksBrowserAutomation: Bool = false
+        characters: String? = nil
     ) -> NSEvent? {
         guard let cgEvent = CGEvent(
             keyboardEventSource: nil,
             virtualKey: specification.keyCode,
             keyDown: keyDown
         ) else { return nil }
-        if marksBrowserAutomation {
-            cgEvent.setIntegerValueField(.eventSourceUserData, value: NSEvent.browserAutomationKeyMark)
-        }
         cgEvent.flags = cgFlags(specification.modifierFlags)
         cgEvent.timestamp = CGEventTimestamp(timestamp * 1_000_000_000)
         if let characters {
@@ -305,34 +252,5 @@ public enum SyntheticKeyEventFactory {
         case "`": 50
         default: nil
         }
-    }
-}
-
-extension BrowserKeyboardNativeKey {
-    /// This key with `held`, the modifiers held around it, following
-    /// Playwright's keyboard: a shortcut's command is chosen by the key's
-    /// code and the modifiers held (`Meta+KeyA` is Select All), and an
-    /// uppercase letter adds no Shift of its own. So with Command or
-    /// Control held and no Shift, `A` is the `a` key without Shift (its
-    /// characters stay `A`): `Meta+A` is `Meta+a`. Only a Shift held in the
-    /// combo makes it `Shift+Meta+A`. Without Command or Control, `A` still
-    /// types `A` with Shift.
-    func resolvingLetterCase(held: NSEvent.ModifierFlags) -> BrowserKeyboardNativeKey {
-        guard modifiers.contains(.shift),
-              !held.contains(.shift),
-              !held.isDisjoint(with: [.command, .control]),
-              let base = charactersIgnoringModifiers,
-              base.unicodeScalars.count == 1,
-              let scalar = base.unicodeScalars.first,
-              (97...122).contains(scalar.value)
-        else { return self }
-        return BrowserKeyboardNativeKey(
-            keyCode: keyCode,
-            location: location,
-            modifiers: modifiers.subtracting(.shift),
-            modifierKey: modifierKey,
-            characters: characters,
-            charactersIgnoringModifiers: charactersIgnoringModifiers
-        )
     }
 }

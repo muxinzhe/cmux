@@ -13,7 +13,7 @@ final class BlockingCloseTunnelProvider: RemoteProxyTunnelProviding, @unchecked 
         configuration: WorkspaceRemoteConfiguration,
         remotePath: String,
         localPort: Int,
-        credential: BrowserProxyCredential,
+        credential: RemoteProxyCredential,
         onFatalError: @escaping @Sendable (String) -> Void
     ) -> any RemoteProxyTunneling {
         tunnel

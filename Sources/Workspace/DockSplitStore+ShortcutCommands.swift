@@ -208,11 +208,6 @@ extension DockSplitStore {
         return panels[focusedPanelId] as? TerminalPanel
     }
 
-    private var focusedDockBrowserPanel: BrowserPanel? {
-        guard let focusedPanelId else { return nil }
-        return panels[focusedPanelId] as? BrowserPanel
-    }
-
     private func requestPaletteRenameFocusedDockSurface(
         presentingWindow: NSWindow?
     ) -> Bool {
@@ -464,13 +459,7 @@ extension DockSplitStore {
                 )
             }
         }
-        guard let browser = focusedDockBrowserPanel else {
-            return false
-        }
-        browser.startFind()
-        // A diff viewer page owns find in-page; the native bar stays hidden
-        // but the shortcut was handled.
-        return browser.searchState != nil || browser.isDiffViewerFindOwner
+        return false
     }
 
     private func performDockFindNavigation(
@@ -481,16 +470,7 @@ extension DockSplitStore {
                 terminal.performBindingAction($0)
             }
         }
-        guard let browser = focusedDockBrowserPanel else {
-            return false
-        }
-        switch navigation {
-        case .next:
-            browser.findNext()
-        case .previous:
-            browser.findPrevious()
-        }
-        return true
+        return false
     }
 
     private func hideDockFind() -> Bool {
@@ -498,11 +478,7 @@ extension DockSplitStore {
             terminal.surface.closeSearchFromExplicitInput()
             return true
         }
-        guard let browser = focusedDockBrowserPanel else {
-            return false
-        }
-        browser.hideFind()
-        return true
+        return false
     }
 
     private func useDockSelectionForFind() -> Bool {

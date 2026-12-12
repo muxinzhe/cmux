@@ -125,26 +125,15 @@ extension AppDelegate {
 
     func performBrowserOrTextPreviewZoomShortcut(event: NSEvent, action: KeyboardShortcutSettings.Action) -> Bool {
         let focusContext = shortcutEventFocusContext(event)
-        if focusContext.filePreviewTextEditorFocused {
-            let targetTabs = preferredMainWindowContextForShortcutRouting(event: event)?.tabManager ?? tabManager
-            switch action {
-            case .browserZoomIn:
-                return targetTabs?.zoomInFocusedTextFilePreview() ?? false
-            case .browserZoomOut:
-                return targetTabs?.zoomOutFocusedTextFilePreview() ?? false
-            case .browserZoomReset:
-                return targetTabs?.resetZoomFocusedTextFilePreview() ?? false
-            default:
-                return false
-            }
-        }
+        guard focusContext.filePreviewTextEditorFocused else { return false }
+        let targetTabs = preferredMainWindowContextForShortcutRouting(event: event)?.tabManager ?? tabManager
         switch action {
         case .browserZoomIn:
-            return focusContext.browserPanel?.zoomIn() ?? false
+            return targetTabs?.performFocusedTextFilePreviewZoom { $0.zoomTextPreviewIn() } ?? false
         case .browserZoomOut:
-            return focusContext.browserPanel?.zoomOut() ?? false
+            return targetTabs?.performFocusedTextFilePreviewZoom { $0.zoomTextPreviewOut() } ?? false
         case .browserZoomReset:
-            return focusContext.browserPanel?.resetZoom() ?? false
+            return targetTabs?.performFocusedTextFilePreviewZoom { $0.resetTextPreviewZoom() } ?? false
         default:
             return false
         }

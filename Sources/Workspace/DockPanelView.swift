@@ -158,7 +158,6 @@ struct DockEmptyPaneView: View {
     let onNewTerminal: () -> Void
     let onNewBrowser: () -> Void
     let onNewChief: () -> Void
-    @State private var browserAvailable = BrowserAvailabilitySettings.isEnabled()
 
     var body: some View {
         VStack(spacing: 12) {
@@ -175,14 +174,6 @@ struct DockEmptyPaneView: View {
                         systemImage: "terminal.fill"
                     )
                 }
-                if BrowserAvailabilitySettings.offersBrowserAffordance(isEnabled: browserAvailable) {
-                    Button(action: onNewBrowser) {
-                        Label(
-                            String(localized: "dock.action.newBrowser", defaultValue: "New Browser"),
-                            systemImage: "globe"
-                        )
-                    }
-                }
                 if CmuxFeatureFlags.shared.isChiefAvailable, false {
                     Button(action: onNewChief) {
                         Label(
@@ -197,7 +188,6 @@ struct DockEmptyPaneView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .padding(16)
-        .trackingBrowserAffordanceAvailability($browserAvailable)
     }
 }
 
@@ -266,9 +256,7 @@ private struct DockKeyboardFocusBridge: NSViewRepresentable {
         nsView.focusFirstControl = { [weak store] in
             store?.focusFirstControl() == true
         }
-        nsView.ownsDockBrowserFocus = { [weak store] responder, window in
-            store?.browserPanel(owning: responder, in: window) != nil
-        }
+        nsView.ownsDockBrowserFocus = { _, _ in false }
         nsView.registerWithKeyboardFocusCoordinatorIfNeeded()
     }
 }

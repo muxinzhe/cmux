@@ -51,7 +51,6 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
     @ObservationIgnored let dockPortalReconcileState = DockPortalReconcileState()
 
     private let baseDirectoryProvider: () -> String?
-    private let remoteBrowserSettingsProvider: () -> DockRemoteBrowserSettings
     private let browserAvailabilityProvider: () -> Bool
     let fileContentChangeCoordinator: FileContentChangeCoordinator
     @ObservationIgnored weak var notificationStore: TerminalNotificationStore?
@@ -297,8 +296,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         workspaceId: UUID,
         scope: DockScope = .workspace,
         baseDirectoryProvider: @escaping () -> String?,
-        remoteBrowserSettingsProvider: @escaping () -> DockRemoteBrowserSettings = { .local },
-        browserAvailabilityProvider: @escaping () -> Bool = { BrowserAvailabilitySettings.isEnabled() },
+        browserAvailabilityProvider: @escaping () -> Bool = { false },
         terminalTitleUpdateCoalescer: NotificationBurstCoalescer? = nil,
         tabDragTransferRegistry: TabDragTransferRegistry? = nil,
         settings: any SettingsReading = UserDefaultsSettingsClient(defaults: .standard),
@@ -318,7 +316,6 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         self.workspaceId = workspaceId
         self.scope = scope
         self.baseDirectoryProvider = baseDirectoryProvider
-        self.remoteBrowserSettingsProvider = remoteBrowserSettingsProvider
         self.browserAvailabilityProvider = browserAvailabilityProvider
         self.fileContentChangeCoordinator =
             fileContentChangeCoordinator ?? FileContentChangeCoordinator()
@@ -399,8 +396,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
 
     // MARK: - Lookups
 
-    func currentRemoteBrowserSettings() -> DockRemoteBrowserSettings { remoteBrowserSettingsProvider() }
-    func isBrowserAvailable() -> Bool { browserAvailabilityProvider() }
+    func isBrowserAvailable() -> Bool { false }
 
     func panel(for tabId: TabID) -> (any Panel)? {
         guard let panelId = surfaceIdToPanelId[tabId] else { return nil }
@@ -411,51 +407,8 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         for (panelId, panel) in panels { body(panelId, panel) }
     }
 
-    func browserPanel(for panelId: UUID) -> BrowserPanel? {
-        panels[panelId] as? BrowserPanel
-    }
-
-    /// Resolves the mute state for a live or deferred browser tab.
     func resolvedAudioMuted(for panel: any Panel) -> Bool {
-        (panel as? BrowserPanel)?.isMuted
-            ?? (panel as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.isMuted
-            ?? false
-    }
-
-    /// The live browser a browser automation command drives, materializing a
-    /// restore placeholder in place without changing focus. Nil when the
-    /// panel is not a browser or restore is still in progress.
-    func browserPanelForAutomation(_ panelId: UUID) -> BrowserPanel? {
-        if let browserPanel = panels[panelId] as? BrowserPanel { return browserPanel }
-        guard let deferredPanel = panels[panelId] as? DeferredBrowserPanel,
-              sessionRestoreDepth == 0 else {
-            return nil
-        }
-        return materializeDeferredBrowserPanel(deferredPanel)
-    }
-
-    /// Requests a deferred browser transition from the Dock owner.
-    @discardableResult
-    func requestDeferredBrowserMaterialization(
-        panelId: UUID,
-        isVisibleInUI: Bool,
-        reason: String = "browser.deferred.request"
-    ) -> Bool {
-        guard let deferredPanel = panels[panelId] as? DeferredBrowserPanel else {
-            return panels[panelId] is BrowserPanel
-        }
-        guard isVisibleInUI else { return false }
-        guard sessionRestoreDepth == 0 else {
-            pendingDeferredBrowserMaterializationPanelIds.insert(panelId)
-            return false
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "session.restore.dockBrowser.materialize.request dock=\(workspaceId.uuidString.prefix(8)) " +
-                "panel=\(panelId.uuidString.prefix(8)) reason=\(reason)"
-        )
-#endif
-        return materializeDeferredBrowserPanel(deferredPanel) != nil
+        false
     }
 
     /// Binds a Dock tab to its panel and makes that tab the authoritative reverse lookup.
@@ -628,22 +581,15 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         focus: Bool = true,
         preferredProfileID: UUID? = nil,
         bypassInsecureHTTPHostOnce: String? = nil,
-        chromeVisibility: BrowserChromeVisibility = .visible,
         preloadInitialNavigationInBackground: Bool = false,
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
         allowsExternalBrowserFallback: Bool = true,
         websiteDataStore: WKWebsiteDataStore? = nil
     ) -> UUID? {
-        guard !isRetired, kind != .browser || acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
+        guard !isRetired, kind != .browser else { return nil }
         ensureLoaded()
         let source = resolveSourcePanelId(sourcePanelId, preferredPaneId: paneId)
-        let resolvedBrowserProfileID = kind == .browser
-            ? resolvedNewBrowserProfileID(
-                preferredProfileID: preferredProfileID,
-                sourcePanelId: source
-            )
-            : nil
         guard let panel = makePanel(
             kind: kind,
             command: command,
@@ -660,16 +606,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
             ),
             tmuxStartCommand: tmuxStartCommand,
             initialInput: initialInput,
-            startupRestoreAgent: startupRestoreAgent,
-            preferredProfileID: resolvedBrowserProfileID,
-            bypassInsecureHTTPHostOnce: bypassInsecureHTTPHostOnce,
-            chromeVisibility: chromeVisibility,
-            preloadInitialNavigationInBackground:
-                preloadInitialNavigationInBackground,
-            transparentBackground: transparentBackground,
-            bypassRemoteProxy: bypassRemoteProxy,
-            allowsExternalBrowserFallback: allowsExternalBrowserFallback,
-            websiteDataStore: websiteDataStore
+            startupRestoreAgent: startupRestoreAgent
         ) else { return nil }
         let previousFocus = focus ? nil : focusedDockPaneSelection()
         guard let tabId = attachPanelAsTab(panel, kind: kind, title: panel.displayTitle, inPane: paneId) else {
@@ -710,7 +647,6 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         startupRestoreAgent: SessionRestorableAgentSnapshot? = nil,
         initialDividerPosition: CGFloat? = nil,
         preferredProfileID: UUID? = nil,
-        chromeVisibility: BrowserChromeVisibility = .visible,
         preloadInitialNavigationInBackground: Bool = false,
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
@@ -718,15 +654,9 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         websiteDataStore: WKWebsiteDataStore? = nil,
         focus: Bool = true
     ) -> UUID? {
-        guard !isRetired, kind != .browser || acceptsUnownedBrowserURL(initialRequest?.url ?? url) else { return nil }
+        guard !isRetired, kind != .browser else { return nil }
         ensureLoaded()
         let source = resolveSourcePanelId(sourcePanelId)
-        let resolvedBrowserProfileID = kind == .browser
-            ? resolvedNewBrowserProfileID(
-                preferredProfileID: preferredProfileID,
-                sourcePanelId: source
-            )
-            : nil
         guard let panel = makePanel(
             kind: kind,
             command: command,
@@ -743,15 +673,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
             ),
             tmuxStartCommand: tmuxStartCommand,
             initialInput: initialInput,
-            startupRestoreAgent: startupRestoreAgent,
-            preferredProfileID: resolvedBrowserProfileID,
-            chromeVisibility: chromeVisibility,
-            preloadInitialNavigationInBackground:
-                preloadInitialNavigationInBackground,
-            transparentBackground: transparentBackground,
-            bypassRemoteProxy: bypassRemoteProxy,
-            allowsExternalBrowserFallback: allowsExternalBrowserFallback,
-            websiteDataStore: websiteDataStore
+            startupRestoreAgent: startupRestoreAgent
         ) else { return nil }
 
         guard let source, let sourcePaneId = paneId(forPanelId: source) else {
@@ -1012,15 +934,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         workingDirectory: String,
         tmuxStartCommand: String? = nil,
         initialInput: String? = nil,
-        startupRestoreAgent: SessionRestorableAgentSnapshot? = nil,
-        preferredProfileID: UUID? = nil,
-        bypassInsecureHTTPHostOnce: String? = nil,
-        chromeVisibility: BrowserChromeVisibility = .visible,
-        preloadInitialNavigationInBackground: Bool = false,
-        transparentBackground: Bool = false,
-        bypassRemoteProxy: Bool? = nil,
-        allowsExternalBrowserFallback: Bool = true,
-        websiteDataStore: WKWebsiteDataStore? = nil
+        startupRestoreAgent: SessionRestorableAgentSnapshot? = nil
     ) -> (any Panel)? {
         guard !isRetired else { return nil }
         switch kind {
@@ -1038,25 +952,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
                 controlTitle: nil
             )
         case .browser:
-            guard browserAvailabilityProvider() else {
-                if allowsExternalBrowserFallback,
-                   let externalURL = url ?? initialRequest?.url {
-                    _ = NSWorkspace.shared.open(externalURL)
-                }
-                return nil
-            }
-            return makeBrowserPanel(
-                url: url,
-                initialRequest: initialRequest,
-                preferredProfileID: preferredProfileID,
-                bypassInsecureHTTPHostOnce: bypassInsecureHTTPHostOnce,
-                chromeVisibility: chromeVisibility,
-                preloadInitialNavigationInBackground:
-                    preloadInitialNavigationInBackground,
-                transparentBackground: transparentBackground,
-                bypassRemoteProxy: bypassRemoteProxy,
-                websiteDataStore: websiteDataStore
-            )
+            return nil
         case .chief:
             return nil
         }
@@ -1077,11 +973,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
                 controlTitle: def.title
             )
         case .browser:
-            guard browserAvailabilityProvider() else { return nil }
-            return makeBrowserPanel(
-                url: def.url.flatMap { URL(string: $0) },
-                chromeVisibility: def.showsBrowserChrome ? .visible : .chromeless
-            )
+            return nil
         case .chief:
             return nil
         }
@@ -1187,57 +1079,13 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
 
     func installSubscription(for panel: any Panel) {
         installAttentionRouting(for: panel)
-        if let browser = panel as? BrowserPanel {
-            let browserTabState = Publishers.CombineLatest4(
-                browser.$pageTitle.removeDuplicates(),
-                browser.$currentURL.removeDuplicates(),
-                browser.$isLoading.removeDuplicates(),
-                browser.$faviconPNGData.removeDuplicates(by: { $0 == $1 })
-            )
-            let cancellable = browserTabState
-                .combineLatest(browser.$isMuted.removeDuplicates())
-                .receive(on: DispatchQueue.main)
-                .sink { [weak self, weak browser] _ in
-                    guard let self, let browser else { return }
-                    self.publishBrowserOpenTabSuggestion(for: browser)
-                    guard let tabId = self.surfaceId(forPanelId: browser.id),
-                          let existing = self.bonsplitController.tab(tabId) else { return }
-                    // Only push fields that actually changed. The combined stream
-                    // fires for any observed field, so an `isLoading` flicker during a
-                    // page load would otherwise re-publish the (unchanged) title and
-                    // favicon, mutating the @Observable BonsplitController and
-                    // re-rendering the Dock tree for nothing. Mirrors the main area's
-                    // guarded path in Workspace.installBrowserPanelSubscription.
-                    let resolvedTitle = browser.displayTitle
-                    let favicon = browser.faviconPNGData
-                    let titleUpdate: String? =
-                        existing.hasCustomTitle || existing.title == resolvedTitle
-                        ? nil
-                        : resolvedTitle
-                    let faviconUpdate: Data?? = existing.iconImageData == favicon ? nil : .some(favicon)
-                    let loadingUpdate: Bool? = existing.isLoading == browser.isLoading ? nil : browser.isLoading
-                    let mutedUpdate: Bool? = existing.isAudioMuted == browser.isMuted ? nil : browser.isMuted
-                    guard titleUpdate != nil || faviconUpdate != nil || loadingUpdate != nil || mutedUpdate != nil else { return }
-                    self.bonsplitController.updateTab(
-                        tabId,
-                        title: titleUpdate,
-                        iconImageData: faviconUpdate,
-                        isLoading: loadingUpdate,
-                        isAudioMuted: mutedUpdate
-                    )
-                }
-            panelCancellables[panel.id] = cancellable
-            publishBrowserOpenTabSuggestion(for: browser)
-        } else if let filePreview = panel as? FilePreviewPanel {
+        if let filePreview = panel as? FilePreviewPanel {
             panelCancellables.removeValue(forKey: panel.id)
             filePreview.bindTabMetadata(to: self)
         } else {
             panelCancellables.removeValue(forKey: panel.id)
         }
     }
-
-    func publishBrowserOpenTabSuggestion(for panel: BrowserPanel) {}
-    func removeBrowserOpenTabSuggestion(panelId: UUID) {}
 
     /// Resolves the Dock tab currently owned by a file-preview panel.
     func filePreviewTabId(forPanelId panelId: UUID) -> TabID? {

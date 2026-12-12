@@ -30,7 +30,7 @@ public final class RemoteProxyBroker: @unchecked Sendable {
         var remotePath: String
         var tunnel: (any RemoteProxyTunneling)?
         var tunnelGeneration: UUID?
-        var endpoint: BrowserProxyEndpoint?
+        var endpoint: RemoteProxyEndpoint?
         var restartTask: Task<Void, Never>?
         var restartToken: UUID?
         var restartRetryCount = 0
@@ -439,7 +439,7 @@ public final class RemoteProxyBroker: @unchecked Sendable {
         do {
             let tunnelGeneration = UUID()
             // Fresh per tunnel start; only the embedded browser receives it.
-            let credential = BrowserProxyCredential.random()
+            let credential = RemoteProxyCredential.random()
             let tunnel = tunnelProvider.makeTunnel(
                 configuration: entry.configuration,
                 remotePath: entry.remotePath,
@@ -462,7 +462,7 @@ public final class RemoteProxyBroker: @unchecked Sendable {
             entry.tunnel = tunnel
             entry.tunnelGeneration = tunnelGeneration
             entry.ptyLifecycleSnapshot = nil
-            let endpoint = BrowserProxyEndpoint(host: "127.0.0.1", port: localPort, credential: credential)
+            let endpoint = RemoteProxyEndpoint(host: "127.0.0.1", port: localPort, credential: credential)
             entry.endpoint = endpoint
             entry.restartRetryCount = 0
             notifyLocked(entry, update: .ready(endpoint))

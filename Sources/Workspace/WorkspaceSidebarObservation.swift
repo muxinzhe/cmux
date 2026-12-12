@@ -238,7 +238,6 @@ private struct SidebarObservationState: Equatable {
     let remoteConnectionDetail: String?
     let activeRemoteTerminalSessionCount: Int
     let listeningPorts: [Int]
-    let browserMediaActivity: BrowserMediaActivity
 }
 
 extension Workspace {
@@ -386,8 +385,7 @@ extension Workspace {
                     remoteConnectionState: remoteFields.1,
                     remoteConnectionDetail: remoteFields.2,
                     activeRemoteTerminalSessionCount: remoteFields.3,
-                    listeningPorts: listeningPorts,
-                    browserMediaActivity: self.browserMediaActivity
+                    listeningPorts: listeningPorts
                 )
             }
             .removeDuplicates()

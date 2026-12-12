@@ -163,7 +163,6 @@ extension TerminalController: ControlSystemContext {
         for (surfaceIndex, surface) in surfaceSummaries.enumerated() {
             let panel = workspace.controlSurfaceTarget(for: surface.surfaceID)?.panel ??
                 dockStores.lazy.compactMap { $0.panels[surface.surfaceID] }.first
-            let browserPanel = panel as? BrowserPanel
             let node = ControlSystemTreeSurfaceNode(
                 surfaceID: surface.surfaceID,
                 index: surfaceIndex,
@@ -175,8 +174,8 @@ extension TerminalController: ControlSystemContext {
                 paneID: surface.paneID,
                 indexInPane: surface.indexInPane,
                 tty: workspace.surfaceTTYNames[surface.surfaceID],
-                isBrowser: browserPanel != nil,
-                url: browserPanel?.currentURL?.absoluteString,
+                isBrowser: false,
+                url: nil,
                 renderHealthRawValue: (panel as? TerminalPanel)?.surface.renderHealth.rawValue,
                 dockScopeRawValue: surface.dockScopeRawValue,
                 filePath: panel.flatMap(Self.controlSurfaceFilePath)
@@ -725,39 +724,6 @@ enum SessionSnapshotImportTrust {
                 }
             }
             panel.terminal = terminal
-        }
-        if var browser = panel.browser {
-            let origURL = browser.urlString
-            let origBack = browser.backHistoryURLStrings
-            let origForward = browser.forwardHistoryURLStrings
-            if let url = browser.urlString, !isAllowedImportedURL(url) {
-                browser.urlString = nil
-            }
-            browser.backHistoryURLStrings = browser.backHistoryURLStrings?.filter(isAllowedImportedURL)
-            browser.forwardHistoryURLStrings = browser.forwardHistoryURLStrings?.filter(isAllowedImportedURL)
-            let hadPrivilegedState = browser.profileID != nil
-                || browser.cloudResource != nil
-                || browser.diffViewerToken != nil
-                || browser.diffViewerRequestPath != nil
-                || browser.interactionState != nil
-                || browser.keepsPageActive != nil
-                || browser.transparentBackground != nil
-                || browser.developerToolsVisible
-            browser.profileID = nil
-            browser.cloudResource = nil
-            browser.diffViewerToken = nil
-            browser.diffViewerRequestPath = nil
-            browser.interactionState = nil
-            browser.keepsPageActive = nil
-            browser.transparentBackground = nil
-            browser.developerToolsVisible = false
-            if browser.urlString != origURL
-                || browser.backHistoryURLStrings != origBack
-                || browser.forwardHistoryURLStrings != origForward
-                || hadPrivilegedState {
-                report.sanitizedBrowserPanelCount += 1
-            }
-            panel.browser = browser
         }
         return panel
     }

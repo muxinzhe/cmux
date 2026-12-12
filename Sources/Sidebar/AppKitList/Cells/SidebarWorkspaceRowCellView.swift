@@ -564,29 +564,9 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
                 ? String(localized: "sidebar.mutedWorkspace.tooltip", defaultValue: "Notifications muted for this workspace") : nil,
             pointSize: model.scaled(9), tint: palette.secondary(0.8)
         )
-        let media = snapshot.mediaActivity
-        mediaAudioView.isHidden = !media.isPlayingAudio
-        if media.isPlayingAudio {
-            mediaAudioView.image = RenderableSystemSymbol.configuredAppKitImage(
-                systemName: "speaker.wave.2.fill", pointSize: model.scaled(9), weight: .semibold
-            )
-            mediaAudioView.contentTintColor = palette.secondary(0.8)
-            mediaAudioView.toolTip = String(localized: "sidebar.mediaActivity.audio.tooltip", defaultValue: "Playing audio in a background browser")
-        }
-        mediaMicView.isHidden = !media.isUsingMicrophone
-        if media.isUsingMicrophone {
-            mediaMicView.image = RenderableSystemSymbol.configuredAppKitImage(
-                systemName: "mic.fill", pointSize: model.scaled(9), weight: nil
-            )
-            mediaMicView.contentTintColor = .systemOrange
-        }
-        mediaCameraView.isHidden = !media.isUsingCamera
-        if media.isUsingCamera {
-            mediaCameraView.image = RenderableSystemSymbol.configuredAppKitImage(
-                systemName: "video.fill", pointSize: model.scaled(9), weight: nil
-            )
-            mediaCameraView.contentTintColor = .systemGreen
-        }
+        mediaAudioView.isHidden = true
+        mediaMicView.isHidden = true
+        mediaCameraView.isHidden = true
 
         // Manual task-status glyph (legacy `SidebarWorkspaceManualStatusIndicatorMenu`):
         // only a human-set status draws row chrome; automatic status stays out.

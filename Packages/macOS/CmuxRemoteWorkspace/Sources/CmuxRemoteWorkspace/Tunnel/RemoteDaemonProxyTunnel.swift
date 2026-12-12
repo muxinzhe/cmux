@@ -27,7 +27,7 @@ public final class RemoteDaemonProxyTunnel: @unchecked Sendable {
     private let configuration: WorkspaceRemoteConfiguration
     private let remotePath: String
     private let localPort: Int
-    private let credential: BrowserProxyCredential
+    private let credential: RemoteProxyCredential
     private let strings: RemoteDaemonStrings
     let ptyBridgeStrings: any RemotePTYBridgeStrings
     let clock: any RemoteProxyRetryClock
@@ -60,7 +60,7 @@ public final class RemoteDaemonProxyTunnel: @unchecked Sendable {
         configuration: WorkspaceRemoteConfiguration,
         remotePath: String,
         localPort: Int,
-        credential: BrowserProxyCredential,
+        credential: RemoteProxyCredential,
         strings: RemoteDaemonStrings,
         ptyBridgeStrings: any RemotePTYBridgeStrings,
         clock: any RemoteProxyRetryClock = SystemRemoteProxyRetryClock(),

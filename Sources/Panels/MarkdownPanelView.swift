@@ -110,7 +110,7 @@ struct MarkdownPanelView: View {
             }
 
             if panel.displayMode == .preview, let searchState = panel.searchState {
-                BrowserSearchOverlay(
+                MarkdownSearchOverlay(
                     panelId: panel.id,
                     searchState: searchState,
                     focusRequestGeneration: panel.searchFocusRequestGeneration,

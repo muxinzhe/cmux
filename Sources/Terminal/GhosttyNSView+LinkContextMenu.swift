@@ -65,7 +65,7 @@ extension GhosttyNSView {
 
         let policy = TerminalLinkContextMenuPolicy(
             router: TerminalLinkRouter(hostNormalizer: TerminalBrowserHostNormalizer()),
-            embeddedBrowserIsAvailable: BrowserAvailabilitySettings.isEnabled()
+            embeddedBrowserIsAvailable: false
         )
         guard let offer = policy.offer(
             forCandidate: terminalSurface.hostedView.linkHoverIndicatorView.url,

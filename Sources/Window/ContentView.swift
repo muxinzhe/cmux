@@ -1022,7 +1022,6 @@ struct ContentView: View {
     @State private var commandPaletteScrollTargetIndex: Int?
     @State private var commandPaletteScrollTargetAnchor: UnitPoint?
     @State private var commandPaletteRestoreFocusTarget: CommandPaletteRestoreFocusTarget?
-    @State private var commandPaletteBrowserActionTarget: BrowserActionTarget?
     @State private var commandPaletteSearchCorpus: [CommandPaletteSearchCorpusEntry<String>] = []
     @State private var commandPaletteSearchCorpusByID: [String: CommandPaletteSearchCorpusEntry<String>] = [:]
     @State private var commandPaletteSearchCommandsByID: [String: CommandPaletteCommand] = [:]
@@ -1082,8 +1081,6 @@ struct ContentView: View {
         switch panel {
         case let terminal as TerminalPanel:
             targetView = terminal.hostedView
-        case let browser as BrowserPanel:
-            targetView = browser.webView
         default:
             targetView = nil
         }
@@ -2269,10 +2266,8 @@ struct ContentView: View {
     private func schedulePortalGeometrySynchronize() {
         if let observedWindow {
             TerminalWindowPortalRegistry.scheduleExternalGeometrySynchronize(for: observedWindow)
-            BrowserWindowPortalRegistry.scheduleExternalGeometrySynchronize(for: observedWindow)
         } else {
             TerminalWindowPortalRegistry.scheduleExternalGeometrySynchronizeForAllWindows()
-            BrowserWindowPortalRegistry.scheduleExternalGeometrySynchronizeForAllWindows()
         }
     }
 
@@ -2869,109 +2864,6 @@ struct ContentView: View {
             attemptCommandPaletteFocusRestoreIfNeeded(focusTransactionId: focusTransactionId)
         })
 
-        view = AnyView(view.onReceive(NotificationCenter.default.publisher(for: .browserDidBecomeFirstResponderWebView)) { notification in
-            guard let webView = notification.object as? WKWebView,
-                  let selectedTabId = tabManager.selectedTabId,
-                  let selectedWorkspace = tabManager.selectedWorkspace,
-                  let focusedPanelId = selectedWorkspace.focusedPanelId,
-                  let focusedBrowser = selectedWorkspace.browserPanel(for: focusedPanelId),
-                  focusedBrowser.webView === webView else { return }
-            tabManager.workspaceSwitchCoordinator.noteBrowserInteractionReady(
-                workspaceID: selectedTabId,
-                webView: webView
-            )
-            clearWorkspaceSwitchPortalSignalsIfFinished()
-            AppDelegate.shared?.noteMainPanelKeyboardFocusIntent(
-                workspaceId: selectedTabId,
-                panelId: focusedPanelId,
-                in: observedWindow ?? webView.window
-            )
-            attemptCommandPaletteFocusRestoreIfNeeded()
-        })
-
-        view = AnyView(view.onReceive(NotificationCenter.default.publisher(for: .webViewDidReceiveClick)) { notification in
-            guard let webView = notification.object as? WKWebView,
-                  let selectedTabId = tabManager.selectedTabId,
-                  let selectedWorkspace = tabManager.selectedWorkspace,
-                  let focusedBrowser = selectedWorkspace.panels.values.compactMap({ $0 as? BrowserPanel })
-                    .first(where: { $0.webView === webView }) else { return }
-            tabManager.workspaceSwitchCoordinator.noteBrowserInteractionReady(
-                workspaceID: selectedTabId,
-                webView: webView
-            )
-            clearWorkspaceSwitchPortalSignalsIfFinished()
-            AppDelegate.shared?.noteMainPanelKeyboardFocusIntent(
-                workspaceId: selectedTabId,
-                panelId: focusedBrowser.id,
-                in: observedWindow ?? webView.window
-            )
-        })
-
-        view = AnyView(view.onReceive(NotificationCenter.default.publisher(for: .browserDidFocusAddressBar)) { notification in
-            guard let panelId = notification.object as? UUID,
-                  let selectedTabId = tabManager.selectedTabId,
-                  let selectedWorkspace = tabManager.selectedWorkspace,
-                  selectedWorkspace.focusedPanelId == panelId,
-                  let focusedBrowser = selectedWorkspace.browserPanel(for: panelId) else { return }
-            tabManager.workspaceSwitchCoordinator.noteBrowserInteractionReady(
-                workspaceID: selectedTabId,
-                webView: focusedBrowser.webView
-            )
-            clearWorkspaceSwitchPortalSignalsIfFinished()
-            AppDelegate.shared?.noteMainPanelKeyboardFocusIntent(
-                workspaceId: selectedTabId,
-                panelId: panelId,
-                in: observedWindow ?? focusedBrowser.webView.window
-            )
-            attemptCommandPaletteFocusRestoreIfNeeded()
-        })
-
-        view = AnyView(view.onReceive(workspaceSwitchPortalSignalRouter.publisher(
-            for: .terminalPortalVisibilityDidChange
-        )) { notification in
-            guard let hostedView = notification.object as? GhosttySurfaceScrollView else { return }
-            noteTerminalPortalPresentedIfReady(hostedView)
-        })
-
-        view = AnyView(view.onReceive(workspaceSwitchPortalSignalRouter.publisher(
-            for: .terminalSurfaceHostedViewDidMoveToWindow
-        )) { notification in
-            guard let surface = notification.object as? TerminalSurface else { return }
-            noteTerminalPortalPresentedIfReady(surface.hostedView)
-        })
-
-        view = AnyView(view.onReceive(workspaceSwitchPortalSignalRouter.publisher(
-            for: .terminalPortalDidBecomePresentable
-        )) { notification in
-            guard let hostedView = notification.object as? GhosttySurfaceScrollView else { return }
-            noteTerminalPortalPresentedIfReady(hostedView)
-        })
-
-        view = AnyView(view.onReceive(workspaceSwitchPortalSignalRouter.publisher(
-            for: .browserPortalRegistryDidChange
-        )) { notification in
-            guard tabManager.workspaceSwitchCoordinator.isMeasuringSwitch,
-                  let webView = notification.object as? WKWebView,
-                  webView.window === (observedWindow ?? tabManager.window),
-                  BrowserWindowPortalRegistry.isPresented(webView) else {
-                return
-            }
-            tabManager.workspaceSwitchCoordinator.noteBrowserPortalPresented(webView: webView)
-            clearWorkspaceSwitchPortalSignalsIfFinished()
-        })
-
-        view = AnyView(view.onReceive(workspaceSwitchPortalSignalRouter.publisher(
-            for: .browserPortalDidBecomePresentable
-        )) { notification in
-            guard tabManager.workspaceSwitchCoordinator.isMeasuringSwitch,
-                  let webView = notification.object as? WKWebView,
-                  BrowserWindowPortalRegistry.isPresented(webView) else {
-                return
-            }
-            tabManager.workspaceSwitchCoordinator.noteBrowserPortalPresented(webView: webView)
-            clearWorkspaceSwitchPortalSignalsIfFinished()
-        })
-
         view = AnyView(view.onReceive(NotificationCenter.default.publisher(
             for: .workspaceSwitchDidFinish,
             object: tabManager.workspaceSwitchCoordinator
@@ -3429,7 +3321,6 @@ struct ContentView: View {
             }
         })
 
-        view = AnyView(view.ignoresSafeArea().overlay(WindowContentOverlayBrowserHost()))
 
         view = AnyView(view.onDisappear {
             sidebarState.removeVisibilityWillChangeHandler(ownerId: windowId)
@@ -3528,7 +3419,6 @@ struct ContentView: View {
                     }
                 ) { commandPaletteOverlayView }
             TerminalWindowPortalRegistry.scheduleExternalGeometrySynchronize(for: window)
-            BrowserWindowPortalRegistry.scheduleExternalGeometrySynchronize(for: window)
         }
         AppDelegate.shared?.attachUpdateAccessory(to: window)
         AppDelegate.shared?.applyWindowDecorations(to: window)
@@ -3702,15 +3592,6 @@ struct ContentView: View {
             workspaceSwitchPortalSignalRouter.clearSources()
             return
         }
-        if let focusedPanelID = workspace.focusedPanelId,
-           let browserPanel = workspace.browserPanel(for: focusedPanelID) {
-            workspaceSwitchPortalSignalRouter.observe(
-                terminalHostedView: nil,
-                terminalSurface: nil,
-                browserWebView: browserPanel.webView
-            )
-            return
-        }
         if let terminalTarget = workspace.focusedTerminalInputTarget() {
             workspaceSwitchPortalSignalRouter.observe(
                 terminalHostedView: terminalTarget.panel.hostedView,
@@ -3735,30 +3616,6 @@ struct ContentView: View {
             in: window,
             sourceWorkspaceID: sourceWorkspaceID
         )
-        if let focusedPanelID = workspace.focusedPanelId,
-           let browserPanel = workspace.browserPanel(for: focusedPanelID) {
-            let webView = browserPanel.webView
-            let portalPresented = BrowserWindowPortalRegistry.isPresented(webView)
-            let interactionReady =
-                window.flatMap { window in
-                    window.firstResponder.flatMap {
-                        browserPanel.ownedFocusIntent(for: $0, in: window)
-                    }
-                } != nil
-            return WorkspaceSwitchPresentationTarget(
-                workspaceID: workspaceID,
-                contentKind: .browser,
-                terminalSurfaceID: nil,
-                terminalView: nil,
-                terminalRendererPresented: false,
-                terminalRenderedFrameSequence: 0,
-                browserWebView: webView,
-                portalPresented: portalPresented,
-                interactionReady: interactionReady,
-                requiresInteraction: requiresInteraction
-            )
-        }
-
         if let target = workspace.focusedTerminalInputTarget() {
             let surface = target.panel.surface
             let hostedView = target.panel.hostedView
@@ -6239,8 +6096,8 @@ struct ContentView: View {
         var snapshot = CommandPaletteContextSnapshot()
         snapshot.setBool(CommandPaletteContextKeys.workspaceMinimalModeEnabled, currentIsMinimalMode)
         snapshot.setBool(CommandPaletteContextKeys.sidebarMatchTerminalBackground, sidebarMatchTerminalBackground)
-        snapshot.setBool(CommandPaletteContextKeys.browserDisabled, BrowserAvailabilitySettings.isDisabled())
-        snapshot.setBool(CommandPaletteContextKeys.browserManagedByPolicy, BrowserAvailabilitySettings.isManagedByPolicy)
+        snapshot.setBool(CommandPaletteContextKeys.browserDisabled, true)
+        snapshot.setBool(CommandPaletteContextKeys.browserManagedByPolicy, true)
         snapshot.setBool(CommandPaletteContextKeys.mobileRemoteControlManagedByPolicy, MobileRemoteControlPolicy.isDisabled)
         snapshot.setBool(CommandPaletteContextKeys.computerUseUXEnabled, featureFlags.isComputerUseUXEnabled)
         snapshot.setBool(CommandPaletteContextKeys.authSignedIn, false)
@@ -6312,61 +6169,7 @@ struct ContentView: View {
             )
         }
 
-        if let browserTarget = commandPaletteBrowserActionTarget,
-           let app = AppDelegate.shared,
-           let dock = app.dock(resolving: browserTarget),
-           let browserPanel = dock.browserPanel(
-               for: browserTarget.panelId
-           ),
-           let tabId = dock.surfaceId(
-               forPanelId: browserTarget.panelId
-           ),
-           let tab = dock.bonsplitController.tab(tabId) {
-                snapshot.setBool(
-                    CommandPaletteContextKeys.hasFocusedPanel,
-                    true
-                )
-                snapshot.setString(
-                    CommandPaletteContextKeys.panelName,
-                    tab.title
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelIsBrowser,
-                    true
-                )
-                Self.setCommandPaletteBrowserToggleContext(for: browserPanel, in: &snapshot)
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelBrowserOmnibarVisible,
-                    browserPanel.isOmnibarVisible
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelHasPane,
-                    dock.paneId(forPanelId: browserTarget.panelId) != nil
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelSupportsDeepLinks,
-                    false
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelHasCustomName,
-                    tab.hasCustomTitle
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelShouldPin,
-                    !tab.isPinned
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelCanMoveToNewWorkspace,
-                    dock.panels.count > 1
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.workspaceHasSplits,
-                    dock.bonsplitController.allPaneIds.count > 1
-                )
-                snapshot.setBool(
-                    CommandPaletteContextKeys.panelHasUnread,
-                    dock.panelIsUnread(browserTarget.panelId)
-                )
+        if false {
         } else if let panelContext = focusedPanelContext {
             let workspace = panelContext.workspace
             let panelId = panelContext.panelId
@@ -6376,7 +6179,6 @@ struct ContentView: View {
             snapshot.setString(CommandPaletteContextKeys.panelName, panelDisplayName(workspace: workspace, panelId: panelId, fallback: panelContext.panel.displayTitle))
             snapshot.setBool(CommandPaletteContextKeys.panelIsBrowser, panelContext.panel.panelType == .browser)
             snapshot.setBool(CommandPaletteContextKeys.panelIsSimulator, panelContext.panel.panelType == .simulator)
-            if let browserPanel = panelContext.panel as? BrowserPanel { Self.setCommandPaletteBrowserToggleContext(for: browserPanel, in: &snapshot) }
             // Markdown zoom only affects the rendered preview, so don't surface
             // the zoom commands when the panel is in raw text-edit mode.
             snapshot.setBool(
@@ -6389,7 +6191,7 @@ struct ContentView: View {
             )
             snapshot.setBool(
                 CommandPaletteContextKeys.panelBrowserOmnibarVisible,
-                (panelContext.panel as? BrowserPanel)?.isOmnibarVisible ?? true
+                false
             )
             snapshot.setBool(CommandPaletteContextKeys.panelIsTerminal, panelIsTerminal)
             snapshot.setBool(CommandPaletteContextKeys.panelHasPane, workspace.paneId(forPanelId: panelId) != nil)
@@ -7102,30 +6904,6 @@ struct ContentView: View {
         )
         contributions.append(
             CommandPaletteCommandContribution(
-                commandId: "palette.openDiffViewer",
-                title: constant(String(localized: "command.openDiffViewer.title", defaultValue: "Open Diff Viewer")),
-                subtitle: workspaceSubtitle,
-                keywords: ["diff", "changes", "git", "review", "branch", "unstaged", "codeview", "agent", "codex", "claude"],
-                when: {
-                    $0.bool(CommandPaletteContextKeys.hasWorkspace) &&
-                    !$0.bool(CommandPaletteContextKeys.browserDisabled)
-                }
-            )
-        )
-        contributions.append(
-            CommandPaletteCommandContribution(
-                commandId: "palette.openDirectoryDiffViewer",
-                title: constant(String(localized: "command.openDirectoryDiffViewer.title", defaultValue: "Open Directory Diff Viewer")),
-                subtitle: workspaceSubtitle,
-                keywords: ["diff", "changes", "git", "review", "branch", "unstaged", "codeview", "directory", "cwd", "folder"],
-                when: {
-                    $0.bool(CommandPaletteContextKeys.hasWorkspace) &&
-                    !$0.bool(CommandPaletteContextKeys.browserDisabled)
-                }
-            )
-        )
-        contributions.append(
-            CommandPaletteCommandContribution(
                 commandId: "palette.browserBack",
                 title: constant(String(localized: "command.browserBack.title", defaultValue: "Back")),
                 subtitle: browserPanelSubtitle,
@@ -7218,7 +6996,6 @@ struct ContentView: View {
                 when: { $0.bool(CommandPaletteContextKeys.panelIsBrowser) }
             )
         )
-        Self.appendBrowserKeepPageActiveCommandContribution(to: &contributions, panelSubtitle: browserPanelSubtitle)
         Self.appendViewZoomCommandContributions(to: &contributions, panelSubtitle: panelSubtitle)
         contributions.append(
             CommandPaletteCommandContribution(
@@ -7707,22 +7484,6 @@ struct ContentView: View {
             }
             resetCommandPaletteListState(initialQuery: "", currentWork: service.read(limit: 100))
         }
-        let browserTarget = commandPaletteBrowserActionTarget
-        let browserDispatcher = AppDelegate.shared.map {
-            BrowserActionDispatcher(appDelegate: $0)
-        }
-        let dockBrowserStore = browserTarget.flatMap {
-            AppDelegate.shared?.dock(resolving: $0)
-        }
-        let dockBrowserTarget = dockBrowserStore == nil ? nil : browserTarget
-        let performBrowserAction: (BrowserAction) -> Bool = {
-            action in
-            guard let browserTarget, let browserDispatcher else {
-                return false
-            }
-            return browserDispatcher.perform(action, on: browserTarget)
-        }
-
         registry.register(commandId: "palette.newWorkspace") {
             AppDelegate.shared?.performNewWorkspaceAction(
                 tabManager: tabManager,
@@ -7772,51 +7533,11 @@ struct ContentView: View {
             AppDelegate.shared?.uninstallCmuxCLIInPath(nil)
         }
         registry.register(commandId: "palette.newTerminalTab") {
-            if let dockBrowserStore, let browserTarget {
-                guard let paneId = dockBrowserStore.paneId(
-                    forPanelId: browserTarget.panelId
-                ), let panelId = dockBrowserStore.newSurface(
-                    kind: .terminal,
-                    inPane: paneId,
-                    sourcePanelId: browserTarget.panelId,
-                    focus: false
-                ) else {
-                    NSSound.beep()
-                    return
-                }
-                dockBrowserStore.focusPanelFromDockInteraction(
-                    panelId,
-                    window: AppDelegate.shared?.mainWindow(for: windowId)
-                )
-                return
-            }
             if !executeConfiguredAction(id: CmuxSurfaceTabBarBuiltInAction.newTerminal.configID) {
                 tabManager.newSurface()
             }
         }
         registry.register(commandId: "palette.newBrowserTab") {
-            if let dockBrowserStore, let browserTarget {
-                Task { @MainActor in
-                    await Task.yield()
-                    guard let paneId = dockBrowserStore.paneId(
-                        forPanelId: browserTarget.panelId
-                    ),
-                    let panelId = dockBrowserStore.newSurface(
-                        kind: .browser,
-                        inPane: paneId,
-                        sourcePanelId: browserTarget.panelId,
-                        focus: false
-                    ) else {
-                        NSSound.beep()
-                        return
-                    }
-                    dockBrowserStore.focusPanelFromDockInteraction(
-                        panelId,
-                        window: AppDelegate.shared?.mainWindow(for: windowId)
-                    )
-                }
-                return
-            }
             if executeConfiguredAction(id: CmuxSurfaceTabBarBuiltInAction.newBrowser.configID) {
                 return
             }
@@ -7827,19 +7548,6 @@ struct ContentView: View {
             }
         }
         registry.register(commandId: "palette.closeTab") {
-            if let dockBrowserStore, let browserTarget {
-                guard dockBrowserStore.containsPanel(
-                    browserTarget.panelId
-                ) else {
-                    NSSound.beep()
-                    return
-                }
-                _ = dockBrowserStore.closePanel(
-                    browserTarget.panelId,
-                    force: false
-                )
-                return
-            }
             tabManager.closeCurrentPanelWithConfirmation()
         }
         registry.register(commandId: "palette.closeWorkspace") {
@@ -7864,14 +7572,6 @@ struct ContentView: View {
             window.toggleFullScreen(nil)
         }
         registry.register(commandId: "palette.reopenClosedBrowserTab") {
-            if let dockBrowserStore {
-                if !dockBrowserStore.performShortcutCommand(
-                    .reopenClosedPanel
-                ) {
-                    NSSound.beep()
-                }
-                return
-            }
             if let appDelegate = AppDelegate.shared {
                 _ = appDelegate.reopenMostRecentlyClosedItem(preferredTabManager: tabManager)
             } else {
@@ -7968,15 +7668,7 @@ struct ContentView: View {
             GhosttyApp.shared.openConfigurationInTextEdit()
         }
         registry.register(commandId: "palette.mobileConnect") {
-#if DEBUG
-            cmuxDebugLog("palette.mobileConnect.invoke")
-#endif
-            _ = AppDelegate.shared?.performMobileConnectWorkspaceAction(
-                tabManager: tabManager,
-                preferredWindow: observedWindow,
-                enforceFeatureFlag: false,
-                debugSource: "palette.mobileConnect"
-            )
+            NSSound.beep()
         }
         registerProCommandHandlers(&registry)
         registry.register(commandId: "palette.makeDefaultTerminal") {
@@ -7994,14 +7686,7 @@ struct ContentView: View {
         registry.register(commandId: "palette.restartSocketListener") {
             AppDelegate.shared?.restartSocketListener(nil)
         }
-        registry.register(commandId: "palette.disableBrowser") {
-            guard !BrowserAvailabilitySettings.isManagedByPolicy else { return }
-            BrowserAvailabilitySettings.setDisabled(true)
-        }
-        registry.register(commandId: "palette.enableBrowser") {
-            guard !BrowserAvailabilitySettings.isManagedByPolicy else { return }
-            BrowserAvailabilitySettings.setDisabled(false)
-        }
+
         registerSettingsToggleCommandHandlers(&registry)
 
         registry.register(commandId: "palette.renameWorkspace") {
@@ -8094,24 +7779,12 @@ struct ContentView: View {
             }
             notificationStore.markUnread(forTabId: workspaceId)
         }
-        registerIdentifierCopyCommandHandlers(
-            &registry,
-            dockTarget: dockBrowserTarget
-        )
+        registerIdentifierCopyCommandHandlers(&registry)
 
         registry.register(commandId: "palette.renameTab") {
             beginRenameTabFlow()
         }
         registry.register(commandId: "palette.clearTabName") {
-            if let dockBrowserStore, let browserTarget {
-                if !dockBrowserStore.setDockPanelCustomTitle(
-                    panelId: browserTarget.panelId,
-                    title: nil
-                ) {
-                    NSSound.beep()
-                }
-                return
-            }
             guard let panelContext = focusedPanelContext else {
                 NSSound.beep()
                 return
@@ -8119,33 +7792,9 @@ struct ContentView: View {
             panelContext.workspace.setPanelCustomTitle(panelId: panelContext.panelId, title: nil)
         }
         registry.register(commandId: "palette.moveTabToNewWorkspace") {
-            if dockBrowserStore != nil {
-                guard performBrowserAction(.moveToNewWorkspace) else {
-                    NSSound.beep()
-                    return
-                }
-                return
-            }
             guard moveFocusedPanelToNewWorkspace() else { NSSound.beep(); return }
         }
         registry.register(commandId: "palette.toggleTabPin") {
-            if let dockBrowserStore, let browserTarget {
-                guard let tabId = dockBrowserStore.surfaceId(
-                    forPanelId: browserTarget.panelId
-                ), let tab = dockBrowserStore.bonsplitController.tab(
-                    tabId
-                ) else {
-                    NSSound.beep()
-                    return
-                }
-                if !dockBrowserStore.setDockPanelPinned(
-                    panelId: browserTarget.panelId,
-                    pinned: !tab.isPinned
-                ) {
-                    NSSound.beep()
-                }
-                return
-            }
             guard let panelContext = focusedPanelContext else {
                 NSSound.beep()
                 return
@@ -8156,14 +7805,6 @@ struct ContentView: View {
             )
         }
         registry.register(commandId: "palette.toggleTabUnread") {
-            if let dockBrowserStore, let browserTarget {
-                if !dockBrowserStore.togglePanelUnread(
-                    browserTarget.panelId
-                ) {
-                    NSSound.beep()
-                }
-                return
-            }
             guard let panelContext = focusedPanelContext else {
                 NSSound.beep()
                 return
@@ -8176,7 +7817,7 @@ struct ContentView: View {
         }
         registerSurfaceNavigationCommandHandlers(
             &registry,
-            dock: dockBrowserStore
+            dock: nil
         ) { observedWindow }
         registry.register(commandId: "palette.openWorkspacePullRequests") {
             DispatchQueue.main.async {
@@ -8185,79 +7826,18 @@ struct ContentView: View {
                 }
             }
         }
-        registry.register(commandId: "palette.openDiffViewer") {
-            if AppDelegate.shared?.openDiffViewerForFocusedWorkspace(for: tabManager) != true {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.openDirectoryDiffViewer") {
-            if AppDelegate.shared?.openDirectoryDiffViewerForFocusedWorkspace(for: tabManager) != true {
-                NSSound.beep()
-            }
-        }
-
-        registry.register(commandId: "palette.browserBack") {
-            _ = performBrowserAction(.back)
-        }
-        registry.register(commandId: "palette.browserForward") {
-            _ = performBrowserAction(.forward)
-        }
-        registry.register(commandId: "palette.browserReload") {
-            _ = performBrowserAction(.reload)
-        }
-        registry.register(commandId: "palette.browserOpenDefault") {
-            if !performBrowserAction(.openInDefaultBrowser) {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.browserFocusAddressBar") {
-            if !performBrowserAction(.focusAddressBar) {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.browserFocusMode") {
-            if !performBrowserAction(
-                .toggleFocusMode(reason: "commandPalette")
-            ) {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.browserToggleOmnibar") {
-            if !performBrowserAction(.toggleOmnibar) {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.browserToggleDevTools") {
-            if !performBrowserAction(.toggleDeveloperTools) {
-                NSSound.beep()
-            }
-        }
-        registry.register(commandId: "palette.browserConsole") {
-            if !performBrowserAction(.showJavaScriptConsole) {
-                NSSound.beep()
-            }
-        }
         registry.register(commandId: "palette.browserZoomIn") {
-            let handled = browserTarget != nil
-                ? performBrowserAction(.zoomIn)
-                : tabManager.zoomInFocusedBrowserOrTextFilePreview()
-            if !handled {
+            if !tabManager.zoomInFocusedBrowserOrTextFilePreview() {
                 NSSound.beep()
             }
         }
         registry.register(commandId: "palette.browserZoomOut") {
-            let handled = browserTarget != nil
-                ? performBrowserAction(.zoomOut)
-                : tabManager.zoomOutFocusedBrowserOrTextFilePreview()
-            if !handled {
+            if !tabManager.zoomOutFocusedBrowserOrTextFilePreview() {
                 NSSound.beep()
             }
         }
         registry.register(commandId: "palette.browserZoomReset") {
-            let handled = browserTarget != nil
-                ? performBrowserAction(.resetZoom)
-                : tabManager.resetZoomFocusedBrowserOrTextFilePreview()
-            if !handled {
+            if !tabManager.resetZoomFocusedBrowserOrTextFilePreview() {
                 NSSound.beep()
             }
         }
@@ -8276,23 +7856,13 @@ struct ContentView: View {
                 NSSound.beep()
             }
         }
-        registry.register(commandId: "palette.browserClearHistory") {
-            BrowserHistoryStore.shared.clearHistory()
-        }
+
         registry.register(commandId: "palette.findInDirectory") {
             _ = AppDelegate.shared?.focusFileSearchInActiveMainWindow(
                 preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
             )
         }
-        registry.register(commandId: "palette.browserSplitRight") {
-            _ = performBrowserAction(.split(.right))
-        }
-        registry.register(commandId: "palette.browserSplitDown") {
-            _ = performBrowserAction(.split(.down))
-        }
-        registry.register(commandId: "palette.browserDuplicateRight") {
-            _ = performBrowserAction(.duplicateRight)
-        }
+
 
         for target in TerminalDirectoryOpenTarget.commandPaletteShortcutTargets {
             registry.register(commandId: target.commandPaletteCommandId) {
@@ -8392,32 +7962,11 @@ struct ContentView: View {
             }
         }
         registry.register(commandId: "palette.toggleFullWidthTab") {
-            if let dockBrowserStore, let browserTarget {
-                if !dockBrowserStore.toggleDockFullWidthTab(
-                    panelId: browserTarget.panelId
-                ) {
-                    NSSound.beep()
-                }
-                return
-            }
             if !tabManager.toggleFocusedFullWidthTab() {
                 NSSound.beep()
             }
         }
         registry.register(commandId: "palette.equalizeSplits") {
-            if let dockBrowserStore {
-                if !dockBrowserStore.performShortcutCommand(
-                    .equalizeSplits
-                ) {
-#if DEBUG
-                    cmuxDebugLog(
-                        "palette.equalizeSplits result=noSplitOrFailed " +
-                            "dock=\(dockBrowserStore.workspaceId)"
-                    )
-#endif
-                }
-                return
-            }
             if let workspace = tabManager.selectedWorkspace, !tabManager.equalizeSplits(tabId: workspace.id) {
 #if DEBUG
                 cmuxDebugLog("palette.equalizeSplits result=noSplitOrFailed workspaceId=\(workspace.id)")
@@ -8425,10 +7974,8 @@ struct ContentView: View {
             }
         }
         registerPaneResizeHandlers(&registry) { observedWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
-        registerBrowserKeepPageActiveCommandHandler(&registry, performBrowserAction: performBrowserAction)
         registerShortcutParityCommandHandlers(
-            &registry,
-            performBrowserAction: performBrowserAction
+            &registry
         ) { observedWindow ?? NSApp.keyWindow ?? NSApp.mainWindow }
 
         for issue in cmuxConfigStore.configurationIssues {
@@ -8676,13 +8223,11 @@ struct ContentView: View {
         case .workspace(let workspaceId):
             terminalPanel = tabManager.tabs.first(where: { $0.id == workspaceId })?
                 .panels[target.panelId] as? TerminalPanel
-        case .workspaceDock, .windowDock:
-            let dock = AppDelegate.shared?.dock(
-                resolving: BrowserActionTarget(
-                    host: target.host,
-                    panelId: target.panelId
-                )
-            )
+        case .workspaceDock(let workspaceId):
+            let dock = tabManager.tabs.first(where: { $0.id == workspaceId })?._dockSplit
+            terminalPanel = dock?.panels[target.panelId] as? TerminalPanel
+        case .windowDock(let windowId):
+            let dock = AppDelegate.shared?.existingWindowDock(forWindowId: windowId)
             terminalPanel = dock?.panels[target.panelId] as? TerminalPanel
         }
         guard let terminalPanel else { return false }
@@ -8860,8 +8405,9 @@ struct ContentView: View {
                preferredWindow: observedWindow ?? NSApp.keyWindow ?? NSApp.mainWindow
            ) {
             guard let panelId = dock.focusedPanelId else { return nil }
+            let host: PanelHost = dock.scope == .global ? .windowDock(dock.workspaceId) : .workspaceDock(dock.workspaceId)
             return CommandPaletteRestoreFocusTarget(
-                host: app.panelHost(for: dock),
+                host: host,
                 panelId: panelId,
                 intent: intent
             )
@@ -9049,23 +8595,7 @@ struct ContentView: View {
     private func presentCommandPalette(initialQuery: String) {
         refreshCachedDefaultTerminalStatus(refreshSearchCorpusIfPresented: false)
         commandPaletteFocusRestoreCoordinator.clear()
-        let browserTarget = AppDelegate.shared?.focusedBrowserActionTarget(
-            preferredWindow: observedWindow ?? NSApp.keyWindow
-                ?? NSApp.mainWindow
-        )
-        commandPaletteBrowserActionTarget = browserTarget
-        if let browserTarget,
-           let browserPanel = AppDelegate.shared?.browserPanel(
-               resolving: browserTarget
-           ) {
-            commandPaletteRestoreFocusTarget =
-                CommandPaletteRestoreFocusTarget(
-                    host: browserTarget.host,
-                    panelId: browserTarget.panelId,
-                    intent: browserPanel.captureFocusIntent(
-                        in: observedWindow
-                    )
-                )
+        if false {
         } else if let panelContext = focusedPanelContext {
             commandPaletteRestoreFocusTarget = CommandPaletteRestoreFocusTarget(
                 workspaceId: panelContext.workspace.id,
@@ -9142,33 +8672,6 @@ struct ContentView: View {
             )
         }
 
-        guard let webView = BrowserWindowPortalRegistry.webViewAtWindowPoint(windowPoint, in: window) else {
-            return nil
-        }
-        if let app = AppDelegate.shared,
-           let browserPanel = app.browserPanel(owning: webView),
-           let target = app.browserActionTarget(for: browserPanel) {
-            return CommandPaletteRestoreFocusTarget(
-                host: target.host,
-                panelId: target.panelId,
-                intent: browserPanel.captureFocusIntent(in: window)
-            )
-        }
-        let selectedWorkspaceId = tabManager.selectedTabId
-        let orderedWorkspaces = tabManager.tabs.filter { $0.id == selectedWorkspaceId }
-            + tabManager.tabs.filter { $0.id != selectedWorkspaceId }
-        for workspace in orderedWorkspaces {
-            for (panelId, panel) in workspace.panels {
-                guard let browserPanel = panel as? BrowserPanel, browserPanel.webView === webView else {
-                    continue
-                }
-                return CommandPaletteRestoreFocusTarget(
-                    workspaceId: workspace.id,
-                    panelId: panelId,
-                    intent: panel.captureFocusIntent(in: window)
-                )
-            }
-        }
         return nil
     }
 
@@ -9214,7 +8717,6 @@ struct ContentView: View {
         isCommandPaletteSearchFocused = false
         isCommandPaletteRenameFocused = false
         commandPaletteRestoreFocusTarget = nil
-        commandPaletteBrowserActionTarget = nil
         commandPaletteSearchCorpus = []
         commandPaletteSearchCorpusByID = [:]
         commandPaletteSearchCommandsByID = [:]
@@ -9257,8 +8759,8 @@ struct ContentView: View {
             preferredWindow: observedWindow
         )
         let currentHost: PanelHost?
-        if let activeDock, let app = AppDelegate.shared {
-            currentHost = app.panelHost(for: activeDock)
+        if let activeDock {
+            currentHost = activeDock.scope == .global ? .windowDock(activeDock.workspaceId) : .workspaceDock(activeDock.workspaceId)
         } else {
             currentHost = tabManager.selectedTabId.map(PanelHost.workspace)
         }
@@ -9274,18 +8776,18 @@ struct ContentView: View {
                 return
             }
             targetPanelExists = workspace.panels[target.panelId] != nil
-        case .workspaceDock, .windowDock:
-            guard let dock = AppDelegate.shared?.dock(
-                resolving: BrowserActionTarget(
-                    host: target.host,
-                    panelId: target.panelId
-                )
-            ) else {
+        case .workspaceDock(let workspaceId):
+            guard let dock = tabManager.tabs.first(where: { $0.id == workspaceId })?._dockSplit else {
                 commandPaletteFocusRestoreCoordinator.clear()
                 return
             }
-            targetPanelExists = dock.isVisibleInUI
-                && dock.panels[target.panelId] != nil
+            targetPanelExists = dock.isVisibleInUI && dock.panels[target.panelId] != nil
+        case .windowDock(let windowId):
+            guard let dock = AppDelegate.shared?.existingWindowDock(forWindowId: windowId) else {
+                commandPaletteFocusRestoreCoordinator.clear()
+                return
+            }
+            targetPanelExists = dock.isVisibleInUI && dock.panels[target.panelId] != nil
         }
         guard !commandPaletteFocusRestoreCoordinator.clearIfTargetNoLongerMatchesCurrentFocus(
             currentHost: currentHost,
@@ -9310,17 +8812,13 @@ struct ContentView: View {
             )
             panel = tabManager.tabs.first(where: { $0.id == workspaceId })?
                 .panels[target.panelId]
-        case .workspaceDock, .windowDock:
-            let dock = AppDelegate.shared?.dock(
-                resolving: BrowserActionTarget(
-                    host: target.host,
-                    panelId: target.panelId
-                )
-            )
-            dock?.focusPanelFromDockInteraction(
-                target.panelId,
-                window: observedWindow
-            )
+        case .workspaceDock(let workspaceId):
+            let dock = tabManager.tabs.first(where: { $0.id == workspaceId })?._dockSplit
+            dock?.focusPanelFromDockInteraction(target.panelId, window: observedWindow)
+            panel = dock?.panels[target.panelId]
+        case .windowDock(let windowId):
+            let dock = AppDelegate.shared?.existingWindowDock(forWindowId: windowId)
+            dock?.focusPanelFromDockInteraction(target.panelId, window: observedWindow)
             panel = dock?.panels[target.panelId]
         }
         guard panel?.restoreFocusIntent(target.intent) == true else { return }
@@ -9338,12 +8836,6 @@ struct ContentView: View {
             return "terminal.findField"
         case .terminal(.textBoxInput):
             return "terminal.textBoxInput"
-        case .browser(.webView):
-            return "browser.webView"
-        case .browser(.addressBar):
-            return "browser.addressBar"
-        case .browser(.findField):
-            return "browser.findField"
         case .filePreview(.textEditor):
             return "filePreview.textEditor"
         case .filePreview(.pdfCanvas):
@@ -9629,27 +9121,6 @@ struct ContentView: View {
     }
 
     private func beginRenameTabFlow() {
-        if let browserTarget = commandPaletteBrowserActionTarget,
-           let dock = AppDelegate.shared?.dock(
-               resolving: browserTarget
-           ) {
-            guard let tabId = dock.surfaceId(
-                forPanelId: browserTarget.panelId
-            ), let tab = dock.bonsplitController.tab(tabId) else {
-                NSSound.beep()
-                return
-            }
-            startRenameFlow(
-                CommandPaletteRenameTarget(
-                    kind: .tab(
-                        workspaceId: dock.workspaceId,
-                        panelId: browserTarget.panelId
-                    ),
-                    currentName: tab.title
-                )
-            )
-            return
-        }
         guard let panelContext = focusedPanelContext else {
             NSSound.beep()
             return
@@ -9791,21 +9262,6 @@ struct ContentView: View {
         guard !pullRequests.isEmpty else { return false }
 
         var openedCount = 0
-        if BrowserLinkOpenSettings.openSidebarPullRequestLinksInCmuxBrowser() {
-            let externalNavigationHandler = BrowserExternalNavigationHandler()
-            for pullRequest in pullRequests {
-                let destination = externalNavigationHandler.sidebarLinkDestination(
-                    for: pullRequest.url, prefersEmbeddedBrowser: true
-                )
-                let openedEmbedded = destination == .embeddedBrowser
-                    && tabManager.openBrowser(url: pullRequest.url, insertAtEnd: true) != nil
-                if openedEmbedded || NSWorkspace.shared.open(pullRequest.url) {
-                    openedCount += 1
-                }
-            }
-            return openedCount > 0
-        }
-
         for pullRequest in pullRequests {
             if NSWorkspace.shared.open(pullRequest.url) {
                 openedCount += 1
@@ -11414,18 +10870,7 @@ struct VerticalTabsSidebar: View, Equatable {
             setSelectionToTabs: { selection = .tabs },
             snapshotProvider: { [snapshot = input.workspace] in snapshot }
         )
-        let openInBrowser: @MainActor (URL, Bool) -> Void = { [weak tabManager, workspaceId = tab.id] url, preferBrowser in
-            if BrowserExternalNavigationHandler()
-                .sidebarLinkDestination(for: url, prefersEmbeddedBrowser: preferBrowser) == .embeddedBrowser,
-               let tabManager,
-               tabManager.openBrowser(
-                   inWorkspace: workspaceId,
-                   url: url,
-                   preferSplitRight: true,
-                   insertAtEnd: true
-               ) != nil {
-                return
-            }
+        let openInBrowser: @MainActor (URL, Bool) -> Void = { url, _ in
             NSWorkspace.shared.open(url)
         }
         let rowActions = SidebarAppKitRowActions(
@@ -12428,16 +11873,6 @@ struct VerticalTabsSidebar: View, Equatable {
         opensInCmuxBrowser: Bool
     ) {
         selectWorkspaceRow(workspace, index: index, modifiers: NSEvent.modifierFlags)
-        if BrowserExternalNavigationHandler()
-            .sidebarLinkDestination(for: url, prefersEmbeddedBrowser: opensInCmuxBrowser) == .embeddedBrowser,
-           tabManager.openBrowser(
-               inWorkspace: workspace.id,
-               url: url,
-               preferSplitRight: true,
-               insertAtEnd: true
-           ) != nil {
-            return
-        }
         NSWorkspace.shared.open(url)
     }
 
@@ -13826,16 +13261,6 @@ struct TabItemView: View, Equatable {
                     CmuxSystemSymbolImage(magnified: "bell.slash.fill", pointSize: scaledFontSize(9), weight: .semibold, tint: activeSecondaryColor(0.8))
                         .safeHelp(String(localized: "sidebar.mutedWorkspace.tooltip", defaultValue: "Notifications muted for this workspace"))
                 }
-
-                // Chrome-style media-activity glyphs: a noisy or capturing
-                // background browser pane is surfaced on its workspace row,
-                // styled like the pin indicator. Audio is the must-have signal;
-                // mic/camera follow the macOS orange/green convention.
-                SidebarMediaActivityIndicators(
-                    mediaActivity: workspaceSnapshot.mediaActivity,
-                    symbolPointSize: scaledFontSize(9),
-                    audioColor: activeSecondaryColor(0.8)
-                )
 
                 let manualTaskStatusIndicator = SidebarWorkspaceManualTaskStatusIndicatorModel(
                     featureEnabled: todoControlsEnabled,

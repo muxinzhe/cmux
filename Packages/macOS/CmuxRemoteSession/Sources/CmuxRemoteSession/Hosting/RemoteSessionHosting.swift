@@ -17,7 +17,7 @@ public protocol RemoteSessionHosting: Sendable {
     /// Publish a daemon status snapshot (bootstrapping/ready/error/...).
     func publishDaemonStatus(_ status: WorkspaceRemoteDaemonStatus)
     /// Publish the shared local proxy endpoint, or `nil` when it goes away.
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?)
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?)
     /// Publish the detected remote listening ports, per tracked panel and as
     /// a merged sorted list.
     func publishPortsSnapshot(detectedByPanel: [UUID: [Int]], detected: [Int])

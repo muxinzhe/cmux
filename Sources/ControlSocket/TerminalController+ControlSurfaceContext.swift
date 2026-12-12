@@ -528,7 +528,7 @@ extension TerminalController: ControlSurfaceContext {
                 paneID: paneByPanelID[panel.id],
                 indexInPane: indexInPaneByPanelID[panel.id],
                 selectedInPane: selectedInPaneByPanelID[panel.id],
-                developerToolsVisible: (panel as? BrowserPanel)?.isDeveloperToolsVisible(),
+                developerToolsVisible: nil,
                 requestedWorkingDirectory: terminalPanel.flatMap {
                     v2NonEmptyString($0.requestedWorkingDirectory)
                 },

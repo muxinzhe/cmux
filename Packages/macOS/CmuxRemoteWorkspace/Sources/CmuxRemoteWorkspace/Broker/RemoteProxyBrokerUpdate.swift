@@ -8,7 +8,7 @@ public enum RemoteProxyBrokerUpdate: Equatable, Sendable {
     /// The shared tunnel for the transport is starting (or restarting).
     case connecting
     /// The tunnel is up and reachable at `endpoint`.
-    case ready(BrowserProxyEndpoint)
+    case ready(RemoteProxyEndpoint)
     /// The tunnel failed; `detail` carries the user-facing failure text
     /// including the retry suffix.
     case error(String)

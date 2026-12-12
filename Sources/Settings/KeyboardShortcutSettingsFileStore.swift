@@ -86,11 +86,6 @@ final class CmuxSettingsFileStore {
         isUserDefaultsKeyForcedByProfile: @escaping (String) -> Bool = { key in
             let policy = ManagedDevicePolicy()
             if key == SocketControlSettings.appStorageKey && policy.isForced(.socketControlMode) { return true }
-            if key == BrowserURLAllowlistPolicy.userDefaultsKey {
-                return policy.isBrowserURLAllowlistLocked(
-                    userDefaultsKey: BrowserURLAllowlistPolicy.userDefaultsKey
-                )
-            }
             return policy.isKeyForcedInAppDomain(key)
         },
         onWatchedFileReload: @escaping @MainActor @Sendable (String) -> Void = { _ in },
@@ -970,49 +965,7 @@ final class CmuxSettingsFileStore {
         sourcePath: String,
         snapshot: inout ResolvedSettingsSnapshot
     ) {
-        let browserSearchSettings = BrowserSearchSettingsStore()
-
-        if section.keys.contains("defaultZoomLevel") {
-            if let rawZoom = jsonDouble(section["defaultZoomLevel"]), rawZoom.isFinite {
-                snapshot.managedUserDefaults[BrowserZoomSettings.userDefaultsKey] = .double(
-                    BrowserZoomSettings().normalized(rawZoom)
-                )
-            } else {
-                logInvalid("browser.defaultZoomLevel", sourcePath: sourcePath)
-            }
-        }
-
-        if let raw = jsonString(section["defaultSearchEngine"]) {
-            guard let engine = BrowserSearchEngine(rawValue: raw) else {
-                logInvalid("browser.defaultSearchEngine", sourcePath: sourcePath)
-                return
-            }
-            snapshot.managedUserDefaults[BrowserSearchSettingsStore.searchEngineKey] = .string(engine.rawValue)
-        }
-        if let raw = jsonString(section["customSearchEngineName"]) {
-            snapshot.managedUserDefaults[BrowserSearchSettingsStore.customSearchEngineNameKey] = .string(
-                browserSearchSettings.normalizedCustomSearchEngineName(raw)
-                    ?? BrowserSearchSettingsStore.defaultCustomSearchEngineName
-            )
-        }
-        if let raw = jsonString(section["customSearchEngineURLTemplate"]) {
-            if browserSearchSettings.isValidSearchURLTemplate(raw) {
-                snapshot.managedUserDefaults[BrowserSearchSettingsStore.customSearchEngineURLTemplateKey] = .string(raw)
-            } else {
-                logInvalid("browser.customSearchEngineURLTemplate", sourcePath: sourcePath)
-            }
-        }
-        applyBooleanSettings(BrowserSettingsFileMapping.booleanSettings, from: section, sourcePath: sourcePath, snapshot: &snapshot)
-        applyStringSettings(BrowserSettingsFileMapping.stringSettings, from: section, snapshot: &snapshot)
-        if let raw = jsonString(section["theme"]) {
-            guard let mode = BrowserThemeMode(rawValue: raw) else {
-                logInvalid("browser.theme", sourcePath: sourcePath)
-                return
-            }
-            snapshot.managedUserDefaults[BrowserThemeSettings.modeKey] = .string(mode.rawValue)
-        }
-        _ = parseBrowserMemorySaverSettings(section, sourcePath: sourcePath, snapshot: &snapshot)
-        applyNormalizedStringArraySettings(BrowserSettingsFileMapping.stringArraySettings, from: section, sourcePath: sourcePath, snapshot: &snapshot)
+        // Built-in browser removed in cmuxlite; ignore legacy `browser` section.
     }
 
     private func parseWorkspaceGroupsSection(
@@ -1363,14 +1316,6 @@ final class CmuxSettingsFileStore {
             guard defaults.object(forKey: defaultsKey) != nil else { return .absent }
             return .double(defaults.double(forKey: defaultsKey))
         case .string, .nullableString:
-            // `browserExternalOpenPatterns` was persisted as an array by
-            // older releases. Preserve the raw array in the backup instead
-            // of routing it through the bounded runtime matcher; the catalog
-            // still decodes that array as a newline string when it is active.
-            if defaultsKey == BrowserExternalURLPolicy.userDefaultsKey,
-               let legacyArray = defaults.array(forKey: defaultsKey) as? [String] {
-                return .stringArray(legacyArray)
-            }
             guard let value = defaults.string(forKey: defaultsKey) else { return .absent }
             return .string(value)
         case .stringArray:

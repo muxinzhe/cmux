@@ -87,21 +87,6 @@ extension TerminalController {
         let focus = v2FocusAllowed(requested: requestedFocus)
 
         // A browser REPL session's tab is not closed, moved to another
-        // workspace or reloaded by another socket client
-        // (``browserReplTabRefusalMessage(_:)``); bulk closes skip it.
-        switch action {
-        case "move_to_new_workspace", "detach_to_workspace", "detach_to_new_workspace", "reload", "reload_tab":
-            if let message = browserReplTabRefusalMessage(panelId) {
-                return .bridged(.err(
-                    code: "denied",
-                    message: message,
-                    data: .object(["surface_id": .string(panelId.uuidString), "reason": .string("browser_repl_tab")])
-                ))
-            }
-        default:
-            break
-        }
-
         func finish(_ extras: ControlTabActionResolution.Extras) -> ControlTabActionResolution {
             .completed(ControlTabActionResolution.Outcome(
                 workspaceID: workspace.id,
@@ -129,7 +114,6 @@ extension TerminalController {
             let activeSurfaceIDs = tabIds.compactMap { tabId -> UUID? in
                 guard let targetPanelID = workspace.panelIdFromSurfaceId(tabId),
                       !workspace.isPanelPinned(targetPanelID),
-                      browserReplTabRefusalMessage(targetPanelID) == nil,
                       workspace.panelNeedsConfirmClose(panelId: targetPanelID) else { return nil }
                 return targetPanelID
             }
@@ -144,7 +128,6 @@ extension TerminalController {
                     skippedPinned += 1
                     continue
                 }
-                if browserReplTabRefusalMessage(panelId) != nil { continue }
                 if workspace.panels.count <= 1 {
                     break
                 }
@@ -215,33 +198,9 @@ extension TerminalController {
                 ))
             }
 
-        case "reload", "reload_tab":
-            guard let browserPanel = workspace.browserPanelForAutomation(panelId) else {
-                return .reloadNotBrowser
-            }
-            browserPanel.reload(dialogOwner: .automation)
-            return finish(.none)
-
-        case "duplicate", "duplicate_tab":
-            guard let browserPanel = workspace.browserPanelForAutomation(panelId) else {
-                return .duplicateNotBrowser
-            }
-            guard BrowserAvailabilitySettings.isEnabled() else {
-                return .browserDisabled(tabActionBrowserDisabledOutcome(
-                    rawURL: nil,
-                    url: browserPanel.currentURLForTabDuplication,
-                    tabManager: tabManager
-                ))
-            }
-
-            guard let newPanel = workspace.duplicateBrowserToRight(
-                panelId: panelId,
-                focus: focus,
-                creationPolicy: .automationPreload
-            ) else {
-                return .duplicateFailed
-            }
-            return finish(.created(newPanel.id))
+        case "reload", "reload_tab", "duplicate", "duplicate_tab",
+             "new_browser_right", "new_browser_to_right", "new_browser_tab_to_right":
+            return .unknownAction
 
         case "new_terminal_right", "new_terminal_to_right", "new_terminal_tab_to_right":
             guard let anchorTabId = workspace.surfaceIdFromPanelId(panelId),
@@ -268,36 +227,6 @@ extension TerminalController {
             case .failed, .noSpace:
                 return .createFailed
             }
-
-        case "new_browser_right", "new_browser_to_right", "new_browser_tab_to_right":
-            guard let anchorTabId = workspace.surfaceIdFromPanelId(panelId),
-                  let paneId = workspace.paneId(forPanelId: panelId) else {
-                return .tabPaneNotFound
-            }
-
-            let url = rawURL.flatMap { URL(string: $0) }
-            if let rawURL, url == nil {
-                return .invalidURL(rawURL: rawURL)
-            }
-            guard BrowserAvailabilitySettings.isEnabled() else {
-                return .browserDisabled(tabActionBrowserDisabledOutcome(
-                    rawURL: rawURL,
-                    url: url,
-                    tabManager: tabManager
-                ))
-            }
-
-            let targetIndex = insertionIndexToRight(anchorTabId: anchorTabId, inPane: paneId)
-            guard let newPanel = workspace.newBrowserSurface(
-                inPane: paneId,
-                url: url,
-                focus: focus,
-                creationPolicy: .automationPreload
-            ) else {
-                return .createFailed
-            }
-            _ = workspace.reorderSurface(panelId: newPanel.id, toIndex: targetIndex, focus: focus)
-            return finish(.created(newPanel.id))
 
         case "close_left", "close_to_left":
             guard let anchorTabId = workspace.surfaceIdFromPanelId(panelId),
@@ -357,25 +286,5 @@ extension TerminalController {
         }
         guard let wsId = tabManager.selectedTabId else { return nil }
         return tabManager.tabs.first(where: { $0.id == wsId })
-    }
-
-    /// The byte-faithful twin of `v2BrowserDisabledExternalOpenResult`, mapped
-    /// onto the shared ``ControlSurfaceBrowserDisabledOutcome``.
-    private func tabActionBrowserDisabledOutcome(
-        rawURL: String?,
-        url: URL?,
-        tabManager: TabManager?
-    ) -> ControlSurfaceBrowserDisabledOutcome {
-        if let rawURL, url == nil {
-            return .invalidURL(rawURL: rawURL)
-        }
-        guard let url else {
-            return .noURL
-        }
-        guard NSWorkspace.shared.open(url) else {
-            return .externalOpenFailed(url: url.absoluteString)
-        }
-        let windowId = v2ResolveWindowId(tabManager: tabManager)
-        return .openedExternally(windowID: windowId, url: url.absoluteString)
     }
 }

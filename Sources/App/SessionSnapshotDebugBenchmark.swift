@@ -111,7 +111,6 @@ enum SessionSnapshotDebugBenchmark {
                         terminals += 1
                         scrollbackChars += terminal.scrollback?.count ?? 0
                     }
-                    if panel.browser != nil { browsers += 1 }
                     if panel.markdown != nil { markdown += 1 }
                     if panel.gitBranch != nil { gitEntries += 1 }
                 }

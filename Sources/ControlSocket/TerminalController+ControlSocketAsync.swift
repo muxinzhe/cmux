@@ -147,22 +147,6 @@ extension TerminalController {
                 isV2: true,
                 params: authorizedRequest.params
             ) {
-                // REPL evaluations run for up to two minutes; they await
-                // the REPL thread and main-actor driver without holding a
-                // socket worker thread.
-                if Self.isBrowserReplMethod(authorizedRequest.method) {
-                    // In every socket access mode, also allowAll.
-                    guard SocketClientAuthorization().admitsMethod(
-                        authorizedRequest.method,
-                        peerHasSameUID: SocketCommandTaskPolicy.peerHasSameUID
-                    ) else {
-                        return self.v2Result(
-                            id: authorizedRequest.id?.foundationObject,
-                            .err(code: "access_denied", message: Self.browserReplOtherUserMessage, data: nil)
-                        )
-                    }
-                    return await self.v2BrowserReplResponse(request: authorizedRequest)
-                }
                 // Agent hook completions arrive in bursts. Process identity
                 // and argv/environment probes are synchronous kernel work, so
                 // collect them on the socket task before the narrow live
@@ -621,9 +605,6 @@ extension TerminalController {
             return v2Result(id: id, workspaceParamError)
         }
 
-        let diffViewerRegistration: DiffViewerSessionPreparation = method == "browser.open_split"
-            ? v2PrepareDiffViewerRegistration(params: bridgedParams)
-            : .notNeeded
         let outcome = try await v2MainAsync {
             let mainParams = request.params.mapValues(\.foundationObject)
             let mainID = request.id?.foundationObject
@@ -631,8 +612,7 @@ extension TerminalController {
                 request: request,
                 id: mainID,
                 method: method,
-                params: mainParams,
-                diffViewerRegistration: diffViewerRegistration
+                params: mainParams
             )
         }
         Task { @MainActor [weak self] in

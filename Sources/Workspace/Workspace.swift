@@ -503,7 +503,6 @@ extension Workspace {
         }
         let ttyName = surfaceTTYNames[panelId]
         let terminalSnapshot: SessionTerminalPanelSnapshot?
-        let browserSnapshot: SessionBrowserPanelSnapshot?
         let markdownSnapshot: SessionMarkdownPanelSnapshot?
         let filePreviewSnapshot: SessionFilePreviewPanelSnapshot?
         let rightSidebarToolSnapshot: SessionRightSidebarToolPanelSnapshot?; var customSidebarSnapshot: SessionCustomSidebarPanelSnapshot? = nil
@@ -613,49 +612,15 @@ extension Workspace {
                 claudeBackgroundViewer: nil,
                 restoreRecovery: nil
             )
-            browserSnapshot = nil
             markdownSnapshot = nil
             filePreviewSnapshot = nil
             rightSidebarToolSnapshot = nil
             projectSnapshot = nil
         case .browser:
-            terminalSnapshot = nil
-            if let browserPanel = panel as? BrowserPanel {
-                guard browserPanel.shouldPersistSessionSnapshot() else { return nil }
-                let historySnapshot = browserPanel.sessionNavigationHistorySnapshot()
-                let diffViewerComponents = browserPanel.diffViewerSessionComponents()
-                browserSnapshot = SessionBrowserPanelSnapshot(
-                    urlString: browserPanel.preferredURLStringForSessionSnapshot(),
-                    profileID: browserPanel.profileID,
-                    shouldRenderWebView: browserPanel.shouldRenderWebViewForSessionSnapshot(),
-                    pageZoom: Double(browserPanel.currentPageZoomFactor()),
-                    developerToolsVisible: browserPanel.isDeveloperToolsVisible(),
-                    isMuted: browserPanel.isMuted,
-                    chromeVisibility: browserPanel.chromeVisibility,
-                    omnibarVisible: browserPanel.isOmnibarVisible,
-                    backHistoryURLStrings: historySnapshot.backHistoryURLStrings,
-                    forwardHistoryURLStrings: historySnapshot.forwardHistoryURLStrings,
-                    transparentBackground: browserPanel.sessionSnapshotTransparentBackground,
-                    diffViewerToken: diffViewerComponents?.token,
-                    diffViewerRequestPath: diffViewerComponents?.requestPath, cloudResource: browserPanel.cloudResourceForSession,
-                    interactionState: browserPanel.persistableInteractionStateForSessionSnapshot(), keepsPageActive: browserPanel.keepsPageActiveForSessionSnapshot,
-                    cloudTeamID: browserPanel.cloudTeamIDForSession
-                )
-            } else if let deferredPanel = panel as? DeferredBrowserPanel {
-                // A deferred panel already owns the exact persisted browser DTO;
-                // serializing it here keeps autosave lossless before first reveal.
-                browserSnapshot = deferredPanel.sessionPanelSnapshot.browser
-            } else {
-                return nil
-            }
-            markdownSnapshot = nil
-            filePreviewSnapshot = nil
-            rightSidebarToolSnapshot = nil
-            projectSnapshot = nil
+            return nil
         case .markdown:
             guard let markdownPanel = panel as? MarkdownPanel else { return nil }
             terminalSnapshot = nil
-            browserSnapshot = nil
             markdownSnapshot = SessionMarkdownPanelSnapshot(filePath: markdownPanel.filePath)
             filePreviewSnapshot = nil
             rightSidebarToolSnapshot = nil
@@ -663,7 +628,6 @@ extension Workspace {
         case .filePreview:
             guard let filePreviewPanel = panel as? FilePreviewPanel, filePreviewPanel.cloudPreviewLease == nil, filePreviewPanel.cloudPreviewRemotePath == nil else { return nil }
             terminalSnapshot = nil
-            browserSnapshot = nil
             markdownSnapshot = nil
             filePreviewSnapshot = SessionFilePreviewPanelSnapshot(filePath: filePreviewPanel.filePath)
             rightSidebarToolSnapshot = nil
@@ -671,7 +635,6 @@ extension Workspace {
         case .rightSidebarTool:
             guard let toolPanel = panel as? RightSidebarToolPanel else { return nil }
             terminalSnapshot = nil
-            browserSnapshot = nil
             markdownSnapshot = nil
             filePreviewSnapshot = nil
             rightSidebarToolSnapshot = SessionRightSidebarToolPanelSnapshot(mode: toolPanel.mode)
@@ -687,11 +650,11 @@ extension Workspace {
         case .workspaceTodo:
             return nil
         case .coderouterGuide:
-            terminalSnapshot = nil; browserSnapshot = nil; markdownSnapshot = nil; filePreviewSnapshot = nil
+            terminalSnapshot = nil; markdownSnapshot = nil; filePreviewSnapshot = nil
             rightSidebarToolSnapshot = nil; projectSnapshot = nil
             coderouterGuideSnapshot = SessionCoderouterGuidePanelSnapshot()
         case .notifications:
-            terminalSnapshot = nil; browserSnapshot = nil; markdownSnapshot = nil; filePreviewSnapshot = nil
+            terminalSnapshot = nil; markdownSnapshot = nil; filePreviewSnapshot = nil
             rightSidebarToolSnapshot = nil; projectSnapshot = nil
             notificationsPanelSnapshot = SessionNotificationsPanelSnapshot()
         case .chief:
@@ -727,7 +690,6 @@ extension Workspace {
             listeningPorts: listeningPorts,
             ttyName: ttyName,
             terminal: terminalSnapshot,
-            browser: browserSnapshot,
             markdown: markdownSnapshot,
             filePreview: filePreviewSnapshot,
             rightSidebarTool: rightSidebarToolSnapshot,
@@ -1459,9 +1421,7 @@ extension Workspace {
         restoresDeviceProjection: Bool = false
     ) -> UUID? {
         guard !isRetiredFromOwningTabManager else { return nil }
-        var snapshot = snapshot
-        if let resource = cloudProjectionRecord?.resource, !resource.machine.isLocal { snapshot.browser?.cloudResource = resource }
-        _ = (restoresDeviceProjection, restorableAgentIndex)
+        _ = (restoresDeviceProjection, restorableAgentIndex, cloudProjectionRecord)
         let restoresUntrustedSavedDirectory = cloudVMBinding != nil ||
             (snapshot.directoryIsTrustedRemoteReport != true &&
                 (snapshot.directoryRequiresRemoteTrust == true ||
@@ -1679,54 +1639,7 @@ extension Workspace {
             )
             return terminalPanel.id
         case .browser:
-            if deferBrowserPanelsDuringSessionRestore,
-               snapshot.browser != nil,
-               (BrowserAvailabilitySettings.isEnabled() || !BrowserAvailabilitySettings.isManagedByPolicy) {
-                let restoredPanelId = panels[snapshot.id] == nil ? snapshot.id : UUID()
-                let deferredPanel = DeferredBrowserPanel(
-                    id: restoredPanelId,
-                    workspaceId: id,
-                    snapshot: snapshot
-                )
-                panels[restoredPanelId] = deferredPanel
-                guard let tabId = bonsplitController.createTab(
-                    title: snapshot.customTitle ?? snapshot.title ?? deferredPanel.displayTitle,
-                    hasCustomTitle: snapshot.customTitle != nil,
-                    icon: deferredPanel.displayIcon,
-                    kind: SurfaceKind.browser.rawValue,
-                    isDirty: false,
-                    showsNotificationBadge: snapshot.isManuallyUnread,
-                    isLoading: false,
-                    isAudioMuted: snapshot.browser?.isMuted ?? false,
-                    isPinned: snapshot.isPinned,
-                    inPane: paneId
-                ) else {
-                    panels.removeValue(forKey: restoredPanelId)
-                    return nil
-                }
-                bindSurface(tabId, toPanelId: restoredPanelId)
-                applySessionPanelMetadata(snapshot, toPanelId: restoredPanelId)
-                publishCmuxSurfaceCreated(
-                    restoredPanelId,
-                    paneId: paneId,
-                    kind: SurfaceKind.browser.rawValue,
-                    origin: "session_restore_deferred",
-                    focused: false
-                )
-                return restoredPanelId
-            }
-            guard let browserPanel = newBrowserSurface(
-                inPane: paneId,
-                url: nil,
-                focus: false,
-                preferredProfileID: snapshot.browser?.profileID,
-                creationPolicy: .restoration,
-                transparentBackground: snapshot.browser?.transparentBackground ?? false
-            ) else {
-                return nil
-            }
-            applySessionPanelMetadata(snapshot, toPanelId: browserPanel.id)
-            return browserPanel.id
+            return nil
         case .markdown:
             guard let filePath = snapshot.markdown?.filePath,
                   let markdownPanel = newMarkdownSurface(
@@ -1876,23 +1789,6 @@ extension Workspace {
         }
         syncRemotePortScanTTYs()
 
-        if let browserSnapshot = snapshot.browser,
-           let browserPanel = browserPanel(for: panelId) {
-            let pageZoom = CGFloat(max(0.25, min(5.0, browserSnapshot.pageZoom)))
-            if pageZoom.isFinite {
-                _ = browserPanel.setPageZoomFactor(pageZoom)
-            }
-
-            browserPanel.restoreSessionSnapshot(browserSnapshot)
-            syncBrowserAudioMuteStateForPanel(panelId, browserPanel: browserPanel)
-
-            if browserSnapshot.developerToolsVisible && BrowserAvailabilitySettings.isEnabled() {
-                _ = browserPanel.showDeveloperTools()
-                browserPanel.requestDeveloperToolsRefreshAfterNextAttach(reason: "session_restore")
-            } else {
-                _ = browserPanel.hideDeveloperTools()
-            }
-        }
     }
 
     private func restoreWorkspaceManualUnread(_ isManuallyUnread: Bool) {
@@ -2054,37 +1950,10 @@ extension Workspace {
     }
 
 }
-/// Lifted to `CmuxWebPreview.ClosedBrowserPanelRestoreSnapshot` (Workspace
-/// decomposition, Wave 3). This typealias keeps call sites byte-identical.
-typealias ClosedBrowserPanelRestoreSnapshot = CmuxWebPreview.ClosedBrowserPanelRestoreSnapshot
-
 /// Workspace represents a sidebar tab.
 /// Each workspace contains one BonsplitController that manages split panes and nested surfaces.
 final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHost {
     @MainActor var terminalGeometryTransition: TerminalWorkContext.Transition = .unknown
-    enum BrowserPanelCreationPolicy {
-        case userInitiated
-        case automationPreload
-        case restoration
-        /// Config-driven layout application (`cmux.json` layouts, saved
-        /// layouts, `cmux layout`). Unlike `.restoration`, applying a layout
-        /// is a creation request, not the return of a pane the user already
-        /// had, so it honors the browser-disabled gate.
-        case layoutApplication
-
-        /// Whether this creation path may build a browser panel while the
-        /// user-level gate says the browser is disabled. Session restore may
-        /// (it re-materializes pre-existing panes); an MDM-managed disable is
-        /// checked separately and refuses every path.
-        var permitsCreationWhenBrowserDisabled: Bool {
-            self == .restoration
-        }
-
-        var preloadsInitialNavigationInBackground: Bool {
-            self == .automationPreload
-        }
-    }
-
     static let terminalScrollBarHiddenDidChangeNotification = Notification.Name(
         "cmux.workspaceTerminalScrollBarHiddenDidChange"
     )
@@ -2239,16 +2108,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         let store = DockSplitStore(
             workspaceId: id,
             baseDirectoryProvider: { [weak self] in self?.currentDirectory },
-            remoteBrowserSettingsProvider: { [weak self] in
-                guard let self else { return .local }
-                return DockRemoteBrowserSettings(
-                    proxyEndpoint: self.remoteProxyEndpoint,
-                    bypassRemoteProxy: false,
-                    isRemoteWorkspace: self.isRemoteWorkspace,
-                    remoteWebsiteDataStoreIdentifier: self.isRemoteWorkspace ? self.id : nil,
-                    remoteStatus: self.browserRemoteWorkspaceStatusSnapshot()
-                )
-            },
             tabDragTransferRegistry: tabDragTransferRegistry,
             settings: settings,
             agentSessionAutoResumeDefaults: agentSessionAutoResumeDefaults,
@@ -2375,11 +2234,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// workspace lazily establish its own terminal on the next command.
     private var agentSessionPairedTerminalPanelIds: [UUID: UUID] = [:]
 
-    /// Aggregate media-device activity across every browser pane in this
-    /// workspace (audio / microphone / camera), surfaced to the sidebar
-    /// workspace row so a noisy or capturing background pane is discoverable.
-    private(set) var browserMediaActivity = BrowserMediaActivity()
-
     /// When true, suppresses auto-creation in didSplitPane (programmatic splits handle their own panels);
     /// stored in the split-layout sub-model.
     var isProgrammaticSplit: Bool {
@@ -2430,7 +2284,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     /// Callback used by TabManager to capture browser panels for closed-item restore.
-    var onClosedBrowserPanel: ((ClosedBrowserPanelRestoreSnapshot) -> Void)?
     weak var owningTabManager: TabManager?
 
     // Closing tabs mutates split layout immediately; terminal views handle their own AppKit
@@ -2703,7 +2556,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     @Published var remoteDetectedPorts: [Int] = []
     @Published var remoteForwardedPorts: [Int] = []
     @Published var remotePortConflicts: [Int] = []
-    @Published var remoteProxyEndpoint: BrowserProxyEndpoint?
+    @Published var remoteProxyEndpoint: RemoteProxyEndpoint?
     @Published var remoteHeartbeatCount: Int = 0
     @Published var remoteLastHeartbeatAt: Date?
     @Published var listeningPorts: [Int] = []
@@ -3675,61 +3528,11 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
 
         var initialTabId: TabID?
-        if initialDetachedSurface == nil,
-           initialSurface == .browser,
-           !BrowserAvailabilitySettings.isEnabled(),
-           let externalFallbackURL = initialBrowserURL {
-            // Browser disabled (user setting or MDM policy): a URL-carrying
-            // request must still reach the user's default browser. Only the
-            // blank browser pane silently degrades to the terminal below.
-            NSWorkspace.shared.open(externalFallbackURL)
-        }
         if let initialDetachedSurface {
             if let initialPaneId = bonsplitController.allPaneIds.first,
                attachDetachedSurface(initialDetachedSurface, inPane: initialPaneId, focus: false) != nil {
                 initialTabId = surfaceIdFromPanelId(initialDetachedSurface.panelId)
             }
-        } else if initialSurface == .browser, BrowserAvailabilitySettings.isEnabled() {
-            // Create the initial browser panel in its default new-tab state.
-            // When the browser is disabled (user setting or MDM policy) this
-            // branch is skipped and the workspace boots with a terminal; a
-            // URL-carrying request opens externally (see the fallback above
-            // the chain).
-            // Mirrors the minimal terminal branch below plus the browser panel
-            // wiring `attachDetachedSurface` performs for reattached panels.
-            let browserPanel = BrowserPanel(
-                workspaceId: self.id,
-                profileID: resolvedNewBrowserProfileID(),
-                initialURL: initialBrowserURL,
-                chromeVisibility: BrowserChromeVisibility(
-                    omnibarVisible: initialBrowserOmnibarVisible
-                ),
-                transparentBackground: initialBrowserTransparentBackground
-            )
-            configureBrowserPanel(browserPanel)
-            panels[browserPanel.id] = browserPanel
-            panelTitles[browserPanel.id] = browserPanel.displayTitle
-            // Land the first activation in the address bar so a URL can be
-            // typed immediately; BrowserPanelView consumes the pending request
-            // when the surface first appears.
-            if initialBrowserOmnibarVisible {
-                _ = browserPanel.requestAddressBarFocus(selectionIntent: .selectAll)
-            }
-
-            if let tabId = bonsplitController.createTab(
-                title: browserPanel.displayTitle,
-                icon: browserPanel.displayIcon,
-                kind: SurfaceKind.browser.rawValue,
-                isDirty: browserPanel.isDirty,
-                isLoading: browserPanel.isLoading,
-                isAudioMuted: browserPanel.isMuted,
-                isAudioPlaying: browserPanel.isPlayingAudio,
-                isPinned: false
-            ) {
-                bindSurface(tabId, toPanelId: browserPanel.id)
-                initialTabId = tabId
-            }
-            installBrowserPanelSubscription(browserPanel)
         } else {
             // Create initial terminal panel
             let terminalPanel = TerminalPanel(
@@ -3861,20 +3664,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 self.reapplySurfaceTabBarButtonsForFeatureFlags()
             }
         }
-        // `BrowserAvailabilityMonitor` owns watching the gate's several
-        // entrypoints and broadcasts only a real transition, so the tab bar
-        // rebuilds on an actual availability change rather than on every
-        // unrelated defaults write.
-        browserAvailabilityObserver = NotificationCenter.default.addObserver(
-            forName: BrowserAvailabilityMonitor.didChangeNotification,
-            object: nil,
-            queue: .main
-        ) { [weak self] _ in
-            Task { @MainActor [weak self] in
-                guard let self, !self.isRetiredFromOwningTabManager else { return }
-                self.reapplySurfaceTabBarButtonsForFeatureFlags()
-            }
-        }
     }
 
     private(set) var sharedLiveAgentIndexObserver: NSObjectProtocol?
@@ -3957,9 +3746,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         case .mobileConnect: return CmuxFeatureFlags.shared.isMobileConnectButtonEnabled
         case .newSimulator: return CmuxFeatureFlags.shared.isSimulatorEnabled
         case .newBrowser:
-            return BrowserAvailabilitySettings.offersBrowserAffordance(
-                isEnabled: BrowserAvailabilitySettings.isEnabled()
-            )
+            return false
         default: return true
         }
     }
@@ -4120,7 +3907,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// Bonsplit pane-close does not emit per-tab didClose callbacks.
     private var pendingPaneClosePanelIds: [UUID: [UUID]] = [:]
     private var pendingPaneCloseHistoryEntries: [UUID: [ClosedPanelHistoryEntry]] = [:]
-    private var pendingClosedBrowserRestoreSnapshots: [TabID: ClosedBrowserPanelRestoreSnapshot] = [:]
     /// Re-entrancy guard for the tab-selection apply loop; stored in the
     /// surface-registry sub-model.
     private var isApplyingTabSelection: Bool {
@@ -4303,151 +4089,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
     }
 
-    private func configureBrowserPanel(_ browserPanel: BrowserPanel) {
-        browserPanel.webViewDidRequestClose = { [weak self, weak browserPanel] in
-            guard let self, let browserPanel else { return }
-            guard self.panels[browserPanel.id] is BrowserPanel else { return }
-#if DEBUG
-            cmuxDebugLog(
-                "browser.close.requestedByPage ws=\(self.id.uuidString.prefix(5)) " +
-                "panel=\(browserPanel.id.uuidString.prefix(5))"
-            )
-#endif
-            _ = self.closePanel(browserPanel.id, force: true)
-        }
-        browserPanel.openAppLinkInBrowserSplit = { [weak self, weak browserPanel] url in
-            guard let self, let browserPanel else { return false }
-            return self.openAppLinkInBrowserSplit(url, from: browserPanel)
-        }
-    }
-
-    private func openAppLinkInBrowserSplit(_ destinationURL: URL, from sourcePanel: BrowserPanel) -> Bool {
-        _ = (destinationURL, sourcePanel)
-        return false
-    }
-
-    /// Folds the media-device state of every browser pane into a single
-    /// workspace-level summary.
-    private func currentBrowserMediaActivity(
-        panels sourcePanels: [UUID: any Panel]? = nil
-    ) -> BrowserMediaActivity {
-        BrowserMediaActivity.aggregating(
-            (sourcePanels ?? panels).values.compactMap { ($0 as? BrowserPanel)?.mediaActivity }
-        )
-    }
-
-    private func setBrowserMediaActivity(
-        _ activity: BrowserMediaActivity,
-        invalidateSidebarObservation: Bool
-    ) {
-        guard browserMediaActivity != activity else { return }
-        browserMediaActivity = activity
-        if invalidateSidebarObservation {
-            sidebarMetadata.invalidateWorkspaceObservation()
-        }
-    }
-
-    private func refreshBrowserMediaActivity(invalidateSidebarObservation: Bool = true) {
-        setBrowserMediaActivity(
-            currentBrowserMediaActivity(),
-            invalidateSidebarObservation: invalidateSidebarObservation
-        )
-    }
-
-    private func handleBrowserMediaActivityChanged(_ browserPanel: BrowserPanel) {
-        syncBrowserAudioPlayingStateForPanel(browserPanel.id, browserPanel: browserPanel)
-        refreshBrowserMediaActivity()
-    }
-
-    private func installBrowserPanelSubscription(_ browserPanel: BrowserPanel) {
-        let browserTabState = Publishers.CombineLatest4(
-            browserPanel.$pageTitle.removeDuplicates(), browserPanel.$currentURL.removeDuplicates(),
-            browserPanel.$isLoading.removeDuplicates(), browserPanel.$faviconPNGData.removeDuplicates(by: { $0 == $1 })
-        )
-        let subscription = browserTabState
-        .combineLatest(browserPanel.$isMuted.removeDuplicates())
-        .receive(on: DispatchQueue.main)
-        .sink { [weak self, weak browserPanel] output in
-            let ((_, _, isLoading, favicon), isMuted) = output
-            guard let self = self,
-                  let browserPanel = browserPanel,
-                  let tabId = self.surfaceIdFromPanelId(browserPanel.id) else { return }
-            self.publishBrowserOpenTabSuggestion(for: browserPanel)
-            guard let existing = self.bonsplitController.tab(tabId) else { return }
-            let nextTitle = browserPanel.displayTitle
-            if self.panelTitles[browserPanel.id] != nextTitle {
-                self.panelTitles[browserPanel.id] = nextTitle
-            }
-            let resolvedTitle = self.resolvedPanelTitle(panelId: browserPanel.id, fallback: nextTitle)
-            let titleUpdate: String? = existing.title == resolvedTitle ? nil : resolvedTitle
-            let faviconUpdate: Data?? = existing.iconImageData == favicon ? nil : .some(favicon)
-            let loadingUpdate: Bool? = existing.isLoading == isLoading ? nil : isLoading
-            let mutedUpdate: Bool? = existing.isAudioMuted == isMuted ? nil : isMuted
-            guard titleUpdate != nil || faviconUpdate != nil || loadingUpdate != nil || mutedUpdate != nil else { return }
-            self.bonsplitController.updateTab(
-                tabId,
-                title: titleUpdate,
-                iconImageData: faviconUpdate,
-                hasCustomTitle: self.panelCustomTitles[browserPanel.id] != nil,
-                isLoading: loadingUpdate,
-                isAudioMuted: mutedUpdate
-            )
-        }
-        panelSubscriptions[browserPanel.id] = subscription
-        browserPanel.onMediaActivityChanged = { [weak self, weak browserPanel] _ in
-            guard let self, let browserPanel else { return }
-            self.handleBrowserMediaActivityChanged(browserPanel)
-        }
-        handleBrowserMediaActivityChanged(browserPanel)
-        publishBrowserOpenTabSuggestion(for: browserPanel)
-        setPreferredBrowserProfileID(browserPanel.profileID)
-    }
-
-    func syncBrowserAudioMuteStateForPanel(_ panelId: UUID, browserPanel: BrowserPanel? = nil) {
-        guard let browserPanel = browserPanel ?? self.browserPanel(for: panelId),
-              let tabId = surfaceIdFromPanelId(panelId),
-              let tab = bonsplitController.tab(tabId),
-              tab.isAudioMuted != browserPanel.isMuted else { return }
-        bonsplitController.updateTab(tabId, isAudioMuted: browserPanel.isMuted)
-    }
-
-    private func syncBrowserAudioPlayingStateForPanel(_ panelId: UUID, browserPanel: BrowserPanel? = nil) {
-        guard let browserPanel = browserPanel ?? self.browserPanel(for: panelId),
-              let tabId = surfaceIdFromPanelId(panelId),
-              let tab = bonsplitController.tab(tabId),
-              tab.isAudioPlaying != browserPanel.isPlayingAudio else { return }
-        bonsplitController.updateTab(tabId, isAudioPlaying: browserPanel.isPlayingAudio)
-    }
-
-    func setPreferredBrowserProfileID(_ profileID: UUID?) {
-        guard let profileID else {
-            preferredBrowserProfileID = nil
-            return
-        }
-        guard BrowserProfileStore.shared.profileDefinition(id: profileID) != nil else { return }
-        preferredBrowserProfileID = profileID
-    }
-
-    private func resolvedNewBrowserProfileID(
-        preferredProfileID: UUID? = nil,
-        sourcePanelId: UUID? = nil
-    ) -> UUID {
-        if let preferredProfileID,
-           BrowserProfileStore.shared.profileDefinition(id: preferredProfileID) != nil {
-            return preferredProfileID
-        }
-        if let sourcePanelId,
-           let sourceBrowserPanel = browserPanel(for: sourcePanelId),
-           BrowserProfileStore.shared.profileDefinition(id: sourceBrowserPanel.profileID) != nil {
-            return sourceBrowserPanel.profileID
-        }
-        if let preferredBrowserProfileID,
-           BrowserProfileStore.shared.profileDefinition(id: preferredBrowserProfileID) != nil {
-            return preferredBrowserProfileID
-        }
-        return BrowserProfileStore.shared.effectiveLastUsedProfileID
-    }
-
     private func installMarkdownPanelSubscription(_ markdownPanel: MarkdownPanel) {
         let subscription = Publishers.CombineLatest(
             markdownPanel.$displayTitle.removeDuplicates(),
@@ -4477,12 +4118,10 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         panelSubscriptions[markdownPanel.id] = subscription
     }
 
-    /// Resolves the workspace tab currently owned by a file-preview panel.
     func filePreviewTabId(forPanelId panelId: UUID) -> TabID? {
         surfaceIdFromPanelId(panelId)
     }
 
-    /// Preserves workspace custom-title policy while refreshing panel metadata.
     func filePreviewTabTitlePresentation(
         for metadata: FilePreviewTabMetadata,
         panelId: UUID,
@@ -4497,29 +4136,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         )
     }
 
-    func discardBrowserPanelSubscription(panelId _: UUID, panel: (any Panel)?) {
-        guard let browserPanel = panel as? BrowserPanel else { return }
-        browserPanel.onMediaActivityChanged = nil
-    }
-
-    private func browserRemoteWorkspaceStatusSnapshot() -> BrowserRemoteWorkspaceStatus? {
-        guard let target = remoteDisplayTarget else { return nil }
-        return BrowserRemoteWorkspaceStatus(
-            target: target,
-            connectionState: remoteConnectionState,
-            heartbeatCount: remoteHeartbeatCount,
-            lastHeartbeatAt: remoteLastHeartbeatAt
-        )
-    }
-
-    func applyBrowserRemoteWorkspaceStatusToPanels() {
-        let snapshot = browserRemoteWorkspaceStatusSnapshot()
-        for panel in panels.values { (panel as? BrowserPanel)?.setRemoteWorkspaceStatus(snapshot) }
-        _dockSplit?.applyRemoteWorkspaceStatus(snapshot)
-    }
-
-    // MARK: - Panel Access
-
     func panel(for surfaceId: TabID) -> (any Panel)? {
         guard let panelId = panelIdFromSurfaceId(surfaceId) else { return nil }
         return panels[panelId]
@@ -4527,136 +4143,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
     func terminalPanel(for panelId: UUID) -> TerminalPanel? {
         panels[panelId] as? TerminalPanel
-    }
-
-    func browserPanel(for panelId: UUID) -> BrowserPanel? {
-        panels[panelId] as? BrowserPanel
-    }
-
-    /// Requests browser materialization from the owning workspace.
-    ///
-    /// The caller supplies the host's visibility snapshot; the workspace remains
-    /// the only owner allowed to replace a deferred panel in its Bonsplit registry.
-    @discardableResult
-    func requestDeferredBrowserMaterialization(
-        panelId: UUID,
-        isVisibleInUI: Bool,
-        reason: String = "browser.deferred.request"
-    ) -> Bool {
-        guard let deferredPanel = panels[panelId] as? DeferredBrowserPanel else {
-            return panels[panelId] is BrowserPanel
-        }
-        guard isVisibleInUI else { return false }
-        guard sessionRestoreLayoutSuppressionDepth == 0 else {
-            sessionRestoreLayoutFollowUpRequested = true
-            return false
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "session.restore.browser.materialize.request workspace=\(id.uuidString.prefix(8)) " +
-                "panel=\(panelId.uuidString.prefix(8)) reason=\(reason)"
-        )
-#endif
-        return materializeDeferredBrowserPanel(deferredPanel) != nil
-    }
-
-    /// The live browser a browser automation command drives.
-    ///
-    /// A browser that session restore kept as a placeholder is materialized in
-    /// place, in the background: selection and focus stay where they are
-    /// (socket focus policy), and the panel keeps its ID. Returns nil when the
-    /// panel is not a browser, or while restore is still assembling layout.
-    func browserPanelForAutomation(_ panelId: UUID) -> BrowserPanel? {
-        if let browserPanel = panels[panelId] as? BrowserPanel { return browserPanel }
-        guard let deferredPanel = panels[panelId] as? DeferredBrowserPanel,
-              sessionRestoreLayoutSuppressionDepth == 0 else {
-            return nil
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "session.restore.browser.materialize.request workspace=\(id.uuidString.prefix(8)) " +
-                "panel=\(panelId.uuidString.prefix(8)) reason=automation"
-        )
-#endif
-        return materializeDeferredBrowserPanel(deferredPanel)
-    }
-
-    /// Returns the current panel after materializing a deferred browser when needed.
-    ///
-    /// Materialization replaces the registry object while preserving its panel ID, so
-    /// callers that continue a focus or activation transaction must use the returned value.
-    private func materializedPanel(
-        _ panel: any Panel,
-        panelId: UUID,
-        reason: String
-    ) -> any Panel {
-        guard panel is DeferredBrowserPanel else { return panel }
-        _ = requestDeferredBrowserMaterialization(
-            panelId: panelId,
-            isVisibleInUI: true,
-            reason: reason
-        )
-        return panels[panelId] ?? panel
-    }
-
-    /// Replaces a restore placeholder with its WebKit-backed browser on first use.
-    ///
-    /// The Bonsplit tab and panel identity stay stable, so selection, closed-item
-    /// history, notifications, and durable links do not observe an intermediate
-    /// surface.  Only the expensive WebKit object is delayed.
-    @discardableResult
-    func materializeDeferredBrowserPanel(_ deferredPanel: DeferredBrowserPanel) -> BrowserPanel? {
-        guard panels[deferredPanel.id] === deferredPanel,
-              let browserSnapshot = deferredPanel.sessionPanelSnapshot.browser,
-              !isRetiredFromOwningTabManager else {
-            return panels[deferredPanel.id] as? BrowserPanel
-        }
-
-        let browserPanel = BrowserPanel(
-            id: deferredPanel.id,
-            workspaceId: id,
-            profileID: browserSnapshot.profileID,
-            initialURL: nil,
-            renderInitialNavigation: false,
-            chromeVisibility: browserSnapshot.chromeVisibility ?? .visible,
-            transparentBackground: browserSnapshot.transparentBackground ?? false,
-            proxyEndpoint: remoteProxyEndpoint,
-            isRemoteWorkspace: isRemoteWorkspace,
-            remoteWebsiteDataStoreIdentifier: isRemoteWorkspace ? id : nil
-        )
-        browserPanel.adoptStableSurfaceId(deferredPanel.stableSurfaceIdentity.id)
-        configureBrowserPanel(browserPanel)
-        panels[deferredPanel.id] = browserPanel
-        panelTitles[deferredPanel.id] = browserPanel.displayTitle
-        setPreferredBrowserProfileID(browserPanel.profileID)
-        browserPanel.setRemoteWorkspaceStatus(browserRemoteWorkspaceStatusSnapshot())
-
-        // Restore metadata only after the live panel is installed; this applies the
-        // persisted navigation/history state without touching a placeholder WebView.
-        applySessionPanelMetadata(
-            deferredPanel.sessionPanelSnapshot,
-            toPanelId: deferredPanel.id
-        )
-        installBrowserPanelSubscription(browserPanel)
-
-        if let tabId = surfaceIdFromPanelId(deferredPanel.id) {
-            bonsplitController.updateTab(
-                tabId,
-                icon: .some(browserPanel.displayIcon),
-                kind: .some(SurfaceKind.browser.rawValue),
-                isLoading: browserPanel.isLoading,
-                isAudioMuted: browserPanel.isMuted,
-                isAudioPlaying: browserPanel.isPlayingAudio
-            )
-        }
-
-#if DEBUG
-        cmuxDebugLog(
-            "session.restore.browser.materialize workspace=\(id.uuidString.prefix(8)) " +
-                "panel=\(deferredPanel.id.uuidString.prefix(8))"
-        )
-#endif
-        return browserPanel
     }
 
     func markdownPanel(for panelId: UUID) -> MarkdownPanel? {
@@ -5673,44 +5159,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         surfaceListeningPorts.removeAll()
         listeningPorts.removeAll()
         metadataBlocks.removeAll()
-        resetBrowserPanelsForContextChange(reason: reason)
-    }
-
-    func resetBrowserPanelsForContextChange(reason: String) {
-        let browserPanels = panels.values.compactMap { $0 as? BrowserPanel }
-        guard !browserPanels.isEmpty else { return }
-
-#if DEBUG
-        cmuxDebugLog(
-            "workspace.contextReset.browserPanels workspace=\(id.uuidString.prefix(5)) " +
-            "reason=\(reason) count=\(browserPanels.count)"
-        )
-#endif
-
-        for browserPanel in browserPanels {
-            browserPanel.resetForWorkspaceContextChange(reason: reason)
-            let nextTitle = browserPanel.displayTitle
-            _ = updatePanelTitle(panelId: browserPanel.id, title: nextTitle)
-
-            guard let tabId = surfaceIdFromPanelId(browserPanel.id),
-                  let existing = bonsplitController.tab(tabId) else {
-                continue
-            }
-
-            let faviconUpdate: Data?? = existing.iconImageData == nil ? nil : .some(nil)
-            let loadingUpdate: Bool? = existing.isLoading ? false : nil
-
-            guard faviconUpdate != nil || loadingUpdate != nil else {
-                continue
-            }
-
-            bonsplitController.updateTab(
-                tabId,
-                iconImageData: faviconUpdate,
-                hasCustomTitle: panelCustomTitles[browserPanel.id] != nil,
-                isLoading: loadingUpdate
-            )
-        }
     }
 
     func pruneSurfaceMetadata(validSurfaceIds: Set<UUID>) {
@@ -6190,7 +5638,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             remoteConnectionDetail =
                 RemoteSessionStrings.appLocalized
                 .controlMasterOwnershipUnavailable
-            applyBrowserRemoteWorkspaceStatusToPanels()
             postRemoteConnectionPresentationDidChange()
             TerminalController.shared
                 .notifyRemotePTYControllerAvailabilityChanged()
@@ -6264,7 +5711,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             requestSSHControlMasterCleanupIfNeeded(configuration: previousConfiguration)
         }
         applyRemoteProxyEndpointUpdate(nil)
-        applyBrowserRemoteWorkspaceStatusToPanels()
         let foregroundAuthenticationWasReady = foregroundAuthToken.map {
             guard case .readyBeforeConfiguration(let token, _) =
                 remoteForegroundAuthenticationPhase else {
@@ -6278,7 +5724,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
            configuration.daemonWebSocketEndpoint == nil {
             remoteControllerConnectionState = .connected
             remoteConnectionState = .connected
-            applyBrowserRemoteWorkspaceStatusToPanels()
             postRemoteConnectionPresentationDidChange()
             enqueueRemoteSessionTransition(
                 targetConfiguration: configuration,
@@ -6293,7 +5738,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 foregroundAuthToken == nil ? .disconnected : .connecting
             remoteControllerConnectionState = initialState
             remoteConnectionState = initialState
-            applyBrowserRemoteWorkspaceStatusToPanels()
             postRemoteConnectionPresentationDidChange()
             enqueueRemoteSessionTransition(
                 targetConfiguration: configuration,
@@ -6304,7 +5748,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
         remoteControllerConnectionState = .connecting
         remoteConnectionState = .connecting
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
         enqueueRemoteSessionTransition(
             targetConfiguration: configuration,
@@ -6382,7 +5825,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             skipControlMasterCleanupAfterDetachedRemoteTransfer = false
         }
         applyRemoteProxyEndpointUpdate(nil)
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
         recomputeListeningPorts()
         notifyPresentedCurrentDirectoryChanged(from: previousPresentedDirectory, force: clearedRemoteDirectoryTrust)
@@ -6926,7 +6368,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     func refreshPersistentPTYFailurePresentation(previousDirectory: String?, removedTrustedDirectory: Bool) {
-        applyBrowserRemoteWorkspaceStatusToPanels()
         notifyPresentedCurrentDirectoryChanged(from: previousDirectory, force: removedTrustedDirectory)
     }
 
@@ -6935,8 +6376,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         if remoteConfiguration?.preserveAfterTerminalExit == true {
             return
         }
-        let hasBrowserPanels = panels.values.contains { $0 is BrowserPanel }
-        if !hasBrowserPanels {
+        if true {
             if remoteConnectionState == .error ||
                 remoteDaemonStatus.state == .error ||
                 remoteConnectionState == .connecting ||
@@ -7281,7 +6721,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             _ = reattachPersistentRemotePTYPanels()
             drainPendingRemotePTYSessionCleanups()
         }
-        applyBrowserRemoteWorkspaceStatusToPanels()
 
         if suppressProxyOnlySidebarError {
             clearProxyOnlyRemoteSidebarArtifacts()
@@ -7373,7 +6812,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
     func applyRemoteDaemonStatusUpdate(_ status: WorkspaceRemoteDaemonStatus, target: String) {
         remoteDaemonStatus = status
-        applyBrowserRemoteWorkspaceStatusToPanels()
         guard status.state == .error else {
             remoteLastDaemonErrorFingerprint = nil
             if status.state == .ready {
@@ -7396,19 +6834,13 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         )
     }
 
-    func applyRemoteProxyEndpointUpdate(_ endpoint: BrowserProxyEndpoint?) {
+    func applyRemoteProxyEndpointUpdate(_ endpoint: RemoteProxyEndpoint?) {
         remoteProxyEndpoint = endpoint
-        for panel in panels.values {
-            (panel as? BrowserPanel)?.setRemoteProxyEndpoint(endpoint)
-        }
-        _dockSplit?.applyRemoteProxyEndpointUpdate(endpoint)
-        applyBrowserRemoteWorkspaceStatusToPanels()
     }
 
     func applyRemoteHeartbeatUpdate(count: Int, lastSeenAt: Date?) {
         remoteHeartbeatCount = max(0, count)
         remoteLastHeartbeatAt = lastSeenAt
-        applyBrowserRemoteWorkspaceStatusToPanels()
     }
 
     func applyRemoteDetectedSurfacePortsSnapshot(
@@ -8533,285 +7965,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         return command
     }
 
-    /// Create a new browser panel split
-    @discardableResult
-    func newBrowserSplit(
-        from panelId: UUID,
-        orientation: SplitOrientation,
-        insertFirst: Bool = false,
-        url: URL? = nil,
-        initialRequest: URLRequest? = nil,
-        preferredProfileID: UUID? = nil,
-        focus: Bool = true,
-        creationPolicy: BrowserPanelCreationPolicy = .userInitiated,
-        allowsExternalBrowserFallback: Bool = true,
-        chromeVisibility: BrowserChromeVisibility = .visible,
-        transparentBackground: Bool = false,
-        bypassRemoteProxy: Bool = false,
-        initialDividerPosition: CGFloat? = nil,
-        websiteDataStore: WKWebsiteDataStore? = nil
-    ) -> BrowserPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-
-        let requestedBrowserURL = initialRequest?.url ?? url
-        let browserEnabled: Bool = {
-#if DEBUG
-            // Tests that inspect the construction boundary must exercise the
-            // split-space preflight, independent of the user's browser toggle.
-            if debugBrowserSplitPanelConstructionProbe != nil { return true }
-#endif
-            return BrowserAvailabilitySettings.isEnabled()
-        }()
-        let isDiffViewerURL = requestedBrowserURL?.scheme?.caseInsensitiveCompare(CmuxDiffViewerURLSchemeHandler.scheme) == .orderedSame
-        // Under an MDM-managed disable no path may create a browser panel,
-        // including session restore (mirrors the Dock restore behavior).
-        let creationPermittedWhileDisabled = isDiffViewerURL
-            || (creationPolicy.permitsCreationWhenBrowserDisabled
-                && !BrowserAvailabilitySettings.isManagedByPolicy)
-        guard browserEnabled || creationPermittedWhileDisabled else {
-            let hasCloudMachineBinding = cloudVMBinding.map {
-                SurfaceMachineID(rawValue: $0.vmID).cloudMachineID != nil
-            } ?? false
-            if !hasCloudMachineBinding, allowsExternalBrowserFallback,
-               let externalURL = externalBrowserFallbackURL(
-                url: url,
-                initialRequest: initialRequest
-            ) {
-                _ = NSWorkspace.shared.open(externalURL)
-            }
-            return nil
-        }
-
-        // Find the pane containing the source panel
-        guard let sourceTabId = surfaceIdFromPanelId(panelId) else { return nil }
-        var sourcePaneId: PaneID?
-        for paneId in bonsplitController.allPaneIds {
-            let tabs = bonsplitController.tabs(inPane: paneId)
-            if tabs.contains(where: { $0.id == sourceTabId }) {
-                sourcePaneId = paneId
-                break
-            }
-        }
-
-        guard let paneId = sourcePaneId,
-              admitsSplitSpacePreflight(
-                  splitting: paneId,
-                  orientation: orientation,
-                  dividerPosition: initialDividerPosition
-              ) else { return nil }
-
-#if DEBUG
-        debugBrowserSplitPanelConstructionProbe?(initialRequest?.url ?? url)
-#endif
-        let browserPanel = BrowserPanel(
-            workspaceId: id,
-            profileID: resolvedNewBrowserProfileID(
-                preferredProfileID: preferredProfileID,
-                sourcePanelId: panelId
-            ),
-            initialURL: url,
-            initialRequest: initialRequest,
-            renderInitialNavigation: browserEnabled || creationPolicy != .restoration,
-            preloadInitialNavigationInBackground: creationPolicy.preloadsInitialNavigationInBackground,
-            chromeVisibility: chromeVisibility,
-            transparentBackground: transparentBackground,
-            proxyEndpoint: remoteProxyEndpoint,
-            bypassRemoteProxy: bypassRemoteProxy,
-            isRemoteWorkspace: isRemoteWorkspace,
-            remoteWebsiteDataStoreIdentifier: isRemoteWorkspace && !bypassRemoteProxy ? id : nil,
-            websiteDataStore: websiteDataStore
-        )
-        configureBrowserPanel(browserPanel)
-        panels[browserPanel.id] = browserPanel
-        panelTitles[browserPanel.id] = browserPanel.displayTitle
-
-        // Pre-generate the bonsplit tab ID so the mapping exists before the split lands.
-        let newTab = Bonsplit.Tab(
-            title: browserPanel.displayTitle,
-            icon: browserPanel.displayIcon,
-            kind: SurfaceKind.browser.rawValue,
-            isDirty: browserPanel.isDirty,
-            isLoading: browserPanel.isLoading,
-            isAudioMuted: browserPanel.isMuted,
-            isAudioPlaying: browserPanel.isPlayingAudio,
-            isPinned: false
-        )
-        bindSurface(newTab.id, toPanelId: browserPanel.id)
-        let previousFocusedPanelId = focusedPanelId
-
-        // Create the split with the browser tab already present.
-        // Mark this split as programmatic so didSplitPane doesn't auto-create a terminal.
-        isProgrammaticSplit = true
-        defer { isProgrammaticSplit = false }
-        guard let newPaneId = withSplitSpaceDividerPosition(initialDividerPosition, {
-            bonsplitController.splitPane(
-                paneId,
-                orientation: orientation,
-                withTab: newTab,
-                insertFirst: insertFirst,
-                initialDividerPosition: initialDividerPosition
-            )
-        }) else {
-            removeSurfaceMapping(forSurfaceId: newTab.id)
-            panels.removeValue(forKey: browserPanel.id)
-            panelTitles.removeValue(forKey: browserPanel.id)
-            browserPanel.close()
-            return nil
-        }
-        setPreferredBrowserProfileID(browserPanel.profileID)
-        publishCmuxSplitCreated(newPaneId, sourcePaneId: paneId, orientation: orientation, surfaceId: browserPanel.id, kind: "browser", origin: "browser_split", focused: focus)
-
-        // See newTerminalSplit: suppress old view's becomeFirstResponder during reparenting.
-        let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView
-        if focus {
-            suppressReparentFocusUntilLayoutFollowUp(
-                previousHostedView,
-                reason: "workspace.browserSplitReparent"
-            )
-            focusPanel(browserPanel.id)
-        } else {
-            preserveFocusAfterNonFocusSplit(
-                preferredPanelId: previousFocusedPanelId,
-                splitPanelId: browserPanel.id,
-                previousHostedView: previousHostedView
-            )
-        }
-
-        installBrowserPanelSubscription(browserPanel)
-        browserPanel.setRemoteWorkspaceStatus(browserRemoteWorkspaceStatusSnapshot())
-        if creationPolicy == .userInitiated {
-        }
-
-        return browserPanel
-    }
-
-    /// Create a new browser surface in the specified pane.
-    /// - Parameter focus: nil = focus only if the target pane is already focused (default UI behavior),
-    ///                    true = force focus/selection of the new surface,
-    ///                    false = never focus (used for internal placeholder repair paths).
-    @discardableResult
-    func newBrowserSurface(
-        inPane paneId: PaneID,
-        url: URL? = nil,
-        initialRequest: URLRequest? = nil,
-        focus: Bool? = nil,
-        selectWhenNotFocused: Bool = false,
-        insertAtEnd: Bool = false,
-        preferredProfileID: UUID? = nil,
-        bypassInsecureHTTPHostOnce: String? = nil,
-        creationPolicy: BrowserPanelCreationPolicy = .userInitiated,
-        allowsExternalBrowserFallback: Bool = true,
-        chromeVisibility: BrowserChromeVisibility = .visible,
-        transparentBackground: Bool = false,
-        bypassRemoteProxy: Bool = false,
-        websiteDataStore: WKWebsiteDataStore? = nil
-    ) -> BrowserPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-        let browserEnabled = BrowserAvailabilitySettings.isEnabled()
-        let isDiffViewerURL = (initialRequest?.url ?? url)?.scheme?.caseInsensitiveCompare(CmuxDiffViewerURLSchemeHandler.scheme) == .orderedSame
-        // Under an MDM-managed disable no path may create a browser panel,
-        // including session restore (mirrors the Dock restore behavior).
-        let creationPermittedWhileDisabled = isDiffViewerURL
-            || (creationPolicy.permitsCreationWhenBrowserDisabled
-                && !BrowserAvailabilitySettings.isManagedByPolicy)
-        guard browserEnabled || creationPermittedWhileDisabled else {
-            let hasCloudMachineBinding = cloudVMBinding.map {
-                SurfaceMachineID(rawValue: $0.vmID).cloudMachineID != nil
-            } ?? false
-            if !hasCloudMachineBinding, allowsExternalBrowserFallback,
-               let externalURL = externalBrowserFallbackURL(
-                url: url,
-                initialRequest: initialRequest
-            ) {
-                _ = NSWorkspace.shared.open(externalURL)
-            }
-            return nil
-        }
-
-        let shouldFocusNewTab = focus ?? (bonsplitController.focusedPaneId == paneId)
-        let sourcePanelId = effectiveSelectedPanelId(inPane: paneId)
-        let previousFocusedPanelId = focusedPanelId
-        let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView
-
-        let browserPanel = BrowserPanel(
-            workspaceId: id,
-            profileID: resolvedNewBrowserProfileID(
-                preferredProfileID: preferredProfileID,
-                sourcePanelId: sourcePanelId
-            ),
-            initialURL: url,
-            initialRequest: initialRequest,
-            renderInitialNavigation: browserEnabled || creationPolicy != .restoration,
-            preloadInitialNavigationInBackground: creationPolicy.preloadsInitialNavigationInBackground,
-            bypassInsecureHTTPHostOnce: bypassInsecureHTTPHostOnce,
-            chromeVisibility: chromeVisibility,
-            transparentBackground: transparentBackground,
-            proxyEndpoint: remoteProxyEndpoint,
-            bypassRemoteProxy: bypassRemoteProxy,
-            isRemoteWorkspace: isRemoteWorkspace,
-            remoteWebsiteDataStoreIdentifier: isRemoteWorkspace && !bypassRemoteProxy ? id : nil,
-            websiteDataStore: websiteDataStore
-        )
-        configureBrowserPanel(browserPanel)
-        panels[browserPanel.id] = browserPanel
-        panelTitles[browserPanel.id] = browserPanel.displayTitle
-
-        guard let newTabId = bonsplitController.createTab(
-            title: browserPanel.displayTitle,
-            icon: browserPanel.displayIcon,
-            kind: SurfaceKind.browser.rawValue,
-            isDirty: browserPanel.isDirty,
-            isLoading: browserPanel.isLoading,
-            isAudioMuted: browserPanel.isMuted,
-            isAudioPlaying: browserPanel.isPlayingAudio,
-            isPinned: false,
-            inPane: paneId
-        ) else {
-            panels.removeValue(forKey: browserPanel.id)
-            panelTitles.removeValue(forKey: browserPanel.id)
-            return nil
-        }
-
-        bindSurface(newTabId, toPanelId: browserPanel.id)
-        setPreferredBrowserProfileID(browserPanel.profileID)
-
-        // Keyboard/browser-open paths want "new tab at end" regardless of global new-tab placement.
-        // `reorderTab` takes a bonsplit insertion gap, not a final position, so the end of
-        // the strip is `count`, not `count - 1`. The old value asked for the gap in front of
-        // the last tab, which left the browser one slot short. It looked correct whenever
-        // exactly one tab followed the insertion point, because then the two agree.
-        if insertAtEnd {
-            let endInsertionGap = bonsplitController.tabs(inPane: paneId).count
-            _ = bonsplitController.reorderTab(newTabId, toIndex: endInsertionGap)
-        }
-        publishCmuxSurfaceCreated(browserPanel.id, paneId: paneId, kind: "browser", origin: "browser_tab", focused: shouldFocusNewTab)
-
-        // Match terminal behavior: enforce deterministic selection + focus.
-        if shouldFocusNewTab {
-            bonsplitController.focusPane(paneId)
-            bonsplitController.selectTab(newTabId)
-            browserPanel.focus()
-            applyTabSelection(tabId: newTabId, inPane: paneId)
-        } else {
-            if selectWhenNotFocused {
-                hideBrowserPortalsForDeselectedTabs(inPane: paneId, selectedTabId: newTabId)
-                reconcileTerminalPortalVisibilityForCurrentRenderedLayout()
-            }
-            preserveFocusAfterNonFocusSplit(
-                preferredPanelId: previousFocusedPanelId,
-                splitPanelId: browserPanel.id,
-                previousHostedView: previousHostedView
-            )
-        }
-
-        installBrowserPanelSubscription(browserPanel)
-        browserPanel.setRemoteWorkspaceStatus(browserRemoteWorkspaceStatusSnapshot())
-        if creationPolicy == .userInitiated {
-        }
-
-        return browserPanel
-    }
-
     /// Creates a sidebar extension browser tab in the requested pane and returns its panel.
     ///
     /// - Parameters:
@@ -9597,7 +8750,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     /// use the closest horizontal ancestor where the source is in the first (left) branch.
     func preferredRightSideTargetPane(fromPanelId panelId: UUID) -> PaneID? {
         guard let sourcePane = paneId(forPanelId: panelId) else { return nil }
-        return BrowserRightSidePaneResolver().preferredPane(
+        return RightSidePaneResolver().preferredPane(
             from: sourcePane,
             in: bonsplitController
         )
@@ -9710,45 +8863,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         let anchorPaneId: UUID?
     }
 
-    private func stageClosedBrowserRestoreSnapshotIfNeeded(for tab: Bonsplit.Tab, inPane pane: PaneID) {
-        guard !suppressClosedPanelHistory else {
-            pendingClosedBrowserRestoreSnapshots.removeValue(forKey: tab.id)
-            return
-        }
-        guard let panelId = panelIdFromSurfaceId(tab.id),
-              let browserPanel = browserPanel(for: panelId),
-              browserPanel.shouldPersistSessionSnapshot(),
-              let tabIndex = bonsplitController.tabs(inPane: pane).firstIndex(where: { $0.id == tab.id }) else {
-            pendingClosedBrowserRestoreSnapshots.removeValue(forKey: tab.id)
-            return
-        }
-
-        let fallbackPlan = browserCloseFallbackPlan(
-            forPaneId: pane.id.uuidString,
-            in: bonsplitController.treeSnapshot()
-        )
-        let resolvedURL = browserPanel.currentURL
-            ?? browserPanel.preferredURLStringForOmnibar().flatMap(URL.init(string:))
-        guard !browserIsTemporaryHistoryURL(resolvedURL) else {
-            pendingClosedBrowserRestoreSnapshots.removeValue(forKey: tab.id)
-            return
-        }
-
-        pendingClosedBrowserRestoreSnapshots[tab.id] = ClosedBrowserPanelRestoreSnapshot(
-            workspaceId: id,
-            url: resolvedURL,
-            profileID: browserPanel.profileID,
-            originalPaneId: pane.id,
-            originalTabIndex: tabIndex,
-            fallbackSplitOrientation: fallbackPlan?.orientation,
-            fallbackSplitInsertFirst: fallbackPlan?.insertFirst ?? false,
-            fallbackAnchorPaneId: fallbackPlan?.anchorPaneId
-        )
-    }
-
-    private func clearStagedClosedBrowserRestoreSnapshot(for tabId: TabID) {
-        pendingClosedBrowserRestoreSnapshots.removeValue(forKey: tabId)
-    }
+    private func stageClosedBrowserRestoreSnapshotIfNeeded(for tab: Bonsplit.Tab, inPane pane: PaneID) {}
+    private func clearStagedClosedBrowserRestoreSnapshot(for tabId: TabID) {}
 
     private func browserCloseFallbackPlan(
         forPaneId targetPaneId: String,
@@ -9978,10 +9094,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         } else {
             panelPrompts.removeValue(forKey: detached.panelId)
         }
-        let detachedBrowserMuted = (detached.panel as? BrowserPanel)?.isMuted
-            ?? (detached.panel as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.isMuted
-            ?? false
-        let detachedBrowserPlayingAudio = (detached.panel as? BrowserPanel)?.isPlayingAudio ?? false
+        let detachedBrowserMuted = false
+        let detachedBrowserPlayingAudio = false
         let detachedIconImageData = detached.panel is TerminalPanel ? nil : detached.iconImageData
         guard let newTabId = bonsplitController.createTab(
             title: detached.title,
@@ -9996,7 +9110,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             isPinned: detached.isPinned,
             inPane: paneId
         ) else {
-            removeBrowserOpenTabSuggestionIfNeeded(panel: detached.panel, panelId: detached.panelId)
             (detached.panel as? any FileContentChangeObservingPanel)?.stopWatchingForFileChanges()
             panels.removeValue(forKey: detached.panelId)
             panelDirectories.removeValue(forKey: detached.panelId)
@@ -10021,7 +9134,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             manualUnreadMarkedAt.removeValue(forKey: detached.panelId)
             panelPrompts.removeValue(forKey: detached.panelId)
             panelSubscriptions.removeValue(forKey: detached.panelId)
-            discardBrowserPanelSubscription(panelId: detached.panelId, panel: detached.panel)
 #if DEBUG
             cmuxDebugLog(
                 "split.attach.fail ws=\(id.uuidString.prefix(5)) panel=\(detached.panelId.uuidString.prefix(5)) " +
@@ -10051,18 +9163,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                     terminalPanel,
                     workspace: self
                 )
-        } else if let browserPanel = detached.panel as? BrowserPanel {
-            browserPanel.reattachToWorkspace(
-                id,
-                isRemoteWorkspace: isRemoteWorkspace,
-                remoteWebsiteDataStoreIdentifier: isRemoteWorkspace && !browserPanel.bypassesRemoteWorkspaceProxyForTabDuplication ? id : nil,
-                proxyEndpoint: remoteProxyEndpoint,
-                remoteStatus: browserRemoteWorkspaceStatusSnapshot()
-            )
-            configureBrowserPanel(browserPanel)
-            installBrowserPanelSubscription(browserPanel)
-        } else if let deferredBrowserPanel = detached.panel as? DeferredBrowserPanel {
-            deferredBrowserPanel.updateWorkspaceId(id)
         } else if let filePreviewPanel = detached.panel as? FilePreviewPanel {
             filePreviewPanel.updateWorkspaceId(
                 id,
@@ -10341,16 +9441,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         )
 #endif
         guard let tabId = surfaceIdFromPanelId(panelId) else { return }
-        // A browser restored lazily has the same Bonsplit tab identity as its
-        // eventual live panel. Materialize it before focus routing asks AppKit
-        // for a WebView/first-responder target.
-        if let panel = panels[panelId] {
-            _ = materializedPanel(
-                panel,
-                panelId: panelId,
-                reason: "workspace.focusPanel"
-            )
-        }
         // In canvas mode, focusing a panel also brings it forward as its
         // pane's selected tab so focus and visibility never diverge.
         if layoutMode == .canvas {
@@ -10459,9 +9549,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             syncUnreadBadgeStateForAllPanels()
         }
 
-        if let browserPanel = panels[panelId] as? BrowserPanel {
-            maybeAutoFocusBrowserAddressBarOnPanelFocus(browserPanel, trigger: trigger)
-        }
+
 
         if trigger == .terminalFirstResponder,
            panels[panelId] is TerminalPanel {
@@ -10470,19 +9558,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
                 terminalFocusPanelId: panelId
             )
         }
-    }
-
-    private func maybeAutoFocusBrowserAddressBarOnPanelFocus(
-        _ browserPanel: BrowserPanel,
-        trigger: FocusPanelTrigger
-    ) {
-        guard trigger == .standard else { return }
-        guard !isCommandPaletteVisibleForWorkspaceWindow() else { return }
-        guard !browserPanel.shouldSuppressOmnibarAutofocus() else { return }
-        guard browserPanel.isShowingNewTabPage || browserPanel.preferredURLStringForOmnibar() == nil else { return }
-
-        guard browserPanel.requestAddressBarFocus() != nil else { return }
-        NotificationCenter.default.post(name: .browserFocusAddressBar, object: browserPanel.id)
     }
 
     private func isCommandPaletteVisibleForWorkspaceWindow() -> Bool {
@@ -10538,16 +9613,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         guard bonsplitController.togglePaneZoom(inPane: paneId) else { return false }
         focusPanel(panelId)
         reconcileTerminalPortalVisibilityForCurrentRenderedLayout()
-        reconcileBrowserPortalVisibilityForCurrentRenderedLayout(reason: "workspace.toggleSplitZoom")
-        if let browserPanel = browserPanel(for: panelId) {
-            browserPanel.preparePortalHostReplacementForNextDistinctClaim(
-                inPane: paneId,
-                reason: "workspace.toggleSplitZoom"
-            )
-        }
         beginEventDrivenLayoutFollowUp(
             reason: "workspace.toggleSplitZoom",
-            browserPanelId: browserPanel(for: panelId) != nil ? panelId : nil,
+            browserPanelId: nil,
             browserExitFocusPanelId: (wasSplitZoomed && !bonsplitController.isSplitZoomed) ? panelId : nil,
             includeGeometry: true
         )
@@ -10613,12 +9681,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
     }
 
-    func hideAllBrowserPortalViews() {
-        for panel in panels.values {
-            guard let browser = panel as? BrowserPanel else { continue }
-            browser.hideBrowserPortalView(source: "workspaceRetire")
-        }
-    }
+    func hideAllBrowserPortalViews() {}
 
     func setPortalRenderingEnabled(_ enabled: Bool, reason: String) {
         let changed = portalRenderingEnabled != enabled
@@ -10635,7 +9698,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             hideAllTerminalPortalViews()
             hideAllBrowserPortalViews()
             TerminalWindowPortalRegistry.hideHostedViews(forWorkspaceID: id)
-            BrowserWindowPortalRegistry.hideWebViews(forWorkspaceID: id)
         }
     }
 
@@ -10762,21 +9824,13 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         // Materialization replaces the placeholder in the registry while keeping
         // its stable UUID. Continue this reconciliation with the replacement so
         // focus and panel metadata are applied to the live BrowserPanel.
-        let resolvedTargetPanel = materializedPanel(
-            targetPanel,
-            panelId: targetPanelId,
-            reason: "workspace.reconcileFocus"
-        )
+        let resolvedTargetPanel = targetPanel
 
         for (panelId, panel) in panels where panelId != targetPanelId {
             panel.unfocus()
         }
 
-        // The owner request can be deferred while restore suppression is active;
-        // keep the placeholder inert until the follow-up pass.
-        if !(resolvedTargetPanel is DeferredBrowserPanel) {
-            resolvedTargetPanel.focus()
-        }
+        resolvedTargetPanel.focus()
         if let terminalPanel = resolvedTargetPanel as? TerminalPanel {
             terminalPanel.hostedView.ensureFocus(for: id, surfaceId: targetPanelId)
         }
@@ -10971,21 +10025,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             enqueueAttempt()
         })
         layoutFollowUpObservers.append(NotificationCenter.default.addObserver(
-            forName: .browserPortalRegistryDidChange,
-            object: nil,
-            queue: .main
-        ) { _ in
-            enqueueAttempt()
-        })
-        layoutFollowUpObservers.append(NotificationCenter.default.addObserver(
             forName: .ghosttyDidBecomeFirstResponderSurface,
-            object: nil,
-            queue: .main
-        ) { _ in
-            enqueueAttempt()
-        })
-        layoutFollowUpObservers.append(NotificationCenter.default.addObserver(
-            forName: .browserDidBecomeFirstResponderWebView,
             object: nil,
             queue: .main
         ) { _ in
@@ -11097,34 +10137,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
     }
 
-    private func browserPortalAnchorReady(for browserPanel: BrowserPanel) -> Bool {
-        let anchorView = browserPanel.portalAnchorView
-        return
-            anchorView.window != nil &&
-            anchorView.superview != nil &&
-            anchorView.bounds.width > 1 &&
-            anchorView.bounds.height > 1
-    }
-
-    private func browserPortalReady(for browserPanel: BrowserPanel) -> Bool {
-        browserPortalAnchorReady(for: browserPanel) &&
-            browserPanel.webView.window != nil &&
-            browserPanel.webView.superview != nil &&
-            BrowserWindowPortalRegistry.isWebView(browserPanel.webView, boundTo: browserPanel.portalAnchorView)
-    }
-
-    private func browserSplitZoomExitFocusNeedsFollowUp(panelId: UUID) -> Bool {
-        guard let browserPanel = browserPanel(for: panelId),
-              let paneId = paneId(forPanelId: panelId),
-              let tabId = surfaceIdFromPanelId(panelId) else {
-            return false
-        }
-        let selectionConverged =
-            bonsplitController.focusedPaneId == paneId &&
-            bonsplitController.selectedTab(inPane: paneId)?.id == tabId
-        return !selectionConverged || !browserPortalAnchorReady(for: browserPanel)
-    }
-
     private func terminalFocusNeedsFollowUp() -> Bool {
         guard let panelId = layoutFollowUpTerminalFocusPanelId,
               let terminalPanel = terminalPanel(for: panelId) else {
@@ -11133,13 +10145,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         return focusedPanelId != panelId || !terminalPanel.hostedView.isSurfaceViewFirstResponder()
     }
 
-    private func browserPanelNeedsFollowUp() -> Bool {
-        guard let panelId = layoutFollowUpBrowserPanelId,
-              let browserPanel = browserPanel(for: panelId) else {
-            return false
-        }
-        return !browserPortalReady(for: browserPanel)
-    }
+    private func browserPanelNeedsFollowUp() -> Bool { false }
 
     /// Runs one scheduled follow-up, flushing only when the pending state
     /// requires fresh AppKit geometry before readiness can be checked.
@@ -11198,41 +10204,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         reconcileBrowserPortalVisibilityForCurrentRenderedLayout(reason: reason)
         let browserVisibilityPending = browserPortalVisibilityNeedsFollowUp()
 
-        if let browserPanelId = layoutFollowUpBrowserPanelId {
-            if let browserPanel = browserPanel(for: browserPanelId) {
-                let anchorReady = browserPortalAnchorReady(for: browserPanel)
-                let wasReady = browserPortalReady(for: browserPanel)
-                if anchorReady && !wasReady {
-                    BrowserWindowPortalRegistry.synchronizeForAnchor(browserPanel.portalAnchorView)
-                }
-                let isReady = browserPortalReady(for: browserPanel)
-                if isReady,
-                   (!wasReady || BrowserWindowPortalRegistry.debugSnapshot(for: browserPanel.webView)?.containerHidden == true) {
-                    BrowserWindowPortalRegistry.refresh(
-                        webView: browserPanel.webView,
-                        reason: reason
-                    )
-                }
-                if isReady {
-                    layoutFollowUpBrowserPanelId = nil
-                }
-            } else {
-                layoutFollowUpBrowserPanelId = nil
-            }
-        }
-
-        if let browserExitFocusPanelId = layoutFollowUpBrowserExitFocusPanelId {
-            if browserSplitZoomExitFocusNeedsFollowUp(panelId: browserExitFocusPanelId) {
-                if browserPanel(for: browserExitFocusPanelId) != nil {
-                    focusPanel(browserExitFocusPanelId)
-                    scheduleFocusReconcile()
-                } else {
-                    layoutFollowUpBrowserExitFocusPanelId = nil
-                }
-            } else {
-                layoutFollowUpBrowserExitFocusPanelId = nil
-            }
-        }
+        layoutFollowUpBrowserPanelId = nil
+        layoutFollowUpBrowserExitFocusPanelId = nil
 
         let terminalFocusPending = terminalFocusNeedsFollowUp()
         let browserPanelPending = browserPanelNeedsFollowUp()
@@ -11472,91 +10445,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 #endif
 
     @discardableResult
-    func reconcileBrowserPortalVisibilityForCurrentRenderedLayout(reason: String) -> Bool {
-        let visiblePanelIds = renderedVisiblePanelIdsForCurrentLayout()
-        var didChange = false
-
-        for panel in panels.values {
-            guard let browserPanel = panel as? BrowserPanel else { continue }
-            // Canvas-inline-hosted webviews live in the pane hierarchy; portal
-            // rebinds/refreshes here would steal them back into the portal.
-            if browserPanel.canvasInlineHostingActive { continue }
-            let shouldBeVisible = visiblePanelIds.contains(browserPanel.id)
-            let anchorView = browserPanel.portalAnchorView
-            let snapshot = BrowserWindowPortalRegistry.debugSnapshot(for: browserPanel.webView)
-            if shouldBeVisible {
-                if snapshot?.visibleInUI == false {
-                    BrowserWindowPortalRegistry.updateEntryVisibility(
-                        for: browserPanel.webView,
-                        visibleInUI: true,
-                        zPriority: 2
-                    )
-                    didChange = true
-                }
-                let anchorReady = browserPortalAnchorReady(for: browserPanel)
-                let portalReady = browserPortalReady(for: browserPanel)
-                if anchorReady && !portalReady {
-                    BrowserWindowPortalRegistry.synchronizeForAnchor(anchorView)
-                    if browserPortalReady(for: browserPanel) {
-                        BrowserWindowPortalRegistry.refresh(
-                            webView: browserPanel.webView,
-                            reason: reason
-                        )
-                        didChange = true
-                    }
-                } else if anchorReady && snapshot?.containerHidden == true {
-                    BrowserWindowPortalRegistry.refresh(
-                        webView: browserPanel.webView,
-                        reason: reason
-                    )
-                    didChange = true
-                }
-            } else {
-                let portalNeedsHide =
-                    snapshot?.visibleInUI == true ||
-                    snapshot?.containerHidden == false
-                if portalNeedsHide {
-                    if snapshot?.visibleInUI == true {
-                        BrowserWindowPortalRegistry.updateEntryVisibility(
-                            for: browserPanel.webView,
-                            visibleInUI: false,
-                            zPriority: 0
-                        )
-                    }
-                    BrowserWindowPortalRegistry.hide(
-                        webView: browserPanel.webView,
-                        source: reason
-                    )
-                    didChange = true
-                }
-            }
-        }
-
-        return didChange
-    }
-
-    private func browserPortalVisibilityNeedsFollowUp() -> Bool {
-        let visiblePanelIds = renderedVisiblePanelIdsForCurrentLayout()
-
-        for panel in panels.values {
-            guard let browserPanel = panel as? BrowserPanel else { continue }
-            guard visiblePanelIds.contains(browserPanel.id) else { continue }
-            let anchorView = browserPanel.portalAnchorView
-            let anchorReady =
-                anchorView.window != nil &&
-                anchorView.superview != nil &&
-                anchorView.bounds.width > 1 &&
-                anchorView.bounds.height > 1
-            if !anchorReady ||
-                browserPanel.webView.window == nil ||
-                browserPanel.webView.superview == nil ||
-                !BrowserWindowPortalRegistry.isWebView(browserPanel.webView, boundTo: anchorView) {
-                return true
-            }
-        }
-
-        return false
-    }
+    func reconcileBrowserPortalVisibilityForCurrentRenderedLayout(reason: String) -> Bool { false }
+    private func browserPortalVisibilityNeedsFollowUp() -> Bool { false }
 
     private func scheduleMovedTerminalRefresh(panelId: UUID) {
         guard terminalPanel(for: panelId) != nil else { return }
@@ -11610,18 +10500,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         _ = reorderSurface(panelId: newPanel.id, toIndex: targetIndex)
     }
 
-    private func createBrowserToRight(of anchorTabId: TabID, inPane paneId: PaneID, url: URL? = nil) {
-        let targetIndex = insertionIndexToRight(of: anchorTabId, inPane: paneId)
-        let sourceBrowser = panelIdFromSurfaceId(anchorTabId).flatMap { browserPanel(for: $0) }
-        guard let newPanel = newBrowserSurface(
-            inPane: paneId,
-            url: url,
-            focus: true,
-            preferredProfileID: sourceBrowser?.profileID,
-            websiteDataStore: sourceBrowser?.explicitEphemeralWebsiteDataStoreForSibling
-        ) else { return }
-        _ = reorderSurface(panelId: newPanel.id, toIndex: targetIndex)
-    }
+    private func createBrowserToRight(of anchorTabId: TabID, inPane paneId: PaneID, url: URL? = nil) {}
 
     /// Bonsplit tabs have no inline title editor, so a tab's "Rename Tab"
     /// opens the palette rename editor for that exact tab (not the focused one).
@@ -11915,10 +10794,6 @@ extension Workspace: PaneTreeHosting {
     func panelsWillChange(to newValue: [UUID: any Panel]) {
         surfaceCatalogPanelsWillChange(to: newValue)
         objectWillChange.send()
-        setBrowserMediaActivity(
-            currentBrowserMediaActivity(panels: newValue),
-            invalidateSidebarObservation: false
-        )
         panelsPublisher.send(newValue)
     }
 
@@ -12083,15 +10958,7 @@ extension Workspace: BonsplitDelegate {
         }
     }
 
-    /// Hide browser portals for tabs that are no longer selected in the given pane.
-    private func hideBrowserPortalsForDeselectedTabs(inPane pane: PaneID, selectedTabId: TabID) {
-        for tab in bonsplitController.tabs(inPane: pane) {
-            guard tab.id != selectedTabId else { continue }
-            guard let panelId = panelIdFromSurfaceId(tab.id),
-                  let browserPanel = panels[panelId] as? BrowserPanel else { continue }
-            browserPanel.hideBrowserPortalView(source: "tabDeselected")
-        }
-    }
+    private func hideBrowserPortalsForDeselectedTabs(inPane pane: PaneID, selectedTabId: TabID) {}
 
 
     private func applyTabSelectionNow(
@@ -12155,15 +11022,7 @@ extension Workspace: BonsplitDelegate {
             return
         }
         let effectiveFocusedPanelId = effectiveSelectedPanelId(inPane: focusedPane) ?? selectedPanelId
-        guard let initialPanel = panels[effectiveFocusedPanelId] else { return }
-        // The request may replace the object while preserving the panel ID.
-        // Re-resolve before preparing or activating focus so the live browser
-        // receives the normal focus/autofocus path.
-        let panel = materializedPanel(
-            initialPanel,
-            panelId: effectiveFocusedPanelId,
-            reason: "workspace.applyTabSelection"
-        )
+        guard let panel = panels[effectiveFocusedPanelId] else { return }
         guard let activationPanel = controlSurfaceProjection(
             forContainerPanelID: effectiveFocusedPanelId
         )?.panel else { return }
@@ -12226,14 +11085,7 @@ extension Workspace: BonsplitDelegate {
             reassertAppKitFocus: reassertAppKitFocus,
             focusTransactionId: transactionId
         )
-        let focusIntentAllowsBrowserOmnibarAutofocus =
-            explicitFocusIntent ||
-            TerminalController.socketCommandAllowsInAppFocusMutations()
-        if let browserPanel = activationPanel as? BrowserPanel,
-           shouldAllowBrowserOmnibarAutofocus(for: activationIntent),
-           previousFocusedPanelId != panelId || focusIntentAllowsBrowserOmnibarAutofocus {
-            maybeAutoFocusBrowserAddressBarOnPanelFocus(browserPanel, trigger: .standard)
-        }
+
         if let terminalPanel = activationPanel as? TerminalPanel {
             rememberTerminalConfigInheritanceSource(terminalPanel)
         }
@@ -12272,13 +11124,7 @@ extension Workspace: BonsplitDelegate {
             }
         }
 
-        if activationPanel is DeferredBrowserPanel {
-            _ = requestDeferredBrowserMaterialization(
-                panelId: activationPanel.id,
-                isVisibleInUI: true,
-                reason: "workspace.restoreFocusIntent"
-            )
-        } else if shouldRestoreFocusIntentAfterActivation(activationIntent) {
+        if shouldRestoreFocusIntentAfterActivation(activationIntent) {
             _ = activationPanel.restoreFocusIntent(activationIntent)
         }
 
@@ -12325,22 +11171,7 @@ extension Workspace: BonsplitDelegate {
         reassertAppKitFocus: Bool,
         focusTransactionId: UUID? = nil
     ) {
-        // Bonsplit invokes selection callbacks synchronously while a session
-        // topology is being rebuilt. A deferred browser must remain a cheap
-        // placeholder through that callback burst; its owner request is drained
-        // after the restore transaction has unwound.
-        if let deferredPanel = panel as? DeferredBrowserPanel {
-            guard sessionRestoreLayoutSuppressionDepth == 0 else {
-                sessionRestoreLayoutFollowUpRequested = true
-                return
-            }
-            _ = requestDeferredBrowserMaterialization(
-                panelId: deferredPanel.id,
-                isVisibleInUI: true,
-                reason: "workspace.activatePanel"
-            )
-            return
-        }
+
         if let terminalPanel = panel as? TerminalPanel {
             let shouldFocusTerminalSurface = shouldMoveTerminalSurfaceFocus(for: focusIntent)
             terminalPanel.surface.setFocus(shouldFocusTerminalSurface)
@@ -12351,11 +11182,7 @@ extension Workspace: BonsplitDelegate {
             return
         }
 
-        if let browserPanel = panel as? BrowserPanel {
-            guard shouldFocusBrowserWebView(for: focusIntent) else { return }
-            browserPanel.focus()
-            return
-        }
+
 
         if reassertAppKitFocus {
             panel.focus()
@@ -12366,9 +11193,7 @@ extension Workspace: BonsplitDelegate {
         if let terminalPanel = panel as? TerminalPanel {
             return terminalPanel.surface.uiWindow ?? NSApp.keyWindow ?? NSApp.mainWindow
         }
-        if let browserPanel = panel as? BrowserPanel {
-            return browserPanel.webView.window ?? browserPanel.portalAnchorView.window ?? NSApp.keyWindow ?? NSApp.mainWindow
-        }
+
         return NSApp.keyWindow ?? NSApp.mainWindow
     }
 
@@ -12402,29 +11227,11 @@ extension Workspace: BonsplitDelegate {
         }
     }
 
-    private func shouldFocusBrowserWebView(for intent: PanelFocusIntent) -> Bool {
-        switch intent {
-        case .browser(.addressBar), .browser(.findField):
-            return false
-        default:
-            return true
-        }
-    }
-
-    private func shouldAllowBrowserOmnibarAutofocus(for intent: PanelFocusIntent) -> Bool {
-        switch intent {
-        case .browser(.webView), .panel:
-            return true
-        default:
-            return false
-        }
-    }
-
     private func shouldRestoreFocusIntentAfterActivation(_ intent: PanelFocusIntent) -> Bool {
         switch intent {
-        case .browser(.addressBar), .browser(.findField), .terminal(.findField), .terminal(.textBoxInput):
+        case .terminal(.findField), .terminal(.textBoxInput):
             return true
-        case .panel, .browser(.webView), .terminal(.surface), .filePreview, .project:
+        case .panel, .terminal(.surface), .filePreview, .project:
             return false
         }
     }
@@ -12650,7 +11457,6 @@ extension Workspace: BonsplitDelegate {
         tabStripCloseButtonByTabId.removeValue(forKey: tabId)
         let selectTabId = postCloseSelectTabId.removeValue(forKey: tabId)
         let shouldClearSplitZoom = postCloseClearSplitZoomTabIds.remove(tabId) != nil
-        let closedBrowserRestoreSnapshot = pendingClosedBrowserRestoreSnapshots.removeValue(forKey: tabId)
         let isDetaching = splitLayout.consumeDetachingMark(tabId)
         if shouldClearSplitZoom {
             clearSplitZoom()
@@ -12670,16 +11476,12 @@ extension Workspace: BonsplitDelegate {
         NSLog("[Workspace] didCloseTab panelId=\(panelId) remainingPanels=\(panels.count - 1) remainingPanes=\(controller.allPaneIds.count)")
         #endif
         let panel = panels[panelId]
-        let shouldKeepEmptyPaneForCloudView = panel.map { candidate in
-            guard let machine = SurfaceCatalog.shared.machineOwningPanel(panelId), !machine.isLocal else { return false }
-            return candidate.panelType == .browser || candidate is DeferredBrowserPanel
-        } ?? false
+        let shouldKeepEmptyPaneForCloudView = false
         _ = consumeCloseHistoryEligibility(tabId: tabId, panelId: panelId)
         let transferredRemoteCleanupConfiguration = transferredRemoteCleanupConfigurationsByPanelId[panelId]
         let preservesSurfaceForDetach = isDetaching && panel != nil
         if isDetaching, let panel {
             owningTabManager?.flushPendingPanelTitleUpdatesForWorkspaceSnapshot()
-            let browserPanel = panel as? BrowserPanel
             let cachedTitle = panelTitles[panelId]
             let transferFallbackTitle = cachedTitle ?? panel.displayTitle
             let restorableAgent = restoredAgentSnapshotsByPanelId[panelId]
@@ -12704,9 +11506,9 @@ extension Workspace: BonsplitDelegate {
                 panel: panel,
                 title: resolvedPanelTitle(panelId: panelId, fallback: transferFallbackTitle),
                 icon: panel.displayIcon,
-                iconImageData: browserPanel?.faviconPNGData,
+                iconImageData: nil,
                 kind: surfaceKind(for: panel),
-                isLoading: browserPanel?.isLoading ?? false,
+                isLoading: false,
                 isPinned: pinnedPanelIds.contains(panelId),
                 directory: panelDirectory,
                 directoryIsTrustedRemoteReport: panelDirectory != nil && remoteDirectoryReportPanelIds.contains(panelId),
@@ -12747,10 +11549,6 @@ extension Workspace: BonsplitDelegate {
                 remotePTYSessionID: remotePTYSessionIDForSnapshot(panelId: panelId),
                 remoteCleanupConfiguration: transferredRemoteCleanupConfiguration
             ), for: tabId)
-        } else {
-            if let closedBrowserRestoreSnapshot {
-                onClosedBrowserPanel?(closedBrowserRestoreSnapshot)
-            }
         }
         let closedRemoteCleanupConfiguration = discardClosedPanelLifecycleState(
             panelId: panelId,
@@ -13028,21 +11826,6 @@ extension Workspace: BonsplitDelegate {
             "originalKinds=[\(debugSplitPaneKindSummary(controller, paneId: originalPane))] newKinds=[\(debugSplitPaneKindSummary(controller, paneId: newPane))]"
         )
 #endif
-        let rearmBrowserPortalHostReplacement: (PaneID, String) -> Void = { paneId, reason in
-            for tab in controller.tabs(inPane: paneId) {
-                guard let panelId = self.panelIdFromSurfaceId(tab.id),
-                      let browserPanel = self.browserPanel(for: panelId) else {
-                    continue
-                }
-                browserPanel.preparePortalHostReplacementForNextDistinctClaim(
-                    inPane: paneId,
-                    reason: reason
-                )
-            }
-        }
-        rearmBrowserPortalHostReplacement(originalPane, "workspace.didSplit.original")
-        rearmBrowserPortalHostReplacement(newPane, "workspace.didSplit.new")
-
         // Every admitted split may need to borrow room from its run, including
         // programmatic helpers and moving-tab splits.
         if splitSpaceAdmissionBypassDepth == 0 {
@@ -13190,17 +11973,7 @@ extension Workspace: BonsplitDelegate {
             case .cloudVM, .newCloudWorkspace, .newCloudMachine:
                 break
             case .mobileConnect:
-                // Audible feedback instead of a silent no-op when the managed
-                // policy suppresses the pairing chokepoint.
-                if MobileRemoteControlPolicy.isDisabled {
-                    NSSound.beep()
-                } else {
-                    _ = AppDelegate.shared?.performMobileConnectWorkspaceAction(
-                        tabManager: owningTabManager,
-                        preferredWindow: presentingWindow,
-                        debugSource: "surfaceTabBar.mobileConnect"
-                    )
-                }
+                NSSound.beep()
             case .newSimulator:
                 break
             case .copyWorkingDirectory, .copyProjectRoot, .copyScreen:
@@ -13345,7 +12118,7 @@ extension Workspace: BonsplitDelegate {
         case "terminal":
             _ = newTerminalSurface(inPane: pane, inheritWorkingDirectoryFallback: true)
         case "browser":
-            _ = newBrowserSurface(inPane: pane)
+            break
         default:
             _ = newTerminalSurface(inPane: pane, inheritWorkingDirectoryFallback: true)
         }
@@ -13399,21 +12172,8 @@ extension Workspace: BonsplitDelegate {
             createTerminalToRight(of: tab.id, inPane: pane)
         case .newBrowserToRight:
             createBrowserToRight(of: tab.id, inPane: pane)
-        case .reload:
-            guard let panelId = panelIdFromSurfaceId(tab.id),
-                  let browser = browserPanel(for: panelId) else { return }
-            browser.reload()
-        case .toggleAudioMute:
-            guard let panelId = panelIdFromSurfaceId(tab.id),
-                  let browser = browserPanel(for: panelId) else { return }
-            guard browser.toggleMute() else {
-                NSSound.beep()
-                return
-            }
-            syncBrowserAudioMuteStateForPanel(panelId, browserPanel: browser)
-        case .duplicate:
-            guard let panelId = panelIdFromSurfaceId(tab.id) else { return }
-            _ = duplicateBrowserToRight(panelId: panelId)
+        case .reload, .toggleAudioMute, .duplicate:
+            break
         case .togglePin:
             guard let panelId = panelIdFromSurfaceId(tab.id) else { return }
             let shouldPin = !pinnedPanelIds.contains(panelId)

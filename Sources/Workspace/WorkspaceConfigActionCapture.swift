@@ -202,12 +202,6 @@ extension Workspace {
             }
             surface.focus = focus
             return surface
-        case let browser as BrowserPanel:
-            var surface = CmuxSurfaceDefinition(type: .browser)
-            surface.name = customName
-            surface.url = browser.currentURL?.absoluteString
-            surface.focus = focus
-            return surface
         default:
             skippedPanelCount += 1
             return nil

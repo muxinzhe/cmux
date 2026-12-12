@@ -103,7 +103,7 @@ extension CmuxUndoableWebView {
     /// or document the session's authority blocks; done here, the undo
     /// would reach the tab's last edit wherever the focus is.
     public func performWebContentUndoRedo(for event: NSEvent) -> Bool {
-        guard !event.isBrowserAutomationKeyEvent, isWebContentUndoRedoCommandEquivalent(event) else { return false }
+        guard isWebContentUndoRedoCommandEquivalent(event) else { return false }
         let isRedo = event.modifierFlags
             .intersection(.deviceIndependentFlagsMask)
             .contains(.shift)

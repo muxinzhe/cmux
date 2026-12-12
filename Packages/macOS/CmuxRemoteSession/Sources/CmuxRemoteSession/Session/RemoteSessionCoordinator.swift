@@ -88,7 +88,7 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
     /// the intent separate from relay readiness lets a standalone relay start
     /// asynchronously without losing the eventual proxy acquisition.
     var proxyConnectionDesired = false
-    var proxyEndpoint: BrowserProxyEndpoint?
+    var proxyEndpoint: RemoteProxyEndpoint?
     var daemonReady = false
     var daemonBootstrapVersion: String?
     var daemonRemotePath: String?
@@ -595,7 +595,7 @@ public final class RemoteSessionCoordinator: @unchecked Sendable {
         host.publishDaemonStatus(readyDaemonStatus)
     }
 
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {
         host.publishProxyEndpoint(endpoint)
     }
 

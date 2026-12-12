@@ -241,11 +241,10 @@ extension TerminalController {
                     ?? terminalPanel.surface.renderHealth.rawValue
             )
         }
-        let inWindow = (panel as? BrowserPanel).map { $0.webView.window != nil }
         return ControlSurfaceHealthEntry(
             surfaceID: panel.id,
             typeRawValue: panel.panelType.rawValue,
-            inWindow: inWindow
+            inWindow: nil
         )
     }
 

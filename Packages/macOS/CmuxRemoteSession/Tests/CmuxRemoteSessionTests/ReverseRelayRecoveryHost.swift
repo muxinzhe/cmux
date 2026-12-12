@@ -23,7 +23,7 @@ final class ReverseRelayRecoveryHost:
         daemonStatusContinuation.yield(status)
     }
 
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {}
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {}
 
     func publishPortsSnapshot(
         detectedByPanel: [UUID: [Int]],

@@ -40,7 +40,6 @@ extension Workspace {
         let catalog = catalog ?? SurfaceCatalog.shared
         guard panels[panelID] != nil else { return nil }
         if let machine = catalog.machineOwningPanel(panelID), !machine.isLocal { return machine }
-        if let resource = (panels[panelID] as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.cloudResource { return resource.machine }
         if activeRemoteTerminalSurfaceIds.contains(panelID),
            let machine = remoteConfiguration?.managedCloudVMID {
             return .cloud(machine)
@@ -69,9 +68,6 @@ extension Workspace {
             // An unprojected generic/device mirror cannot borrow the SSH
             // identity of the workspace it happens to be displayed in.
             return panel.transferredSurfaceMachine
-        }
-        if let resource = (panel as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.cloudResource {
-            return resource.machine
         }
         if activeRemoteTerminalSurfaceIds.contains(panelID),
            let machine = remoteConfiguration?.managedCloudVMID {

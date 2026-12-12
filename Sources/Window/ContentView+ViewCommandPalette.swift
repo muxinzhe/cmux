@@ -102,45 +102,6 @@ extension ContentView {
         )
     }
 
-    /// Sets the browser toggle states that palette titles reflect.
-    static func setCommandPaletteBrowserToggleContext(
-        for browserPanel: BrowserPanel,
-        in snapshot: inout CommandPaletteContextSnapshot
-    ) {
-        snapshot.setBool(CommandPaletteContextKeys.panelBrowserFocusModeActive, browserPanel.isBrowserFocusModeActive)
-        snapshot.setBool(CommandPaletteContextKeys.panelBrowserKeepsPageActive, browserPanel.keepsPageActiveWhileHidden)
-    }
-
-    static func appendBrowserKeepPageActiveCommandContribution(
-        to contributions: inout [CommandPaletteCommandContribution],
-        panelSubtitle: @escaping (CommandPaletteContextSnapshot) -> String
-    ) {
-        contributions.append(
-            CommandPaletteCommandContribution(
-                commandId: "palette.browserKeepPageActive",
-                title: { context in
-                    context.bool(CommandPaletteContextKeys.panelBrowserKeepsPageActive)
-                        ? String(localized: "command.browserKeepPageActive.disable.title", defaultValue: "Allow Page to Unload While Hidden")
-                        : String(localized: "command.browserKeepPageActive.enable.title", defaultValue: "Keep Page Active While Hidden")
-                },
-                subtitle: panelSubtitle,
-                keywords: ["browser", "keep", "active", "pin", "memory", "unload", "discard", "background", "hidden"],
-                when: { $0.bool(CommandPaletteContextKeys.panelIsBrowser) }
-            )
-        )
-    }
-
-    func registerBrowserKeepPageActiveCommandHandler(
-        _ registry: inout CommandPaletteHandlerRegistry,
-        performBrowserAction: @escaping (BrowserAction) -> Bool
-    ) {
-        registry.register(commandId: "palette.browserKeepPageActive") {
-            if !performBrowserAction(.toggleKeepPageActive) {
-                NSSound.beep()
-            }
-        }
-    }
-
     func registerViewCommandHandlers(_ registry: inout CommandPaletteHandlerRegistry) {
         registry.register(commandId: "palette.triggerFlash") {
             tabManager.triggerFocusFlash()
@@ -323,14 +284,12 @@ extension ContentView {
 
     func registerShortcutParityCommandHandlers(
         _ registry: inout CommandPaletteHandlerRegistry,
-        performBrowserAction: @escaping (BrowserAction) -> Bool,
         preferredWindow: @escaping () -> NSWindow?
     ) {
         for command in ShortcutParityPaletteCommand.allCases {
             registry.register(commandId: command.rawValue) {
                 if !Self.performShortcutParityCommand(
                     command,
-                    performBrowserAction: performBrowserAction,
                     preferredWindow: preferredWindow()
                 ) {
                     NSSound.beep()
@@ -343,7 +302,6 @@ extension ContentView {
     /// shared path. Returns false when nothing was handled.
     static func performShortcutParityCommand(
         _ command: ShortcutParityPaletteCommand,
-        performBrowserAction: (BrowserAction) -> Bool,
         preferredWindow: NSWindow?
     ) -> Bool {
         if let route = command.paneFocusRoute {
@@ -372,7 +330,7 @@ extension ContentView {
                 preferredWindow: preferredWindow
             ) ?? false
         case .browserHardReload:
-            return performBrowserAction(.hardReload)
+            return false
         case .focusPaneLeft, .focusPaneRight, .focusPaneUp, .focusPaneDown,
              .focusPreviousPane, .focusNextPane:
             return false

@@ -175,8 +175,8 @@ extension ControlCommandCoordinator {
         if invalidDirection {
             return "ERROR: Invalid direction. Use left, right, up, or down."
         }
-        if isBrowser, !(browserPanelContext?.controlBrowserPanelAvailabilityEnabled() ?? true) {
-            return browserPanelOpenExternallyWhenDisabled(rawURL: urlRaw, url: url)
+        if isBrowser {
+            return "ERROR: Built-in browser is not available in cmuxlite."
         }
 
         switch sidebarContext?.controlSidebarCreatePaneSplit(
@@ -226,8 +226,8 @@ extension ControlCommandCoordinator {
                 url = urlRaw.flatMap { URL(string: $0) }
             }
         }
-        if isBrowser, !(browserPanelContext?.controlBrowserPanelAvailabilityEnabled() ?? true) {
-            return browserPanelOpenExternallyWhenDisabled(rawURL: urlRaw, url: url)
+        if isBrowser {
+            return "ERROR: Built-in browser is not available in cmuxlite."
         }
 
         switch sidebarContext?.controlSidebarNewSurface(isBrowser: isBrowser, paneArg: paneArg, url: url) ?? .noTabSelected {

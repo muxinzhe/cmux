@@ -888,27 +888,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     var ghosttyGotoSplitPreviousShortcut: StoredShortcut?
     var ghosttyGotoSplitNextShortcut: StoredShortcut?
     private var browserAddressBarFocusedPanelId: UUID?
-    /// Owns the browser omnibar selection-repeat state machine, extracted into
-    /// `CmuxWebPreview`. The app delegate is the composition root: it injects
-    /// the `NotificationCenter` selection-move sink and the debug-trace sink.
-    private lazy var browserOmnibarSelectionRepeat: BrowserOmnibarSelectionRepeatCoordinator = {
-        let debugLog: BrowserOmnibarSelectionRepeatCoordinator.DebugLog?
-#if DEBUG
-        debugLog = { line in cmuxDebugLog(line) }
-#else
-        debugLog = nil
-#endif
-        return BrowserOmnibarSelectionRepeatCoordinator(
-            selectionMove: { panelId, delta in
-                NotificationCenter.default.post(
-                    name: .browserMoveOmnibarSelection,
-                    object: panelId,
-                    userInfo: ["delta": delta]
-                )
-            },
-            debugLog: debugLog
-        )
-    }()
     private var browserAddressBarFocusObserver: NSObjectProtocol?
     private var browserAddressBarBlurObserver: NSObjectProtocol?
     private var browserWebViewFirstResponderObserver: NSObjectProtocol?
@@ -1013,8 +992,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// Declared outside `#if DEBUG` because process retention is production behavior.
     private var diffViewerProcesses: [Int32: Process] = [:]
     /// In-flight agent-aware diff launches, keyed so repeated shortcuts do not fan out large baseline parses.
-    var openDiffViewerAgentContextTasks: [String: Task<Void, Never>] = [:]
-    var openDiffViewerAgentContextPendingRequests: [String: OpenDiffViewerAgentContextRequest] = [:]
 
 #if DEBUG
     private var didSetupJumpUnreadUITest = false
@@ -1226,10 +1203,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// touched from the main-actor AX swizzle path (callers hold it on main),
     /// matching the other non-Sendable composition-root members (`shared`).
     nonisolated(unsafe) let accessibilityWindowCache: any AccessibilityWindowCaching = AccessibilityWindowCache()
-    /// First-responder bypass guard (CmuxBrowserPanel); composition-root owned.
-    /// The `NSWindow.makeFirstResponder` swizzle reads `isActive` and
-    /// `BrowserPanel` wraps responder-churning devtools work in `withBypass(_:)`.
-    nonisolated let browserFirstResponderBypass = BrowserFirstResponderBypass()
     private nonisolated static let launchServicesRegistrationQueue = DispatchQueue(
         label: "com.cmuxterm.app.launchServicesRegistration",
         qos: .utility
@@ -1496,7 +1469,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Start the one browser-availability watcher before any gated view or
         // menu mounts: it is lazy, and its consumers only observe its
         // notification, so nothing else would bring it up (#10866).
-        BrowserAvailabilityMonitor.shared.activate()
         // Composition root for surfaces: local panes register through SurfaceCatalog.
         TerminalPredictionCenter.shared.bindEnabledSetting(
             userDefaultsKey: SettingCatalog().terminal.predictiveLocalEcho.userDefaultsKey,
@@ -1645,24 +1617,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // In UI tests, `WindowGroup` occasionally fails to materialize a window quickly on the VM.
         // If there are no windows shortly after launch, force-create one so XCUITest can proceed.
         if isRunningUnderXCTest {
-            if let rawVariant = env["CMUX_UI_TEST_BROWSER_IMPORT_HINT_VARIANT"] {
-                UserDefaults.standard.set(
-                    BrowserImportHintSettings.variant(for: rawVariant).rawValue,
-                    forKey: BrowserImportHintSettings.variantKey
-                )
-            }
-            if let rawShow = env["CMUX_UI_TEST_BROWSER_IMPORT_HINT_SHOW"] {
-                UserDefaults.standard.set(
-                    rawShow == "1",
-                    forKey: BrowserImportHintSettings.showOnBlankTabsKey
-                )
-            }
-            if let rawDismissed = env["CMUX_UI_TEST_BROWSER_IMPORT_HINT_DISMISSED"] {
-                UserDefaults.standard.set(
-                    rawDismissed == "1",
-                    forKey: BrowserImportHintSettings.dismissedKey
-                )
-            }
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) { [weak self] in
                 guard let self else { return }
                 // The SwiftUI WindowGroup's hidden bootstrap window may still
@@ -2114,9 +2068,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     @discardableResult
-    private func closeAllWebInspectorsBeforeAppTeardown() -> Int {
-        WebViewInspectorTeardown.closeAllInspectors(in: NSApp.windows)
-    }
+    private func closeAllWebInspectorsBeforeAppTeardown() -> Int { 0 }
     func applicationWillTerminate(_ notification: Notification) {
         StartupBreadcrumbLog.append("appDelegate.willTerminate.begin")
         // Backstop for any terminate path that did not route through
@@ -2143,7 +2095,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         TerminalController.shared.stop(cleanupDiscoveryState: true)
         GhosttyApp.terminalPasteboard.cleanupAllOwnedTemporaryImageFiles()
         VSCodeServeWebController.shared.stop()
-        BrowserProfileStore.shared.flushPendingSaves()
         ghosttyCrashBreadcrumbTask?.cancel()
         ghosttyCrashBreadcrumbTask = nil
         pendingCrashScanTask?.cancel()
@@ -5690,15 +5641,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Closing (true -> false) also clears stale pending state.
         // Ignore repeated false updates so a stale sync cannot erase an in-flight open request.
         let update = commandPaletteWindowStore.setVisible(visible, for: windowId)
-        postCommandPaletteVisibilityDidChangeIfNeeded(wasVisible: update.wasVisible, visible: visible, window: window, windowId: windowId)
-#if DEBUG
-        if update.retainedPending {
-            cmuxDebugLog(
-                "palette.visibility.retainPending " +
-                "window={\(debugWindowToken(window))} visible=0 wasVisible=0 pending=1"
-            )
-        }
-#endif
+
     }
 
     func isCommandPaletteVisible(windowId: UUID) -> Bool {
@@ -6577,133 +6520,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
     /// Opens the diff viewer for the focused workspace of `tabManager` by spawning the
     /// bundled `cmux diff` CLI. This is the single shared diff-open path: both the
-    /// command-palette entries and the Open Diff Viewer keyboard shortcut funnel through
-    /// here so neither duplicates diff-open logic. Returns `false` (caller beeps) when
-    /// there is no focused workspace or the bundled CLI is missing.
-    @discardableResult
-    func openDiffViewerForFocusedWorkspace(for tabManager: TabManager?) -> Bool {
-        openDiffViewerForFocusedWorkspace(for: tabManager, preferAgentContext: true)
-    }
-
-    @discardableResult
-    func openDirectoryDiffViewerForFocusedWorkspace(for tabManager: TabManager?) -> Bool {
-        openDiffViewerForFocusedWorkspace(for: tabManager, preferAgentContext: false)
-    }
-
-    @discardableResult
-    private func openDiffViewerForFocusedWorkspace(
-        for tabManager: TabManager?,
-        preferAgentContext: Bool
-    ) -> Bool {
-#if DEBUG
-        if let debugOpenDiffViewerHandler {
-            debugOpenDiffViewerHandler()
-            return true
-        }
-#endif
-        guard let workspace = tabManager?.selectedWorkspace,
-              let cliURL = Bundle.main.resourceURL?.appendingPathComponent("bin/cmux"),
-              FileManager.default.isExecutableFile(atPath: cliURL.path) else {
-            return false
-        }
-        let socketPath = TerminalController.shared.activeSocketPath(
-            preferredPath: SocketControlSettings.socketPath()
-        )
-        let fallbackCwd = workspace.resolvedWorkingDirectory()
-            ?? FileManager.default.homeDirectoryForCurrentUser.path
-        _ = preferAgentContext
-        return launchDiffViewerProcess(
-            cliURL: cliURL,
-            socketPath: socketPath,
-            cwd: fallbackCwd,
-            workspaceId: workspace.id,
-            surfaceId: workspace.focusedPanelId,
-            useLastTurnSource: false,
-            sessionId: nil
-        )
-    }
-
-    @discardableResult
-    func launchDiffViewerProcess(
-        cliURL: URL,
-        socketPath: String,
-        cwd: String,
-        workspaceId: UUID,
-        surfaceId: UUID?,
-        useLastTurnSource: Bool,
-        sessionId: String?,
-        focus: Bool = true
-    ) -> Bool {
-        let process = Process()
-        process.executableURL = cliURL
-        var arguments = [
-            "--socket", socketPath,
-            "diff",
-            useLastTurnSource ? "--last-turn" : "--unstaged",
-            "--cwd", cwd,
-            "--workspace", workspaceId.uuidString,
-            "--focus", focus ? "true" : "false",
-        ]
-        if let surfaceId {
-            arguments.append(contentsOf: ["--surface", surfaceId.uuidString])
-        }
-        if useLastTurnSource, let sessionId {
-            arguments.append(contentsOf: ["--session", sessionId])
-        }
-        process.arguments = arguments
-        var environment = ProcessInfo.processInfo.environment
-        environment["CMUX_SOCKET_PATH"] = socketPath
-        environment["CMUX_BUNDLED_CLI_PATH"] = cliURL.path
-        environment["CMUX_WORKSPACE_ID"] = workspaceId.uuidString
-        if let surfaceId {
-            environment["CMUX_SURFACE_ID"] = surfaceId.uuidString
-        }
-        environment.removeValue(forKey: "CMUX_SOCKET")
-        process.environment = environment
-        process.standardInput = FileHandle.nullDevice
-
-        let stdoutPipe = Pipe()
-        let stderrPipe = Pipe()
-        process.standardOutput = stdoutPipe
-        process.standardError = stderrPipe
-        let outputCollector = ProcessOutputCollector(stdout: stdoutPipe, stderr: stderrPipe)
-        outputCollector.start()
-        process.terminationHandler = { terminatedProcess in
-            let output = outputCollector.finish()
-            let processIdentifier = terminatedProcess.processIdentifier
-            let terminationStatus = terminatedProcess.terminationStatus
-            Task { @MainActor in
-                AppDelegate.shared?.diffViewerProcesses.removeValue(forKey: processIdentifier)
-                guard terminationStatus != 0 else { return }
-#if DEBUG
-                // Log only non-sensitive metadata: the child's stdout/stderr can echo
-                // repo paths and file contents, so report a byte count, not the text.
-                cmuxDebugLog("openDiffViewer exited status=\(terminationStatus) outputBytes=\(output.utf8.count)")
-#endif
-                NSSound.beep()
-            }
-        }
-
-        do {
-            try process.run()
-            let processIdentifier = process.processIdentifier
-            diffViewerProcesses[processIdentifier] = process
-            if !process.isRunning {
-                diffViewerProcesses.removeValue(forKey: processIdentifier)
-            }
-#if DEBUG
-            cmuxDebugLog("openDiffViewer pid=\(process.processIdentifier)")
-#endif
-            return true
-        } catch {
-            outputCollector.cancel()
-#if DEBUG
-            cmuxDebugLog("openDiffViewer failed errorType=\(type(of: error))")
-#endif
-            return false
-        }
-    }
-
     func allMainWindowTabManagersForDebug() -> [TabManager] {
         Array(mainWindowContexts.values).compactMap { context in
             resolvedWindow(for: context) == nil ? nil : context.tabManager
@@ -7968,19 +7784,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         event: NSEvent? = nil,
         debugSource: String = "newBrowserWorkspace"
     ) -> Bool {
-        guard BrowserAvailabilitySettings.isEnabled() else {
-#if DEBUG
-            cmuxDebugLog("newBrowserWorkspace.blocked_browser_disabled source=\(debugSource)")
-#endif
-            NSSound.beep()
-            return false
-        }
-        return performNewWorkspaceCreationAction(
-            initialSurface: .browser,
-            preferredTabManager: preferredTabManager,
-            event: event,
-            debugSource: debugSource
-        )
+        NSSound.beep()
+        return false
     }
 
     @discardableResult
@@ -7991,85 +7796,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         event: NSEvent? = nil,
         debugSource: String = "proUpgradeWorkspace"
     ) -> Workspace? {
-        guard BrowserAvailabilitySettings.isEnabled() else {
-#if DEBUG
-            cmuxDebugLog("proUpgradeWorkspace.blocked_browser_disabled source=\(debugSource)")
-#endif
-            return nil
-        }
-        var createdWorkspace: Workspace?
-        let didCreate = performNewWorkspaceCreationAction(
-            initialSurface: .browser,
-            preferredTabManager: preferredTabManager,
-            event: event,
-            debugSource: debugSource,
-            title: title,
-            initialBrowserURL: url,
-            initialBrowserOmnibarVisible: false,
-            initialBrowserTransparentBackground: true,
-            applyCreationTitleAsCustomTitle: false,
-            focusInitialBrowserAddressBarOnCreate: false,
-            createdWorkspaceHandler: { workspace in
-                createdWorkspace = workspace
-            }
-        )
-        guard didCreate, let createdWorkspace else { return nil }
-        focusInitialBrowserWebView(in: createdWorkspace)
-        return createdWorkspace
-    }
-
-    /// Opens the mobile pairing flow as a dedicated workspace, reusing the
-    /// existing pairing workspace in the target window when one is open.
-    ///
-    /// - Parameters:
-    ///   - preferredTabManager: The target window's workspace manager.
-    ///   - preferredWindow: The target main window, when known.
-    ///   - focusWorkspace: Whether to select and focus the pairing workspace.
-    ///   - enforceFeatureFlag: Whether the Mobile Pairing button flag gates the action.
-    ///   - bringWindowForward: Whether to activate the resolved main window.
-    ///   - debugSource: The entrypoint name used in debug diagnostics.
-    /// - Returns: The reused or newly created pairing workspace, or `nil` when unavailable.
-    @discardableResult
-    func performMobileConnectWorkspaceAction(
-        tabManager preferredTabManager: TabManager? = nil,
-        preferredWindow: NSWindow? = nil,
-        focusWorkspace: Bool = true,
-        enforceFeatureFlag: Bool = true,
-        bringWindowForward: Bool = false,
-        debugSource: String = "mobileConnect"
-    ) -> Workspace? {
-        _ = (preferredTabManager, preferredWindow, bringWindowForward, focusWorkspace, enforceFeatureFlag, debugSource)
-        return nil
-    }
-
-    func proUpgradeWorkspaceExists(workspaceId: UUID) -> Bool {
-        mainWindowContexts.values.contains { context in
-            context.tabManager.tabs.contains { $0.id == workspaceId }
-        } || (tabManager?.tabs.contains { $0.id == workspaceId } == true)
+        nil
     }
 
     @discardableResult
     func focusProUpgradeWorkspace(workspaceId: UUID, url: URL) -> Bool {
-        guard BrowserAvailabilitySettings.isEnabled() else { return false }
-        guard let (context, workspace) = proUpgradeWorkspaceContext(workspaceId: workspaceId) else {
-            return false
-        }
-        guard let window = resolvedWindow(for: context) else {
-            return false
-        }
-        guard focusWindowForAppActivation(window, reason: .workspaceCreation) else {
-            return false
-        }
-        context.tabManager.selectedTabId = workspace.id
-        guard let browserPanel = workspace.focusedSurfaceId.flatMap({ workspace.browserPanel(for: $0) })
-            ?? workspace.panels.values.compactMap({ $0 as? BrowserPanel }).first else {
-            return false
-        }
-        workspace.focusPanel(browserPanel.id)
-        browserPanel.navigate(to: url)
-        browserPanel.requestExplicitWebViewFocus()
-        context.tabManager.rememberFocusedSurface(tabId: workspace.id, surfaceId: browserPanel.id)
-        return true
+        false
     }
 
     private func performNewWorkspaceCreationAction(
@@ -8309,26 +8041,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return nil
     }
 
-    /// Routes first focus of a freshly created browser-initial workspace into
-    /// the address bar so the user can type a URL immediately.
-    private func focusInitialBrowserAddressBar(in workspace: Workspace) {
-        guard let browserPanel = workspace.focusedSurfaceId.flatMap({ workspace.browserPanel(for: $0) })
-            ?? workspace.panels.values.compactMap({ $0 as? BrowserPanel }).first else {
-            return
-        }
-        workspace.focusPanel(browserPanel.id)
-        focusBrowserAddressBar(in: browserPanel)
-    }
-
-    private func focusInitialBrowserWebView(in workspace: Workspace) {
-        guard let browserPanel = workspace.focusedSurfaceId.flatMap({ workspace.browserPanel(for: $0) })
-            ?? workspace.panels.values.compactMap({ $0 as? BrowserPanel }).first else {
-            return
-        }
-        workspace.focusPanel(browserPanel.id)
-        browserPanel.requestExplicitWebViewFocus()
-        workspace.owningTabManager?.rememberFocusedSurface(tabId: workspace.id, surfaceId: browserPanel.id)
-    }
+    private func focusInitialBrowserAddressBar(in workspace: Workspace) {}
+    private func focusInitialBrowserWebView(in workspace: Workspace) {}
 
     @discardableResult
     func performCloudVMAction(
@@ -11527,914 +11241,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return path
     }
 
-    private func gotoSplitFindStateSnapshot(for workspace: Workspace) -> [String: String] {
-        var updates: [String: String] = [
-            "focusedPaneId": workspace.bonsplitController.focusedPaneId?.description ?? ""
-        ]
-
-        if let focusedPanelId = workspace.focusedPanelId {
-            updates["focusedPanelId"] = focusedPanelId.uuidString
-            if let terminal = workspace.focusedTerminalInputTarget()?.panel {
-                updates["focusedPanelKind"] = "terminal"
-                updates["focusedTerminalFindNeedle"] = terminal.searchState?.needle ?? ""
-                updates["focusedBrowserFindNeedle"] = ""
-            } else if let browser = workspace.browserPanel(for: focusedPanelId) {
-                updates["focusedPanelKind"] = "browser"
-                updates["focusedBrowserFindNeedle"] = browser.searchState?.needle ?? ""
-                updates["focusedTerminalFindNeedle"] = ""
-            } else {
-                updates["focusedPanelKind"] = "other"
-                updates["focusedTerminalFindNeedle"] = ""
-                updates["focusedBrowserFindNeedle"] = ""
-            }
-        } else {
-            updates["focusedPanelId"] = ""
-            updates["focusedPanelKind"] = "none"
-            updates["focusedTerminalFindNeedle"] = ""
-            updates["focusedBrowserFindNeedle"] = ""
-        }
-
-        let terminalWithFind = workspace.panels.values
-            .compactMap { $0 as? TerminalPanel }
-            .first(where: { $0.searchState != nil })
-        updates["terminalFindPanelId"] = terminalWithFind?.id.uuidString ?? ""
-        updates["terminalFindNeedle"] = terminalWithFind?.searchState?.needle ?? ""
-        updates["terminalFindVisible"] = terminalWithFind == nil ? "false" : "true"
-
-        let browserWithFind = workspace.panels.values
-            .compactMap { $0 as? BrowserPanel }
-            .first(where: { $0.searchState != nil })
-        updates["browserFindPanelId"] = browserWithFind?.id.uuidString ?? ""
-        updates["browserFindNeedle"] = browserWithFind?.searchState?.needle ?? ""
-        updates["browserFindSelected"] = browserWithFind?.searchState?.selected.map {
-            String($0 + 1)
-        } ?? ""
-        updates["browserFindTotal"] = browserWithFind?.searchState?.total.map(String.init) ?? ""
-        updates["browserFindVisible"] = browserWithFind == nil ? "false" : "true"
-
-        let currentResponder = (NSApp.keyWindow ?? NSApp.mainWindow)?.firstResponder
-        updates["firstResponderTerminalPanelId"] =
-            currentResponder
-                .cmuxStrictOwningGhosttyView()?
-                .terminalSurface?.id.uuidString ?? ""
-
-        updates.merge(cmuxFindResponderSnapshot()) { _, new in new }
-        return updates
-    }
-
-    private func focusWebViewForGotoSplitUITest(tab: Workspace, browserPanelId: UUID) {
-        guard let browserPanel = tab.browserPanel(for: browserPanelId) else {
-            writeGotoSplitTestData([
-                "webViewFocused": "false",
-                "setupError": "Browser panel missing"
-            ])
-            return
-        }
-
-        var resolved = false
-        var observers: [NSObjectProtocol] = []
-        var panelsCancellable: AnyCancellable?
-
-        func cleanup() {
-            observers.forEach { NotificationCenter.default.removeObserver($0) }
-            observers.removeAll()
-            panelsCancellable?.cancel()
-        }
-
-        func recordFocusedState() {
-            guard !resolved else { return }
-            guard let panel = tab.browserPanel(for: browserPanelId) else {
-                resolved = true
-                cleanup()
-                writeGotoSplitTestData([
-                    "webViewFocused": "false",
-                    "setupError": "Browser panel missing"
-                ])
-                return
-            }
-
-            tab.focusPanel(browserPanelId)
-
-            guard isWebViewFocused(panel),
-                  let (browserPaneId, terminalPaneId) = paneIdsForGotoSplitUITest(
-                    tab: tab,
-                    browserPanelId: browserPanelId
-                  ) else {
-                return
-            }
-
-            resolved = true
-            cleanup()
-            self.startGotoSplitUITestRecorder(browserPanelId: browserPanelId)
-            writeGotoSplitTestData([
-                "browserPanelId": browserPanelId.uuidString,
-                "browserPaneId": browserPaneId.description,
-                "terminalPaneId": terminalPaneId.description,
-                "initialPaneCount": String(tab.bonsplitController.allPaneIds.count),
-                "focusedPaneId": tab.bonsplitController.focusedPaneId?.description ?? "",
-                "ghosttyGotoSplitLeftShortcut": ghosttyGotoSplitLeftShortcut?.displayString ?? "",
-                "ghosttyGotoSplitRightShortcut": ghosttyGotoSplitRightShortcut?.displayString ?? "",
-                "ghosttyGotoSplitUpShortcut": ghosttyGotoSplitUpShortcut?.displayString ?? "",
-                "ghosttyGotoSplitDownShortcut": ghosttyGotoSplitDownShortcut?.displayString ?? "",
-                "ghosttyGotoSplitPreviousShortcut": ghosttyGotoSplitPreviousShortcut?.displayString ?? "",
-                "ghosttyGotoSplitNextShortcut": ghosttyGotoSplitNextShortcut?.displayString ?? "",
-                "webViewFocused": "true"
-            ])
-            if ProcessInfo.processInfo.environment["CMUX_UI_TEST_GOTO_SPLIT_INPUT_SETUP"] == "1" {
-                setupFocusedInputForGotoSplitUITest(panel: panel)
-            }
-        }
-
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .browserDidBecomeFirstResponderWebView,
-            object: nil,
-            queue: .main
-        ) { _ in
-            recordFocusedState()
-        })
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .ghosttyDidFocusSurface,
-            object: nil,
-            queue: .main
-        ) { note in
-            guard let surfaceId = note.userInfo?[GhosttyNotificationKey.surfaceId] as? UUID,
-                  surfaceId == browserPanelId else { return }
-            recordFocusedState()
-        })
-        panelsCancellable = tab.panelsPublisher
-            .map { _ in () }
-            .sink { _ in recordFocusedState() }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 6.0) { [weak self] in
-            guard let self else { return }
-            if !resolved {
-                cleanup()
-                self.writeGotoSplitTestData([
-                    "webViewFocused": "false",
-                    "setupError": "Timed out waiting for WKWebView focus"
-                ])
-            }
-        }
-
-        recordFocusedState()
-    }
-
-    private func startGotoSplitUITestRecorder(browserPanelId: UUID) {
-        guard isGotoSplitUITestRecordingEnabled() else { return }
-        gotoSplitUITestRecorder?.cancel()
-        gotoSplitUITestRecorder = nil
-
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(100))
-        timer.setEventHandler { [weak self] in
-            self?.recordGotoSplitUITestState(browserPanelId: browserPanelId)
-        }
-        gotoSplitUITestRecorder = timer
-        timer.resume()
-    }
-
-    private func startGotoSplitRecordOnlyRecorder() {
-        guard isGotoSplitUITestRecordingEnabled() else { return }
-        gotoSplitUITestRecorder?.cancel()
-        gotoSplitUITestRecorder = nil
-
-        let timer = DispatchSource.makeTimerSource(queue: .main)
-        timer.schedule(deadline: .now(), repeating: .milliseconds(100))
-        timer.setEventHandler { [weak self] in
-            Task { @MainActor [weak self] in
-                guard let self, let workspace = self.tabManager?.selectedWorkspace else { return }
-                self.writeGotoSplitTestData(self.gotoSplitFindStateSnapshot(for: workspace))
-            }
-        }
-        gotoSplitUITestRecorder = timer
-        timer.resume()
-    }
-
-    private func recordGotoSplitUITestState(browserPanelId: UUID) {
-        guard let tabManager,
-              let workspace = tabManager.selectedWorkspace,
-              let browserPanel = workspace.browserPanel(for: browserPanelId) else {
-            return
-        }
-
-        var updates = gotoSplitFindStateSnapshot(for: workspace)
-        updates["browserPageTitle"] = browserPanel.webView.title?
-            .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        updates["browserPageURL"] = browserPanel.preferredURLStringForOmnibar() ?? ""
-        updates["browserFocusModeActive"] = browserPanel.isBrowserFocusModeActive ? "true" : "false"
-        updates["browserFocusModeExitArmed"] = browserPanel.isBrowserFocusModeExitArmed ? "true" : "false"
-        writeGotoSplitTestData(updates)
-    }
-
-    private func paneIdsForGotoSplitUITest(tab: Workspace, browserPanelId: UUID) -> (browser: PaneID, terminal: PaneID)? {
-        let paneIds = tab.bonsplitController.allPaneIds
-        guard paneIds.count >= 2 else { return nil }
-
-        var browserPane: PaneID?
-        var terminalPane: PaneID?
-        for paneId in paneIds {
-            guard let selected = tab.bonsplitController.selectedTab(inPane: paneId),
-                  let panelId = tab.panelIdFromSurfaceId(selected.id) else { continue }
-            if panelId == browserPanelId {
-                browserPane = paneId
-            } else if terminalPane == nil {
-                terminalPane = paneId
-            }
-        }
-
-        guard let browserPane, let terminalPane else { return nil }
-        return (browserPane, terminalPane)
-    }
-
-    private func installGotoSplitUITestFocusObserversIfNeeded() {
-        guard gotoSplitUITestObservers.isEmpty else { return }
-
-        gotoSplitUITestObservers.append(NotificationCenter.default.addObserver(
-            forName: .browserFocusAddressBar,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard let panelId = notification.object as? UUID else { return }
-            self.recordGotoSplitUITestWebViewFocus(panelId: panelId, key: "webViewFocusedAfterAddressBarFocus")
-            self.recordGotoSplitUITestActiveElement(panelId: panelId, keyPrefix: "addressBarFocus")
-        })
-
-        gotoSplitUITestObservers.append(NotificationCenter.default.addObserver(
-            forName: .browserDidExitAddressBar,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard let panelId = notification.object as? UUID else { return }
-            self.recordGotoSplitUITestWebViewFocus(panelId: panelId, key: "webViewFocusedAfterAddressBarExit")
-            self.recordGotoSplitUITestActiveElement(panelId: panelId, keyPrefix: "addressBarExit")
-        })
-
-    }
-
-    private func recordGotoSplitUITestWebViewFocus(panelId: UUID, key: String) {
-        guard let tabManager,
-              let tab = tabManager.selectedWorkspace,
-              let panel = tab.browserPanel(for: panelId) else {
-            return
-        }
-
-        guard key.contains("Exit") else {
-            DispatchQueue.main.async { [weak self] in
-                guard let self else { return }
-                self.writeGotoSplitTestData([
-                    key: self.isWebViewFocused(panel) ? "true" : "false",
-                    "\(key)PanelId": panelId.uuidString
-                ])
-            }
-            return
-        }
-
-        var resolved = false
-        var observers: [NSObjectProtocol] = []
-        var panelsCancellable: AnyCancellable?
-
-        func cleanup() {
-            observers.forEach { NotificationCenter.default.removeObserver($0) }
-            observers.removeAll()
-            panelsCancellable?.cancel()
-            panelsCancellable = nil
-        }
-
-        @MainActor
-        func finish(with focused: Bool) {
-            guard !resolved else { return }
-            resolved = true
-            cleanup()
-            self.writeGotoSplitTestData([
-                key: focused ? "true" : "false",
-                "\(key)PanelId": panelId.uuidString
-            ])
-        }
-
-        @MainActor
-        func evaluate() {
-            guard !resolved,
-                  let currentTabManager = self.tabManager,
-                  let currentTab = currentTabManager.selectedWorkspace,
-                  let currentPanel = currentTab.browserPanel(for: panelId) else {
-                return
-            }
-            guard self.isWebViewFocused(currentPanel) else { return }
-            finish(with: true)
-        }
-
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .browserDidBecomeFirstResponderWebView,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard notification.object as? WKWebView === panel.webView else { return }
-            Task { @MainActor in evaluate() }
-        })
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .ghosttyDidFocusSurface,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard let surfaceId = notification.userInfo?[GhosttyNotificationKey.surfaceId] as? UUID,
-                  surfaceId == panelId else { return }
-            Task { @MainActor in evaluate() }
-        })
-        panelsCancellable = tab.panelsPublisher
-            .map { _ in () }
-            .sink { _ in
-                Task { @MainActor in evaluate() }
-            }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self else { return }
-            Task { @MainActor in
-                guard !resolved else { return }
-                let focused = (self.tabManager?.selectedWorkspace?.browserPanel(for: panelId)).map(self.isWebViewFocused) ?? false
-                finish(with: focused)
-            }
-        }
-        Task { @MainActor in evaluate() }
-    }
-
-    private func setupFocusedInputForGotoSplitUITest(panel: BrowserPanel) {
-        let script = """
-        (() => {
-          const snapshot = () => {
-            const active = document.activeElement;
-            return {
-              focused: false,
-              id: "",
-              secondaryId: "",
-              secondaryCenterX: -1,
-              secondaryCenterY: -1,
-              activeId: active && typeof active.id === "string" ? active.id : "",
-              activeTag: active && active.tagName ? active.tagName.toLowerCase() : "",
-              trackerInstalled: window.__cmuxAddressBarFocusTrackerInstalled === true,
-              trackedStateId:
-                window.__cmuxAddressBarFocusState &&
-                typeof window.__cmuxAddressBarFocusState.id === "string"
-                  ? window.__cmuxAddressBarFocusState.id
-                  : "",
-              readyState: String(document.readyState || "")
-            };
-          };
-          const seed = () => {
-            const ensureInput = (id, value) => {
-              const existing = document.getElementById(id);
-              const input = (existing && existing.tagName && existing.tagName.toLowerCase() === "input")
-                ? existing
-                : (() => {
-                    const created = document.createElement("input");
-                    created.id = id;
-                    created.type = "text";
-                    created.value = value;
-                    return created;
-                  })();
-              input.autocapitalize = "off";
-              input.autocomplete = "off";
-              input.spellcheck = false;
-              input.style.display = "block";
-              input.style.width = "100%";
-              input.style.margin = "0";
-              input.style.padding = "8px 10px";
-              input.style.border = "1px solid #5f6368";
-              input.style.borderRadius = "6px";
-              input.style.boxSizing = "border-box";
-              input.style.fontSize = "14px";
-              input.style.fontFamily = "system-ui, -apple-system, sans-serif";
-              input.style.background = "white";
-              input.style.color = "black";
-              return input;
-            };
-
-            let container = document.getElementById("cmux-ui-test-focus-container");
-            if (!container || !container.tagName || container.tagName.toLowerCase() !== "div") {
-              container = document.createElement("div");
-              container.id = "cmux-ui-test-focus-container";
-              document.body.appendChild(container);
-            }
-            container.style.position = "fixed";
-            container.style.left = "24px";
-            container.style.top = "24px";
-            container.style.width = "min(520px, calc(100vw - 48px))";
-            container.style.display = "grid";
-            container.style.rowGap = "12px";
-            container.style.padding = "12px";
-            container.style.background = "rgba(255,255,255,0.92)";
-            container.style.border = "1px solid rgba(95,99,104,0.55)";
-            container.style.borderRadius = "8px";
-            container.style.boxShadow = "0 2px 10px rgba(0,0,0,0.2)";
-            container.style.zIndex = "2147483647";
-
-            const input = ensureInput("cmux-ui-test-focus-input", "cmux-ui-focus-primary");
-            const secondaryInput = ensureInput("cmux-ui-test-focus-input-secondary", "cmux-ui-focus-secondary");
-            if (input.parentElement !== container) {
-              container.appendChild(input);
-            }
-            if (secondaryInput.parentElement !== container) {
-              container.appendChild(secondaryInput);
-            }
-
-            input.focus({ preventScroll: true });
-            if (typeof input.setSelectionRange === "function") {
-              const end = input.value.length;
-              input.setSelectionRange(end, end);
-            }
-
-            let trackedFocusId = input.getAttribute("data-cmux-addressbar-focus-id");
-            if (!trackedFocusId) {
-              trackedFocusId = "cmux-ui-test-focus-input-tracked";
-              input.setAttribute("data-cmux-addressbar-focus-id", trackedFocusId);
-            }
-            const selectionStart = typeof input.selectionStart === "number" ? input.selectionStart : null;
-            const selectionEnd = typeof input.selectionEnd === "number" ? input.selectionEnd : null;
-            if (
-              !window.__cmuxAddressBarFocusState ||
-              typeof window.__cmuxAddressBarFocusState.id !== "string" ||
-              window.__cmuxAddressBarFocusState.id !== trackedFocusId
-            ) {
-              window.__cmuxAddressBarFocusState = { id: trackedFocusId, selectionStart, selectionEnd };
-            }
-
-            const secondaryRect = secondaryInput.getBoundingClientRect();
-            const viewportWidth = Math.max(Number(window.innerWidth) || 0, 1);
-            const viewportHeight = Math.max(Number(window.innerHeight) || 0, 1);
-            const secondaryCenterX = Math.min(
-              0.98,
-              Math.max(0.02, (secondaryRect.left + (secondaryRect.width / 2)) / viewportWidth)
-            );
-            const secondaryCenterY = Math.min(
-              0.98,
-              Math.max(0.02, (secondaryRect.top + (secondaryRect.height / 2)) / viewportHeight)
-            );
-            const active = document.activeElement;
-            return {
-              focused: active === input,
-              id: input.id || "",
-              secondaryId: secondaryInput.id || "",
-              secondaryCenterX,
-              secondaryCenterY,
-              activeId: active && typeof active.id === "string" ? active.id : "",
-              activeTag: active && active.tagName ? active.tagName.toLowerCase() : "",
-              trackerInstalled: window.__cmuxAddressBarFocusTrackerInstalled === true,
-              trackedStateId:
-                window.__cmuxAddressBarFocusState &&
-                typeof window.__cmuxAddressBarFocusState.id === "string"
-                  ? window.__cmuxAddressBarFocusState.id
-                  : "",
-              readyState: String(document.readyState || "")
-            };
-          };
-          const ready = () =>
-            window.__cmuxAddressBarFocusTrackerInstalled === true &&
-            String(document.readyState || "") === "complete";
-
-          if (ready()) {
-            try {
-              return seed();
-            } catch (_) {
-              return snapshot();
-            }
-          }
-
-          return new Promise((resolve) => {
-            let finished = false;
-            let observer = null;
-            const cleanups = [];
-            const finish = (value) => {
-              if (finished) return;
-              finished = true;
-              if (observer) observer.disconnect();
-              for (const cleanup of cleanups) {
-                try { cleanup(); } catch (_) {}
-              }
-              resolve(value);
-            };
-            const maybeFinish = () => {
-              if (!ready()) return;
-              try {
-                finish(seed());
-              } catch (_) {
-                finish(snapshot());
-              }
-            };
-            const addListener = (target, eventName, options) => {
-              if (!target || typeof target.addEventListener !== "function") return;
-              const handler = () => maybeFinish();
-              target.addEventListener(eventName, handler, options);
-              cleanups.push(() => target.removeEventListener(eventName, handler, options));
-            };
-            try {
-              observer = new MutationObserver(() => maybeFinish());
-              observer.observe(document.documentElement || document, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                characterData: true
-              });
-            } catch (_) {}
-            addListener(document, "readystatechange", true);
-            addListener(window, "load", true);
-            const timeoutId = window.setTimeout(() => finish(snapshot()), 4000);
-            cleanups.push(() => window.clearTimeout(timeoutId));
-            maybeFinish();
-          });
-        })();
-        """
-
-        panel.webView.evaluateJavaScript(script) { [weak self] result, _ in
-            guard let self else { return }
-            let payload = result as? [String: Any]
-            let focused = (payload?["focused"] as? Bool) ?? false
-            let inputId = (payload?["id"] as? String) ?? ""
-            let secondaryInputId = (payload?["secondaryId"] as? String) ?? ""
-            let secondaryCenterX = (payload?["secondaryCenterX"] as? NSNumber)?.doubleValue ?? -1
-            let secondaryCenterY = (payload?["secondaryCenterY"] as? NSNumber)?.doubleValue ?? -1
-            let activeId = (payload?["activeId"] as? String) ?? ""
-            let trackerInstalled = (payload?["trackerInstalled"] as? Bool) ?? false
-            let trackedStateId = (payload?["trackedStateId"] as? String) ?? ""
-            let readyState = (payload?["readyState"] as? String) ?? ""
-            var secondaryClickOffsetX = -1.0
-            var secondaryClickOffsetY = -1.0
-            if let window = panel.webView.window {
-                let webFrame = panel.webView.convert(panel.webView.bounds, to: nil)
-                let contentHeight = Double(window.contentView?.bounds.height ?? 0)
-                if webFrame.width > 1,
-                   webFrame.height > 1,
-                   contentHeight > 1,
-                   secondaryCenterX > 0,
-                   secondaryCenterX < 1,
-                   secondaryCenterY > 0,
-                   secondaryCenterY < 1 {
-                    let xInContent = Double(webFrame.minX) + (secondaryCenterX * Double(webFrame.width))
-                    let yFromTopInWeb = secondaryCenterY * Double(webFrame.height)
-                    let yInContent = Double(webFrame.maxY) - yFromTopInWeb
-                    let yFromTopInContent = contentHeight - yInContent
-                    let titlebarHeight = max(0, Double(window.frame.height) - contentHeight)
-                    secondaryClickOffsetX = xInContent
-                    secondaryClickOffsetY = titlebarHeight + yFromTopInContent
-                }
-            }
-            if focused,
-               !inputId.isEmpty,
-               !secondaryInputId.isEmpty,
-               inputId == activeId,
-               trackerInstalled,
-               !trackedStateId.isEmpty,
-               secondaryCenterX > 0,
-               secondaryCenterX < 1,
-               secondaryCenterY > 0,
-               secondaryCenterY < 1,
-               secondaryClickOffsetX > 0,
-               secondaryClickOffsetY > 0 {
-                self.writeGotoSplitTestData([
-                    "webInputFocusSeeded": "true",
-                    "webInputFocusElementId": inputId,
-                    "webInputFocusSecondaryElementId": secondaryInputId,
-                    "webInputFocusSecondaryCenterX": "\(secondaryCenterX)",
-                    "webInputFocusSecondaryCenterY": "\(secondaryCenterY)",
-                    "webInputFocusSecondaryClickOffsetX": "\(secondaryClickOffsetX)",
-                    "webInputFocusSecondaryClickOffsetY": "\(secondaryClickOffsetY)",
-                    "webInputFocusActiveElementId": activeId,
-                    "webInputFocusTrackerInstalled": trackerInstalled ? "true" : "false",
-                    "webInputFocusTrackedStateId": trackedStateId,
-                    "webInputFocusReadyState": readyState
-                ])
-                return
-            }
-            self.writeGotoSplitTestData([
-                "webInputFocusSeeded": "false",
-                "setupError": "Timed out focusing page input for omnibar restore test"
-            ])
-        }
-    }
-
-    private func recordGotoSplitUITestActiveElement(panelId: UUID, keyPrefix: String) {
-        guard let tabManager,
-              let tab = tabManager.selectedWorkspace,
-              let panel = tab.browserPanel(for: panelId) else {
-            return
-        }
-
-        let expectedInputId = keyPrefix == "addressBarExit" ? gotoSplitUITestExpectedInputId() : nil
-        let capture: @MainActor @Sendable () -> Void = { [weak self] in
-            guard let self else { return }
-            self.evaluateGotoSplitUITestActiveElement(
-                panel: panel,
-                awaitingInputId: expectedInputId
-            ) { snapshot in
-                self.writeGotoSplitTestData([
-                    "\(keyPrefix)PanelId": panelId.uuidString,
-                    "\(keyPrefix)ActiveElementId": snapshot["id"] ?? "",
-                    "\(keyPrefix)ActiveElementTag": snapshot["tag"] ?? "",
-                    "\(keyPrefix)ActiveElementType": snapshot["type"] ?? "",
-                    "\(keyPrefix)ActiveElementEditable": snapshot["editable"] ?? "false",
-                    "\(keyPrefix)TrackedFocusStateId": snapshot["trackedFocusStateId"] ?? "",
-                    "\(keyPrefix)FocusTrackerInstalled": snapshot["focusTrackerInstalled"] ?? "false"
-                ])
-            }
-        }
-
-        if expectedInputId == nil {
-            DispatchQueue.main.async {
-                Task { @MainActor in capture() }
-            }
-        } else {
-            Task { @MainActor in capture() }
-        }
-    }
-
-    private func evaluateGotoSplitUITestActiveElement(
-        panel: BrowserPanel,
-        awaitingInputId: String? = nil,
-        completion: @escaping ([String: String]) -> Void
-    ) {
-        let expectedInputIdLiteral = awaitingInputId?.javaScriptStringLiteral ?? "null"
-        let script = """
-        (() => {
-          const expectedInputId = \(expectedInputIdLiteral);
-          const snapshot = () => {
-            try {
-              const active = document.activeElement;
-              if (!active) {
-                return {
-                  id: "",
-                  tag: "",
-                  type: "",
-                  editable: "false",
-                  trackedFocusStateId: "",
-                  focusTrackerInstalled: window.__cmuxAddressBarFocusTrackerInstalled === true ? "true" : "false"
-                };
-              }
-              const tag = (active.tagName || "").toLowerCase();
-              const type = (active.type || "").toLowerCase();
-              const editable =
-                !!active.isContentEditable ||
-                tag === "textarea" ||
-                (tag === "input" && type !== "hidden");
-              return {
-                id: typeof active.id === "string" ? active.id : "",
-                tag,
-                type,
-                editable: editable ? "true" : "false",
-                trackedFocusStateId:
-                  window.__cmuxAddressBarFocusState &&
-                  typeof window.__cmuxAddressBarFocusState.id === "string"
-                    ? window.__cmuxAddressBarFocusState.id
-                    : "",
-                focusTrackerInstalled:
-                  window.__cmuxAddressBarFocusTrackerInstalled === true ? "true" : "false"
-              };
-            } catch (_) {
-              return {
-                id: "",
-                tag: "",
-                type: "",
-                editable: "false",
-                trackedFocusStateId: "",
-                focusTrackerInstalled: "false"
-              };
-            }
-          };
-          const matchesExpectation = (state) =>
-            !expectedInputId || (typeof expectedInputId === "string" && state.id === expectedInputId);
-
-          const initial = snapshot();
-          if (matchesExpectation(initial)) {
-            return initial;
-          }
-
-          return new Promise((resolve) => {
-            let finished = false;
-            let observer = null;
-            const cleanups = [];
-            const finish = (value) => {
-              if (finished) return;
-              finished = true;
-              if (observer) observer.disconnect();
-              for (const cleanup of cleanups) {
-                try { cleanup(); } catch (_) {}
-              }
-              resolve(value);
-            };
-            const maybeFinish = () => {
-              const state = snapshot();
-              if (matchesExpectation(state)) {
-                finish(state);
-              }
-            };
-            const addListener = (target, eventName, options) => {
-              if (!target || typeof target.addEventListener !== "function") return;
-              const handler = () => maybeFinish();
-              target.addEventListener(eventName, handler, options);
-              cleanups.push(() => target.removeEventListener(eventName, handler, options));
-            };
-            try {
-              observer = new MutationObserver(() => maybeFinish());
-              observer.observe(document.documentElement || document, {
-                childList: true,
-                subtree: true,
-                attributes: true,
-                characterData: true
-              });
-            } catch (_) {}
-            addListener(document, "focusin", true);
-            addListener(document, "focusout", true);
-            addListener(document, "selectionchange", true);
-            addListener(document, "readystatechange", true);
-            addListener(window, "load", true);
-            const timeoutId = window.setTimeout(() => finish(snapshot()), 1500);
-            cleanups.push(() => window.clearTimeout(timeoutId));
-            maybeFinish();
-          });
-        })();
-        """
-
-        panel.webView.evaluateJavaScript(script) { result, _ in
-            let payload = result as? [String: Any]
-            completion([
-                "id": (payload?["id"] as? String) ?? "",
-                "tag": (payload?["tag"] as? String) ?? "",
-                "type": (payload?["type"] as? String) ?? "",
-                "editable": (payload?["editable"] as? String) ?? "false",
-                "trackedFocusStateId": (payload?["trackedFocusStateId"] as? String) ?? "",
-                "focusTrackerInstalled": (payload?["focusTrackerInstalled"] as? String) ?? "false"
-            ])
-        }
-    }
-
-    private func gotoSplitUITestExpectedInputId() -> String? {
-        let env = ProcessInfo.processInfo.environment
-        guard let path = env["CMUX_UI_TEST_GOTO_SPLIT_PATH"], !path.isEmpty else { return nil }
-        return loadGotoSplitTestData(at: path)["webInputFocusElementId"]
-    }
-
-    private func recordGotoSplitMoveIfNeeded(direction: NavigationDirection) {
-        guard isGotoSplitUITestRecordingEnabled() else { return }
-        guard let tabManager, let workspace = tabManager.selectedWorkspace else { return }
-
-        let directionValue: String
-        switch direction {
-        case .left:
-            directionValue = "left"
-        case .right:
-            directionValue = "right"
-        case .up:
-            directionValue = "up"
-        case .down:
-            directionValue = "down"
-        }
-
-        var updates = gotoSplitFindStateSnapshot(for: workspace)
-        updates["lastMoveDirection"] = directionValue
-        writeGotoSplitTestData(updates)
-    }
-
-    private func recordGotoSplitSplitIfNeeded(direction: SplitDirection) {
-        guard isGotoSplitUITestRecordingEnabled() else { return }
-        guard let workspace = tabManager?.selectedWorkspace else { return }
-
-        let directionValue: String
-        switch direction {
-        case .left:
-            directionValue = "left"
-        case .right:
-            directionValue = "right"
-        case .up:
-            directionValue = "up"
-        case .down:
-            directionValue = "down"
-        }
-
-        var updates = gotoSplitFindStateSnapshot(for: workspace)
-        updates["lastSplitDirection"] = directionValue
-        updates["paneCountAfterSplit"] = String(workspace.bonsplitController.allPaneIds.count)
-        writeGotoSplitTestData(updates)
-    }
-
-    private func recordGotoSplitZoomIfNeeded(tabManager: TabManager? = nil) {
-        guard isGotoSplitUITestRecordingEnabled() else { return }
-        guard let workspace = (tabManager ?? self.tabManager)?.selectedWorkspace else { return }
-
-        func snapshot(for workspace: Workspace) -> ([String: String], Bool) {
-            let browserPanel = workspace.panels.values.compactMap { $0 as? BrowserPanel }.first
-            let otherTerminal = workspace.panels.values.compactMap { $0 as? TerminalPanel }.first
-            let browserSnapshot = browserPanel.flatMap { BrowserWindowPortalRegistry.debugSnapshot(for: $0.webView) }
-
-            var updates = self.gotoSplitFindStateSnapshot(for: workspace)
-            updates["splitZoomedAfterToggle"] = workspace.bonsplitController.isSplitZoomed ? "true" : "false"
-            updates["zoomedPaneIdAfterToggle"] = workspace.bonsplitController.zoomedPaneId?.description ?? ""
-            updates["browserPanelIdAfterToggle"] = browserPanel?.id.uuidString ?? ""
-            updates["browserContainerHiddenAfterToggle"] = browserSnapshot.map { $0.containerHidden ? "true" : "false" } ?? ""
-            updates["browserVisibleFlagAfterToggle"] = browserSnapshot.map { $0.visibleInUI ? "true" : "false" } ?? ""
-            updates["browserFrameAfterToggle"] = browserSnapshot.map {
-                String(
-                    format: "%.1f,%.1f %.1fx%.1f",
-                    $0.frameInWindow.origin.x,
-                    $0.frameInWindow.origin.y,
-                    $0.frameInWindow.size.width,
-                    $0.frameInWindow.size.height
-                )
-            } ?? ""
-            updates["otherTerminalPanelIdAfterToggle"] = otherTerminal?.id.uuidString ?? ""
-            updates["otherTerminalHostHiddenAfterToggle"] = otherTerminal.map { $0.hostedView.isHidden ? "true" : "false" } ?? ""
-            updates["otherTerminalVisibleFlagAfterToggle"] = otherTerminal.map { $0.hostedView.debugPortalVisibleInUI ? "true" : "false" } ?? ""
-            updates["otherTerminalFrameAfterToggle"] = otherTerminal.map {
-                let frame = $0.hostedView.debugPortalFrameInWindow
-                return String(
-                    format: "%.1f,%.1f %.1fx%.1f",
-                    frame.origin.x,
-                    frame.origin.y,
-                    frame.size.width,
-                    frame.size.height
-                )
-            } ?? ""
-
-            let settled: Bool = {
-                if workspace.bonsplitController.isSplitZoomed {
-                    if let focusedPanelId = workspace.focusedPanelId,
-                       workspace.terminalPanel(for: focusedPanelId) != nil {
-                        guard let browserSnapshot else { return false }
-                        return browserSnapshot.containerHidden && !browserSnapshot.visibleInUI
-                    }
-                    guard let otherTerminal else { return true }
-                    return otherTerminal.hostedView.isHidden && !otherTerminal.hostedView.debugPortalVisibleInUI
-                }
-                let browserRestored = browserSnapshot.map { !$0.containerHidden && $0.visibleInUI } ?? true
-                let terminalRestored = otherTerminal.map {
-                    !$0.hostedView.isHidden && $0.hostedView.debugPortalVisibleInUI
-                } ?? true
-                return browserRestored && terminalRestored
-            }()
-
-            return (updates, settled)
-        }
-
-        var resolved = false
-        var observers: [NSObjectProtocol] = []
-        var panelsCancellable: AnyCancellable?
-
-        func cleanup() {
-            observers.forEach { NotificationCenter.default.removeObserver($0) }
-            observers.removeAll()
-            panelsCancellable?.cancel()
-            panelsCancellable = nil
-        }
-
-        @MainActor
-        func finish(with updates: [String: String]) {
-            guard !resolved else { return }
-            resolved = true
-            cleanup()
-            self.writeGotoSplitTestData(updates)
-        }
-
-        @MainActor
-        func evaluate() {
-            guard !resolved, let currentWorkspace = (tabManager ?? self.tabManager)?.selectedWorkspace else { return }
-            let (updates, settled) = snapshot(for: currentWorkspace)
-            guard settled else { return }
-            finish(with: updates)
-        }
-
-        observers.append(NotificationCenter.default.addObserver(
-            forName: NSWindow.didUpdateNotification,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in evaluate() }
-        })
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .terminalSurfaceHostedViewDidMoveToWindow,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in evaluate() }
-        })
-        observers.append(NotificationCenter.default.addObserver(
-            forName: .terminalSurfaceDidBecomeReady,
-            object: nil,
-            queue: .main
-        ) { _ in
-            Task { @MainActor in evaluate() }
-        })
-        panelsCancellable = workspace.panelsPublisher
-            .map { _ in () }
-            .sink { _ in
-                Task { @MainActor in evaluate() }
-            }
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) { [weak self] in
-            guard let self else { return }
-            Task { @MainActor in
-                guard !resolved, let currentWorkspace = (tabManager ?? self.tabManager)?.selectedWorkspace else { return }
-                finish(with: snapshot(for: currentWorkspace).0)
-            }
-        }
-        Task { @MainActor in evaluate() }
-    }
+    private func gotoSplitFindStateSnapshot(for workspace: Workspace) -> [String: String] { [:] }
+    private func installGotoSplitUITestFocusObserversIfNeeded() {}
+    private func startGotoSplitRecordOnlyRecorder() {}
+    private func focusWebViewForGotoSplitUITest(tab: Workspace, browserPanelId: UUID) {}
+    private func recordGotoSplitMoveIfNeeded(direction: SplitDirection) {}
+    private func recordGotoSplitSplitIfNeeded(direction: SplitDirection) {}
+
+    private func recordGotoSplitZoomIfNeeded(tabManager: TabManager? = nil) {}
 
     private func writeGotoSplitTestData(_ updates: [String: String]) {
         guard let path = gotoSplitUITestDataPath() else { return }
@@ -13161,7 +11975,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Local monitor only receives events when app is active (not global)
         shortcutMonitor = NSEvent.addLocalMonitorForEvents(
             matching: [.keyDown, .keyUp, .flagsChanged, .systemDefined]
-        ) { [weak self] event in
+        ) { [weak self] event -> NSEvent? in
             guard let self else { return event }
             if ShortcutRecorderEventRouter.dispatchActiveRecordingEvent(
                 event,
@@ -13232,7 +12046,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 }
                 return event // Pass through
             }
-            self.handleBrowserOmnibarSelectionRepeatLifecycleEvent(event)
             if self.clearEscapeSuppressionForKeyUp(event: event, consumeIfSuppressed: true) {
                 return nil
             }
@@ -13671,13 +12484,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return false
         }
 
-        if browserFocusModePanelForShortcutEvent(event) != nil {
-#if DEBUG
-            cmuxDebugLog("browser.focusMode.shortcutMonitor.bypass \(debugShortcutRouteSnapshot(event: event))")
-#endif
-            return false
-        }
-
         let normalizedFlags = flags.subtracting([.numericPad, .function, .capsLock])
         let commandPaletteTargetWindow = commandPaletteWindowForShortcutEvent(event)
         let isPlainEscape = normalizedFlags.isEmpty && event.keyCode == 53
@@ -13897,7 +12703,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             )
 #endif
             browserAddressBarFocusedPanelId = nil
-            stopBrowserOmnibarSelectionRepeat()
         }
 
         let focusedAddressBarPanelIdInShortcutContext = focusedBrowserAddressBarPanelIdForShortcutEvent(event)
@@ -14044,9 +12849,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             resolvedShortcutEventWindow(event)
         )
         if hasEventWindowContext && !didSynchronizeShortcutContext && !eventWindowMayRouteAuxiliaryShortcut {
-            if handleDetachedInspectorCloseShortcutOutsideMainContext(event: event) {
-                return true
-            }
+
 #if DEBUG
             cmuxDebugLog("handleCustomShortcut: unresolved event window context; bypassing app shortcut handling")
 #endif
@@ -14089,32 +12892,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             // Ctrl+D belongs to the focused terminal surface; never treat it as an app shortcut.
             return false
         }
-        // Chrome-like omnibar navigation while holding Ctrl+N / Ctrl+P.
-        if let delta = controlOmnibarSelectionDelta(
-            hasFocusedAddressBar: hasFocusedAddressBarInShortcutContext,
-            flags: flags,
-            chars: chars
-        ),
-           let focusedAddressBarPanelIdInShortcutContext {
-            dispatchBrowserOmnibarSelectionMove(panelId: focusedAddressBarPanelIdInShortcutContext, delta: delta)
-            startBrowserOmnibarSelectionRepeatIfNeeded(
-                panelId: focusedAddressBarPanelIdInShortcutContext,
-                keyCode: event.keyCode,
-                delta: delta
-            )
-            return true
-        }
-
-        if let delta = browserOmnibarSelectionDeltaForArrowNavigation(
-            hasFocusedAddressBar: hasFocusedAddressBarInShortcutContext,
-            flags: event.modifierFlags,
-            keyCode: event.keyCode
-        ),
-           let focusedAddressBarPanelIdInShortcutContext {
-            dispatchBrowserOmnibarSelectionMove(panelId: focusedAddressBarPanelIdInShortcutContext, delta: delta)
-            return true
-        }
-
         // Fast path for normal typing and terminal navigation keys (for example Up-arrow
         // history): after command-palette/notification handling and browser omnibar
         // arrow navigation above, most plain key events have no app-level shortcut behavior.
@@ -14166,7 +12943,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if !hasFocusedAddressBarInShortcutContext,
            shouldRouteInlineVSCodeCommandPaletteShortcutThroughWebContentFirst(
                event,
-               pageURL: shortcutEventBrowserPanel(event)?.webView.url
+               pageURL: nil
            ) {
             return false
         }
@@ -14288,16 +13065,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // Check Show Notifications shortcut
         if matchConfiguredShortcut(event: event, action: .showNotifications) {
             toggleNotificationsPopover(animated: false, anchorView: fullscreenControlsViewModel?.notificationsAnchorView)
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .openDiffViewer) {
-            // Shares the command palette's diff-open path; targets the event window's
-            // focused workspace and beeps if it can't be opened (matching the palette).
-            let manager = activeTabManagerForCommands(preferredWindow: mainWindowForShortcutEvent(event))
-            if !openDiffViewerForFocusedWorkspace(for: manager) {
-                NSSound.beep()
-            }
             return true
         }
 
@@ -14635,10 +13402,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         // The Close Tab shortcut must close the focused panel even if first-responder
         // momentarily lags on a browser NSTextView during split focus transitions.
         if matchConfiguredShortcut(event: event, action: .closeTab) {
-            let panels = allLiveBrowserPanels()
-            if closeDetachedInspectorWindowForCloseShortcut(event: event, panels: panels) {
-                return true
-            }
+
             let routedManager = tabManagerForFocusedCloseShortcut(event: event)
             // Browser popup windows primarily intercept the configured Close Tab shortcut
             // in BrowserPopupPanel. This AppDelegate path is a fallback for cases where
@@ -15097,36 +13861,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return true
         }
 
-        if matchConfiguredShortcut(event: event, action: .focusBrowserAddressBar) {
-            if let dock = focusedDockStoreForShortcut(
-                action: .focusBrowserAddressBar,
-                preferredWindow: event.window
-            ),
-            let focusedPanelId = dock.focusedPanelId,
-            let focusedBrowser = dock.browserPanel(
-                for: focusedPanelId
-            ) {
-                focusBrowserAddressBar(in: focusedBrowser)
-                return true
-            }
-            let routedManager = preferredMainWindowContextForShortcutRouting(
-                event: event
-            )?.tabManager ?? tabManager
-            if let focusedPanel = routedManager?.focusedWorkspaceBrowserPanel {
-                focusBrowserAddressBar(in: focusedPanel)
-                return true
-            }
-
-            if let browserAddressBarFocusedPanelId,
-               focusBrowserAddressBar(panelId: browserAddressBarFocusedPanelId) {
-                return true
-            }
-
-            if openBrowserAndFocusAddressBar(insertAtEnd: true) != nil {
-                return true
-            }
-        }
-
         if matchConfiguredShortcut(event: event, action: .focusHistoryBack) {
             if performFocusedDockShortcut(
                 .focusHistoryBack,
@@ -15192,82 +13926,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             if routedManager?.navigateToLastFocusedWorkspace() != true {
                 NSSound.beep()
             }
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .toggleBrowserFocusMode) {
-            // Reached only when focus mode is off (the active-focus-mode bypass
-            // returns earlier), so this enters focus mode for the focused browser.
-            // Exit stays double-Escape, which is forwarded to the page first.
-            guard let focusedBrowserPanel = shortcutEventBrowserPanel(event),
-                  focusedBrowserPanel.canToggleBrowserFocusMode else {
-                return false
-            }
-            _ = focusedBrowserPanel.toggleBrowserFocusMode(reason: "configuredShortcut", focusWebView: true)
-            return true
-        }
-        if matchConfiguredShortcut(event: event, action: .browserBack) {
-            guard let focusedBrowserPanel = shortcutEventBrowserPanel(event) else {
-                return false
-            }
-            focusedBrowserPanel.goBack()
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .browserForward) {
-            guard let focusedBrowserPanel = shortcutEventBrowserPanel(event) else {
-                return false
-            }
-            focusedBrowserPanel.goForward()
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .browserReload) {
-            guard let focusedBrowserPanel = shortcutEventBrowserPanel(event) else {
-                return false
-            }
-            reloadBrowserPanelForShortcut(focusedBrowserPanel)
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .browserHardReload) {
-            guard let focusedBrowserPanel = shortcutEventBrowserPanel(event) else {
-                return false
-            }
-            hardReloadBrowserPanelForShortcut(focusedBrowserPanel)
-            return true
-        }
-
-        // Safari defaults:
-        // - Option+Command+I => Show/Toggle Web Inspector
-        // - Option+Command+C => Show JavaScript Console
-        if matchConfiguredShortcut(event: event, action: .toggleBrowserDeveloperTools) {
-#if DEBUG
-            logDeveloperToolsShortcutSnapshot(phase: "toggle.pre", event: event)
-#endif
-            let didHandle = shortcutEventBrowserPanel(event)?.toggleDeveloperTools() ?? false
-#if DEBUG
-            logDeveloperToolsShortcutSnapshot(phase: "toggle.post", event: event, didHandle: didHandle)
-            DispatchQueue.main.async { [weak self] in
-                self?.logDeveloperToolsShortcutSnapshot(phase: "toggle.tick", didHandle: didHandle)
-            }
-#endif
-            if !didHandle { NSSound.beep() }
-            return true
-        }
-
-        if matchConfiguredShortcut(event: event, action: .showBrowserJavaScriptConsole) {
-#if DEBUG
-            logDeveloperToolsShortcutSnapshot(phase: "console.pre", event: event)
-#endif
-            let didHandle = shortcutEventBrowserPanel(event)?.showDeveloperToolsConsole() ?? false
-#if DEBUG
-            logDeveloperToolsShortcutSnapshot(phase: "console.post", event: event, didHandle: didHandle)
-            DispatchQueue.main.async { [weak self] in
-                self?.logDeveloperToolsShortcutSnapshot(phase: "console.tick", didHandle: didHandle)
-            }
-#endif
-            if !didHandle { NSSound.beep() }
             return true
         }
 
@@ -15505,21 +14163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return
         }
 
-        let keyWindow = NSApp.keyWindow
-        let firstResponderType = keyWindow?.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
-        let panel = tabManager?.focusedBrowserPanel
-        let panelToken = panel.map { String($0.id.uuidString.prefix(8)) } ?? "nil"
-        let panelZoom = panel?.webView.pageZoom ?? -1
-        var line =
-            "zoom.shortcut stage=\(stage) event=\(NSWindow.keyDescription(event)) " +
-            "chars='\(chars)' flags=\(browserZoomShortcutTraceFlagsString(flags)) " +
-            "action=\(browserZoomShortcutTraceActionString(action)) keyWin=\(keyWindow?.windowNumber ?? -1) " +
-            "fr=\(firstResponderType) panel=\(panelToken) zoom=\(String(format: "%.3f", panelZoom)) " +
-            "addrBarId=\(browserAddressBarFocusedPanelId?.uuidString.prefix(8) ?? "nil")"
-        if let handled {
-            line += " handled=\(handled ? 1 : 0)"
-        }
-        cmuxDebugLog(line)
+        _ = (stage, event, chars, flags, action, handled)
     }
 
     private func browserFocusStateSnapshot() -> String {
@@ -15545,80 +14189,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 #endif
 
     @discardableResult
-    func focusBrowserAddressBar(panelId: UUID) -> Bool {
-        guard let tabManager,
-              let workspace = tabManager.selectedWorkspace,
-              let panel = workspace.browserPanel(for: panelId) else {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.route panel=\(panelId.uuidString.prefix(5)) " +
-                "result=miss \(browserFocusStateSnapshot())"
-            )
-#endif
-            return false
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "browser.focus.addressBar.route panel=\(panel.id.uuidString.prefix(5)) " +
-            "workspace=\(workspace.id.uuidString.prefix(5)) result=hit \(browserFocusStateSnapshot())"
-        )
-#endif
-        workspace.focusPanel(panel.id)
-#if DEBUG
-        let focusedAfter = workspace.focusedPanelId.map { String($0.uuidString.prefix(5)) } ?? "nil"
-        cmuxDebugLog(
-            "browser.focus.addressBar.route panel=\(panel.id.uuidString.prefix(5)) " +
-            "workspace=\(workspace.id.uuidString.prefix(5)) focusedAfter=\(focusedAfter)"
-        )
-#endif
-        return focusBrowserAddressBar(in: panel)
-    }
+    func focusBrowserAddressBar(panelId: UUID) -> Bool { false }
 
     @discardableResult
-    func openBrowserAndFocusAddressBar(url: URL? = nil, insertAtEnd: Bool = false) -> UUID? {
-        guard BrowserAvailabilitySettings.isEnabled() else {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.openAndFocus result=blocked_browser_disabled " +
-                "insertAtEnd=\(insertAtEnd ? 1 : 0) url=\(redactedDebugURL(url))"
-            )
-#endif
-            return nil
-        }
-
-        let preferredProfileID =
-            tabManager?.focusedBrowserPanel?.profileID
-            ?? tabManager?.selectedWorkspace?.preferredBrowserProfileID
-        guard let panelId = tabManager?.openBrowser(
-            url: url,
-            preferredProfileID: preferredProfileID,
-            insertAtEnd: insertAtEnd
-        ) else {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.openAndFocus result=open_failed insertAtEnd=\(insertAtEnd ? 1 : 0) " +
-                "url=\(redactedDebugURL(url)) \(browserFocusStateSnapshot())"
-            )
-#endif
-            return nil
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "browser.focus.openAndFocus result=open_ok panel=\(panelId.uuidString.prefix(5)) " +
-            "insertAtEnd=\(insertAtEnd ? 1 : 0) url=\(redactedDebugURL(url))"
-        )
-#endif
-#if DEBUG
-        let didFocus = focusBrowserAddressBar(panelId: panelId)
-        cmuxDebugLog(
-            "browser.focus.openAndFocus result=focus_request panel=\(panelId.uuidString.prefix(5)) " +
-            "focused=\(didFocus ? 1 : 0) \(browserFocusStateSnapshot())"
-        )
-#else
-        _ = focusBrowserAddressBar(panelId: panelId)
-#endif
-        return panelId
-    }
+    func openBrowserAndFocusAddressBar(url: URL? = nil, insertAtEnd: Bool = false) -> UUID? { nil }
 
     @discardableResult
     func openSidebarExtensionBrowser(from anchorView: NSView?, title: String) -> UUID? {
@@ -15626,288 +14200,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return nil
     }
 
-    @discardableResult
-    func focusBrowserAddressBar(in panel: BrowserPanel) -> Bool {
-        guard let requestId = panel.requestAddressBarFocus(
-            selectionIntent: .selectAll
-        ) else {
-            if browserAddressBarFocusedPanelId == panel.id {
-                browserAddressBarFocusedPanelId = nil
-            }
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.request panel=\(panel.id.uuidString.prefix(5)) " +
-                "result=chromeless \(browserFocusStateSnapshot())"
-            )
-#endif
-            return false
-        }
-#if DEBUG
-        cmuxDebugLog(
-            "browser.focus.addressBar.request panel=\(panel.id.uuidString.prefix(5)) " +
-            "request=\(requestId.uuidString.prefix(8)) \(browserFocusStateSnapshot())"
-        )
-#endif
-        browserAddressBarFocusedPanelId = panel.id
-#if DEBUG
-        cmuxDebugLog(
-            "browser.focus.addressBar.sticky panel=\(panel.id.uuidString.prefix(5)) " +
-            "request=\(requestId.uuidString.prefix(8)) \(browserFocusStateSnapshot())"
-        )
-#endif
-        NotificationCenter.default.post(name: .browserFocusAddressBar, object: panel.id)
-#if DEBUG
-        cmuxDebugLog(
-            "browser.focus.addressBar.notify panel=\(panel.id.uuidString.prefix(5)) " +
-            "request=\(requestId.uuidString.prefix(8))"
-        )
-#endif
-        return true
-    }
-
-    func focusedBrowserAddressBarPanelId() -> UUID? {
-        browserAddressBarFocusedPanelId
-    }
-
-    func focusedBrowserOmnibarField(for event: NSEvent, in window: NSWindow?) -> OmnibarNativeTextField? {
-        let panelId = focusedBrowserAddressBarPanelIdForShortcutEvent(event)
-        return browserOmnibarField(panelId: panelId, in: window)
-    }
-
-    func clearBrowserAddressBarFocus(panelId: UUID, reason: String) {
-        guard browserAddressBarFocusedPanelId == panelId else { return }
-        browserAddressBarFocusedPanelId = nil
-        stopBrowserOmnibarSelectionRepeat()
-#if DEBUG
-        cmuxDebugLog("addressBar CLEAR panelId=\(panelId.uuidString.prefix(8)) reason=\(reason)")
-#endif
-    }
-
-    func focusedBrowserAddressBarPanelIdForShortcutEvent(_ event: NSEvent) -> UUID? {
-        let shortcutWindow = resolvedShortcutEventWindow(event) ?? shortcutRoutingActiveWindow
-        let shortcutResponder = shortcutWindow?.firstResponder
-        let responderPanelId = isBrowserOmnibarResponder(shortcutResponder)
-            ? browserOmnibarPanelId(for: shortcutResponder)
-            : nil
-
-        guard let context = preferredMainWindowContextForShortcutRouting(event: event) else {
-#if DEBUG
-            let candidatePanelId = responderPanelId ?? browserAddressBarFocusedPanelId
-            guard let candidatePanelId else { return nil }
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(candidatePanelId.uuidString.prefix(5)) " +
-                "accepted=0 reason=no_context event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return nil
-        }
-
-        let intentPanelId = browserAddressBarIntentPanelId(in: context, window: shortcutWindow)
-        guard let panelId = responderPanelId ?? browserAddressBarFocusedPanelId ?? intentPanelId else { return nil }
-
-        guard let panel = browserAddressBarShortcutPanel(
-            panelId: panelId,
-            in: context
-        ) else {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(panelId.uuidString.prefix(5)) " +
-                "accepted=0 reason=panel_not_in_active_host " +
-                "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-                "event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return nil
-        }
-
-        if let responderPanelId {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(responderPanelId.uuidString.prefix(5)) " +
-                "accepted=1 reason=omnibar_responder " +
-                "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-                "event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return responderPanelId
-        }
-
-        if intentPanelId == panelId, browserAddressBarFocusedPanelId == nil {
-#if DEBUG
-            cmuxDebugLog(
-                "browser.focus.addressBar.shortcutContext panel=\(panelId.uuidString.prefix(5)) " +
-                "accepted=1 reason=addressbar_intent " +
-                "host=\(browserAddressBarShortcutHostDescription(in: context)) " +
-                "event=\(NSWindow.keyDescription(event))"
-            )
-#endif
-            return panelId
-        }
-
-        return nil
-    }
-
-    private func shouldPreserveBrowserAddressBarTrackingDuringTransientShortcutResponder(
-        for panel: BrowserPanel,
-        responder: NSResponder?,
-        in window: NSWindow?,
-        liveOmnibarFieldExists: Bool
-    ) -> Bool {
-        false
-    }
-
-    private func browserAddressBarIntentPanelId(
-        in context: MainWindowContext,
-        window: NSWindow?
-    ) -> UUID? {
-        nil
-    }
-
-    private func browserAddressBarShortcutPanel(
-        panelId: UUID,
-        in context: MainWindowContext
-    ) -> BrowserPanel? {
-        if let mode = context.keyboardFocusCoordinator.activeRightSidebarMode {
-            guard mode == .dock else { return nil }
-            return existingWindowDock(forWindowId: context.windowId)?
-                .browserPanel(for: panelId)
-        }
-        return context.tabManager.selectedWorkspace?
-            .browserPanel(for: panelId)
-    }
-
-    private func focusedBrowserAddressBarShortcutPanel(
-        in context: MainWindowContext
-    ) -> BrowserPanel? {
-        guard let panelId = browserAddressBarShortcutFocusedPanelId(
-            in: context
-        ) else {
-            return nil
-        }
-        return browserAddressBarShortcutPanel(
-            panelId: panelId,
-            in: context
-        )
-    }
-
-    private func browserAddressBarShortcutFocusedPanelId(
-        in context: MainWindowContext
-    ) -> UUID? {
-        if let mode = context.keyboardFocusCoordinator.activeRightSidebarMode {
-            guard mode == .dock else { return nil }
-            return existingWindowDock(forWindowId: context.windowId)?
-                .focusedPanelId
-        }
-        return context.tabManager.selectedWorkspace?.focusedPanelId
-    }
-
-    private func browserAddressBarShortcutHostDescription(
-        in context: MainWindowContext
-    ) -> String {
-        if let mode = context.keyboardFocusCoordinator.activeRightSidebarMode {
-            if mode == .dock {
-                return "windowDock=\(context.windowId.uuidString.prefix(5))"
-            }
-            return "rightSidebar=\(mode.rawValue)"
-        }
-        let workspaceId = context.tabManager.selectedWorkspace?.id
-            .uuidString.prefix(5) ?? "nil"
-        return "workspace=\(workspaceId)"
-    }
-
-    private func browserPanel(
-        _ panel: BrowserPanel,
-        ownsShortcutResponder responder: NSResponder?,
-        in window: NSWindow?
-    ) -> Bool {
-        guard let responder, let window else { return false }
-        if browserOmnibarPanelId(for: responder) == panel.id {
-            return true
-        }
-        if case .browser(.webView)? = panel.ownedFocusIntent(for: responder, in: window) {
-            return true
-        }
-        return false
-    }
-
-    private func browserOmnibarOwnerView(for responder: NSResponder?) -> NSView? {
-        guard let responder else { return nil }
-
-        if let textView = responder as? NSTextView,
-           textView.isFieldEditor,
-           let delegateView = textView.delegate as? NSView,
-           delegateView.identifier == browserOmnibarTextFieldIdentifier {
-            return delegateView
-        }
-
-        let ownerView = keyRoutingOwnerView(for: responder)
-        guard ownerView?.identifier == browserOmnibarTextFieldIdentifier else { return nil }
-        return ownerView
-    }
-
-    private func isBrowserOmnibarResponder(_ responder: NSResponder?) -> Bool {
-        guard let ownerView = browserOmnibarOwnerView(for: responder) else { return false }
-
-        if let fieldEditor = responder as? NSTextView,
-           fieldEditor.isFieldEditor {
-            return (ownerView as? NSTextField)?.currentEditor() === fieldEditor
-        }
-
-        return true
-    }
-
-    private func shouldPreserveBrowserAddressBarTracking(
-        for panel: BrowserPanel,
-        trackedPanelMatchesWebView: Bool,
-        pointerInitiatedWebFocus: Bool = false,
-        in window: NSWindow? = nil
-    ) -> Bool {
-        false
-    }
-
-    @discardableResult
-    func requestBrowserAddressBarFocus(panelId: UUID) -> Bool {
-        focusBrowserAddressBar(panelId: panelId)
-    }
-
-    private func controlOmnibarSelectionDelta(
-        hasFocusedAddressBar: Bool,
-        flags: NSEvent.ModifierFlags,
-        chars: String
-    ) -> Int? {
-        browserOmnibarSelectionDeltaForControlNavigation(
-            hasFocusedAddressBar: hasFocusedAddressBar,
-            flags: flags,
-            chars: chars
-        )
-    }
-
-    private func dispatchBrowserOmnibarSelectionMove(panelId: UUID, delta: Int) {
-        browserOmnibarSelectionRepeat.dispatchSelectionMove(panelID: panelId, delta: delta)
-    }
-
-    private func startBrowserOmnibarSelectionRepeatIfNeeded(panelId: UUID, keyCode: UInt16, delta: Int) {
-        browserOmnibarSelectionRepeat.startRepeatIfNeeded(panelID: panelId, keyCode: keyCode, delta: delta)
-    }
-
-    private func stopBrowserOmnibarSelectionRepeat() {
-        browserOmnibarSelectionRepeat.stopRepeat()
-    }
-
-    private func handleBrowserOmnibarSelectionRepeatLifecycleEvent(_ event: NSEvent) {
-        switch event.type {
-        case .keyUp:
-            browserOmnibarSelectionRepeat.noteKeyUp(keyCode: event.keyCode)
-        case .flagsChanged:
-            let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
-            browserOmnibarSelectionRepeat.noteFlagsChanged(
-                shouldContinue: browserOmnibarShouldContinueControlNavigationRepeat(flags: flags),
-                flagsRawValue: flags.rawValue
-            )
-        default:
-            break
-        }
-    }
+    func focusedBrowserAddressBarPanelId() -> UUID? { nil }
+    func focusedBrowserAddressBarPanelIdForShortcutEvent(_ event: NSEvent) -> UUID? { nil }
 
 #if DEBUG
     private func developerToolsShortcutProbeKind(event: NSEvent) -> String? {
@@ -15942,17 +14236,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         let firstResponderType = firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
         let firstResponderPtr = firstResponder.map { String(describing: Unmanaged.passUnretained($0).toOpaque()) } ?? "nil"
         let eventDescription = event.map(NSWindow.keyDescription) ?? "none"
-        if let browser = tabManager?.focusedBrowserPanel {
-            var line =
-                "browser.devtools shortcut=\(phase) panel=\(browser.id.uuidString.prefix(5)) " +
-                "\(browser.debugDeveloperToolsStateSummary()) \(browser.debugDeveloperToolsGeometrySummary()) " +
-                "keyWin=\(keyWindow?.windowNumber ?? -1) fr=\(firstResponderType)@\(firstResponderPtr) event=\(eventDescription)"
-            if let didHandle {
-                line += " handled=\(didHandle ? 1 : 0)"
-            }
-            cmuxDebugLog(line)
-            return
-        }
+
         var line =
             "browser.devtools shortcut=\(phase) panel=nil keyWin=\(keyWindow?.windowNumber ?? -1) " +
             "fr=\(firstResponderType)@\(firstResponderPtr) event=\(eventDescription)"
@@ -15992,13 +14276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             return -1
         }()
         let splitContext = "keyWin=\(keyWindow?.windowNumber ?? -1) mainWin=\(NSApp.mainWindow?.windowNumber ?? -1) fr=\(firstResponderType)@\(firstResponderPtr) frWin=\(firstResponderWindow)"
-        if let browser = tabManager?.focusedBrowserPanel {
-            let webWindow = browser.webView.window?.windowNumber ?? -1
-            let webSuperview = browser.webView.superview.map { String(describing: Unmanaged.passUnretained($0).toOpaque()) } ?? "nil"
-            cmuxDebugLog("split.shortcut dir=\(directionLabel) pre panel=\(browser.id.uuidString.prefix(5)) \(browser.debugDeveloperToolsStateSummary()) webWin=\(webWindow) webSuper=\(webSuperview) \(splitContext)")
-        } else {
-            cmuxDebugLog("split.shortcut dir=\(directionLabel) pre panel=nil \(splitContext)")
-        }
+
         #endif
 
         let didCreateSplit: Bool = {
@@ -16043,13 +14321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 return -1
             }()
             let splitContext = "keyWin=\(keyWindow?.windowNumber ?? -1) mainWin=\(NSApp.mainWindow?.windowNumber ?? -1) fr=\(firstResponderType)@\(firstResponderPtr) frWin=\(firstResponderWindow)"
-            if let browser = self?.tabManager?.focusedBrowserPanel {
-                let webWindow = browser.webView.window?.windowNumber ?? -1
-                let webSuperview = browser.webView.superview.map { String(describing: Unmanaged.passUnretained($0).toOpaque()) } ?? "nil"
-                cmuxDebugLog("split.shortcut dir=\(directionLabel) post panel=\(browser.id.uuidString.prefix(5)) \(browser.debugDeveloperToolsStateSummary()) webWin=\(webWindow) webSuper=\(webSuperview) \(splitContext)")
-            } else {
-                cmuxDebugLog("split.shortcut dir=\(directionLabel) post panel=nil \(splitContext)")
-            }
+            cmuxDebugLog("split.shortcut dir=\(directionLabel) post \(splitContext)")
         }
         recordGotoSplitSplitIfNeeded(direction: direction)
 #endif
@@ -16222,7 +14494,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if event.type == .keyDown {
             return handleCustomShortcut(event: event)
         }
-        handleBrowserOmnibarSelectionRepeatLifecycleEvent(event)
         return clearEscapeSuppressionForKeyUp(event: event, consumeIfSuppressed: true)
     }
 
@@ -16653,13 +14924,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             case .cloudVM, .newCloudWorkspace, .newCloudMachine:
                 return false
             case .mobileConnect:
-                let workspace = performMobileConnectWorkspaceAction(
-                    tabManager: context.tabManager,
-                    preferredWindow: resolvedWindow(for: context),
-                    debugSource: "configured.cmux.mobileConnect"
-                )
-                if workspace != nil { onExecuted?() }
-                return workspace != nil
+                NSSound.beep()
+                return false
             case .newSimulator: return false
             case .newTerminal:
                 context.tabManager.newSurface()
@@ -17189,172 +15455,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return windowKeyObservers
     }
 
-    private func installBrowserAddressBarFocusObservers() {
-        guard browserAddressBarFocusObserver == nil,
-              browserAddressBarBlurObserver == nil,
-              browserWebViewFirstResponderObserver == nil else { return }
-
-        browserAddressBarFocusObserver = NotificationCenter.default.addObserver(
-            forName: .browserDidFocusAddressBar,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard let panelId = notification.object as? UUID else { return }
-            self.browserAddressBarFocusedPanelId = panelId
-            self.stopBrowserOmnibarSelectionRepeat()
-#if DEBUG
-            cmuxDebugLog("addressBar FOCUS panelId=\(panelId.uuidString.prefix(8))")
-#endif
-        }
-
-        browserAddressBarBlurObserver = NotificationCenter.default.addObserver(
-            forName: .browserDidBlurAddressBar,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            guard let self else { return }
-            guard let panelId = notification.object as? UUID else { return }
-            self.browserPanel(for: panelId)?.endSuppressWebViewFocusForAddressBar()
-            if self.browserAddressBarFocusedPanelId == panelId {
-                self.browserAddressBarFocusedPanelId = nil
-                self.stopBrowserOmnibarSelectionRepeat()
-#if DEBUG
-                cmuxDebugLog("addressBar BLUR panelId=\(panelId.uuidString.prefix(8))")
-#endif
-            }
-        }
-
-        browserWebViewFirstResponderObserver = NotificationCenter.default.addObserver(
-            forName: .browserDidBecomeFirstResponderWebView,
-            object: nil,
-            queue: .main
-        ) { [weak self] notification in
-            Task { @MainActor [weak self] in
-                self?.handleBrowserWebViewFirstResponderNotification(notification)
-            }
-        }
-    }
+    private func installBrowserAddressBarFocusObservers() {}
 
     @MainActor
-    private func handleBrowserWebViewFirstResponderNotification(_ notification: Notification) {
-        guard let webView = notification.object as? CmuxWebView,
-              let panel = browserPanelOwning(webView) else { return }
-        let pointerInitiatedKey = BrowserFirstResponderNotificationUserInfoKey.pointerInitiated
-        let pointerInitiated = notification.userInfo?[pointerInitiatedKey] as? Bool ?? false
+    private func handleBrowserWebViewFirstResponderNotification(_ notification: Notification) {}
 
-        if let trackedPanelId = browserAddressBarFocusedPanelId,
-           trackedPanelId != panel.id,
-           let trackedPanel = browserPanel(for: trackedPanelId),
-           !shouldPreserveBrowserAddressBarTracking(
-               for: trackedPanel,
-               trackedPanelMatchesWebView: false,
-               pointerInitiatedWebFocus: pointerInitiated,
-               in: trackedPanel.webView.window
-           ) {
-            trackedPanel.endSuppressWebViewFocusForAddressBar()
-            browserAddressBarFocusedPanelId = nil
-            stopBrowserOmnibarSelectionRepeat()
-#if DEBUG
-            cmuxDebugLog(
-                "addressBar CLEAR panelId=\(trackedPanelId.uuidString.prefix(8)) " +
-                "reason=stale_other_panel_webViewFirstResponder"
-            )
-#endif
-        }
-
-        guard !shouldPreserveBrowserAddressBarTracking(
-            for: panel,
-            trackedPanelMatchesWebView: panel.webView === webView,
-            pointerInitiatedWebFocus: pointerInitiated,
-            in: webView.window
-        ) else {
-#if DEBUG
-            cmuxDebugLog(
-                "addressBar CLEAR panelId=\(panel.id.uuidString.prefix(8)) " +
-                "reason=skip_preserve_omnibar_handoff pointer=\(pointerInitiated ? 1 : 0)"
-            )
-#endif
-            return
-        }
-        panel.endSuppressWebViewFocusForAddressBar()
-        if browserAddressBarFocusedPanelId == panel.id {
-            browserAddressBarFocusedPanelId = nil
-            stopBrowserOmnibarSelectionRepeat()
-#if DEBUG
-            cmuxDebugLog(
-                "addressBar CLEAR panelId=\(panel.id.uuidString.prefix(8)) " +
-                "reason=webViewFirstResponder"
-            )
-#endif
-        }
-    }
-
-    func browserFindBarIsVisible(for webView: CmuxWebView) -> Bool {
-        browserPanelOwning(webView)?.searchState != nil
-    }
-
-    func isBrowserFocusModeActive(for webView: CmuxWebView) -> Bool {
-        browserPanelOwning(webView)?.isBrowserFocusModeActive == true
-    }
-
-    private func isWebViewFocused(_ panel: BrowserPanel) -> Bool {
-        guard let window = panel.webView.window else { return false }
-        guard let fr = window.firstResponder as? NSView else { return false }
-        return fr.isDescendant(of: panel.webView)
-    }
-
-    private func browserFocusModePanelForShortcutEvent(_ event: NSEvent) -> BrowserPanel? {
-        // Resolve the panel from the web view that owns the responder chain (the
-        // same resolver every other browser shortcut uses), not the selected pane:
-        // context-menu / web-view-focus entrypoints can focus a WKWebView without
-        // updating focusedPanelId. Then confirm that web view actually holds focus,
-        // so the bypass stops once focus moves to the sidebar/terminal (where the
-        // page can't run the double-Escape exit anyway and cmux shortcuts must work).
-        guard let panel = shortcutEventBrowserPanel(event),
-              panel.isBrowserFocusModeActive,
-              isWebViewFocused(panel) else {
-            return nil
-        }
-        return panel
-    }
-
-    func handleBrowserFocusModeKeyEvent(
-        _ event: NSEvent,
-        webView: CmuxWebView,
-        source: String
-    ) -> BrowserFocusModeKeyDecision {
-        .inactive
-    }
-
-    func browserFocusModeContextMenuState(for webView: CmuxWebView) -> (isActive: Bool, canToggle: Bool) {
-        guard let panel = browserPanelOwning(webView) else {
-            return (isActive: false, canToggle: false)
-        }
-        return (isActive: panel.isBrowserFocusModeActive, canToggle: panel.canToggleBrowserFocusMode)
-    }
-
-    @discardableResult
-    func toggleBrowserFocusModeFromContextMenu(for webView: CmuxWebView) -> Bool {
-        guard let panel = browserPanelOwning(webView) else { return false }
-        return panel.toggleBrowserFocusMode(reason: "contextMenu", focusWebView: true)
-    }
-
-    private func shouldLetFocusedBrowserOwnFindShortcut(_ event: NSEvent) -> Bool {
-        let shortcutWindow = resolvedShortcutEventWindow(event) ?? shortcutRoutingActiveWindow
-        let shortcutResponder = shortcutWindow?.firstResponder
-        let owningWebView = tabManager?.focusedBrowserPanel?.webView as? CmuxWebView
-        guard let owningWebView else { return false }
-        return shouldRouteBrowserFindCommandEquivalentThroughWebContentFirst(
-            event,
-            responder: shortcutResponder,
-            owningWebView: owningWebView
-        )
-    }
-
-    private func browserPanelOwning(_ webView: CmuxWebView) -> BrowserPanel? {
-        browserPanel(owning: webView)
-    }
+    private func shouldLetFocusedBrowserOwnFindShortcut(_ event: NSEvent) -> Bool { false }
 
     private func activateMainWindowContext(_ context: MainWindowContext?) {
         let priorOwner = tabManager
@@ -17958,16 +16064,6 @@ private var cmuxFirstResponderGuardHitViewOverride: NSView?
 private var cmuxFirstResponderGuardCurrentEventContext: NSEvent?
 private var cmuxFirstResponderGuardHitViewContext: NSView?
 private var cmuxFirstResponderGuardContextWindowNumber: Int?
-private var cmuxFieldEditorOwningWebViewAssociationKey: UInt8 = 0
-
-private final class CmuxFieldEditorOwningWebViewBox: NSObject {
-    weak var webView: CmuxWebView?
-
-    init(webView: CmuxWebView?) {
-        self.webView = webView
-    }
-}
-
 private extension NSApplication {
     @objc func cmux_accessibilityAttributeValue(_ attribute: NSAccessibility.Attribute) -> Any? {
         if Thread.isMainThread, let cache = AppDelegate.shared?.accessibilityWindowCache {
@@ -17992,7 +16088,6 @@ private extension NSApplication {
         // Command shortcuts. The page already received the key. Dropping it
         // also tells `cmux browser press` and the REPL that no page handled
         // it, so they run its Edit menu command on the web view.
-        if event.dropResentBrowserAutomationKeyEvent() { return }
 #if DEBUG
         let typingTimingStart = event.type == .keyDown ? CmuxTypingTiming.start() : nil
         let phaseTotalStart = event.type == .keyDown ? ProcessInfo.processInfo.systemUptime : 0
@@ -18062,13 +16157,7 @@ private extension NSApplication {
     }
 
     @objc func cmux_sendAction(_ action: Selector, to target: Any?, from sender: Any?) -> Bool {
-        if AppDelegate.shared?.handleDetachedInspectorWindowCloseAction(
-            action: action,
-            target: target,
-            sender: sender
-        ) == true {
-            return true
-        }
+
 
         return cmux_sendAction(action, to: target, from: sender)
     }
@@ -18175,21 +16264,8 @@ private extension NSWindow {
     }
 
     @objc func cmux_makeFirstResponder(_ responder: NSResponder?) -> Bool {
-        if AppDelegate.shared?.browserFirstResponderBypass.isActive == true {
-#if DEBUG
-            cmuxDebugLog(
-                "focus.guard bypassFirstResponder responder=\(String(describing: responder.map { type(of: $0) })) " +
-                "window=\(ObjectIdentifier(self))"
-            )
-#endif
-            return false
-        }
-
         let currentEvent = Self.cmuxCurrentEvent(for: self)
-        let responderWebView = responder.flatMap {
-            Self.cmuxOwningWebView(for: $0, in: self, event: currentEvent)
-        }
-        var pointerInitiatedWebFocus = false
+        let pointerInitiatedWebFocus = false
         var pointerInitiatedTerminalFocus = false
 
         if AppDelegate.shared?.shouldBlockFirstResponderChangeWhileCommandPaletteVisible(
@@ -18248,65 +16324,9 @@ private extension NSWindow {
             return false
         }
 
-        if let responder,
-           let webView = responderWebView,
-           !webView.allowsFirstResponderAcquisitionEffective {
-            let pointerInitiatedFocus = Self.cmuxShouldAllowPointerInitiatedWebViewFocus(
-                window: self,
-                webView: webView,
-                event: currentEvent
-            )
-            if pointerInitiatedFocus {
-                pointerInitiatedWebFocus = true
-#if DEBUG
-                cmuxDebugLog(
-                    "focus.guard allowPointerFirstResponder responder=\(String(describing: type(of: responder))) " +
-                    "window=\(ObjectIdentifier(self)) " +
-                    "web=\(ObjectIdentifier(webView)) " +
-                    "policy=\(webView.allowsFirstResponderAcquisition ? 1 : 0) " +
-                    "eventType=\(currentEvent.map { String(describing: $0.type) } ?? "nil")"
-                )
-#endif
-            } else {
-#if DEBUG
-                cmuxDebugLog(
-                    "focus.guard blockedFirstResponder responder=\(String(describing: type(of: responder))) " +
-                    "window=\(ObjectIdentifier(self)) " +
-                    "web=\(ObjectIdentifier(webView)) " +
-                    "policy=\(webView.allowsFirstResponderAcquisition ? 1 : 0) " +
-                    "eventType=\(currentEvent.map { String(describing: $0.type) } ?? "nil")"
-                )
-#endif
-                return false
-            }
-        }
-#if DEBUG
-        if let responder,
-           let webView = responderWebView {
-            cmuxDebugLog(
-                "focus.guard allowFirstResponder responder=\(String(describing: type(of: responder))) " +
-                "window=\(ObjectIdentifier(self)) " +
-                "web=\(ObjectIdentifier(webView)) " +
-                "policy=\(webView.allowsFirstResponderAcquisition ? 1 : 0)"
-            )
-        }
-#endif
         let result: Bool
-        if pointerInitiatedWebFocus, let webView = responderWebView {
-            // `NSWindow.makeFirstResponder` may run before `CmuxWebView.mouseDown(with:)`.
-            // Preserve pointer intent during this synchronous responder change.
-            result = webView.withPointerFocusAllowance {
-                cmux_makeFirstResponder(responder)
-            }
-        } else {
-            result = cmux_makeFirstResponder(responder)
-        }
+        result = cmux_makeFirstResponder(responder)
         if result {
-            if let fieldEditor = responder as? NSTextView, fieldEditor.isFieldEditor {
-                Self.cmuxTrackFieldEditor(fieldEditor, owningWebView: responderWebView)
-            } else if let fieldEditor = self.firstResponder as? NSTextView, fieldEditor.isFieldEditor {
-                Self.cmuxTrackFieldEditor(fieldEditor, owningWebView: responderWebView)
-            }
             AppDelegate.shared?.syncKeyboardFocusAfterFirstResponderChange(in: self)
         } else if pointerInitiatedTerminalFocus {
             AppDelegate.shared?.syncKeyboardFocusAfterFirstResponderChange(in: self)
@@ -18332,11 +16352,8 @@ private extension NSWindow {
         var originalDispatchMs: Double = 0
         let typingTimingExtra: String? = {
             guard event.type == .keyDown else { return nil }
-            let responderWebView = self.firstResponder.flatMap {
-                Self.cmuxOwningWebView(for: $0, in: self, event: event)
-            }
             let firstResponderType = self.firstResponder.map { String(describing: type(of: $0)) } ?? "nil"
-            return "browser=\(responderWebView != nil ? 1 : 0) firstResponder=\(firstResponderType)"
+            return "browser=0 firstResponder=\(firstResponderType)"
         }()
         if event.type == .keyDown {
             CmuxTypingTiming.logEventDelay(path: "window.sendEvent", event: event)
@@ -18497,19 +16514,14 @@ private extension NSWindow {
         // Non-Command keys go to Ghostty; Command keys go to the main menu.
         let firstResponderGhosttyView = self.firstResponder
             .cmuxTerminalKeyEquivalentOwningGhosttyView()
-        let firstResponderWebView = self.firstResponder.flatMap {
-            Self.cmuxOwningWebView(for: $0, in: self, event: event)
-        }
-        // Web Inspector and other web views' responders are not page content.
-        let firstResponderIsPageContent = firstResponderWebView.map {
-            !$0.cmuxResponderBelongsToOtherWebContent(self.firstResponder)
-        } ?? false
+        let firstResponderWebView: CmuxUndoableWebView? = nil
+        let firstResponderIsPageContent = false
         let firstResponderHasMarkedText = shortcutResponderHasMarkedText(self.firstResponder)
         let firstResponderIsCommandPaletteFieldEditor = Self.cmuxCommandPaletteOwnsFieldEditor(
             self.firstResponder as? NSTextView,
             in: self
         )
-        let firstResponderOmnibarPanelId = browserOmnibarPanelId(for: self.firstResponder)
+        let firstResponderOmnibarPanelId: UUID? = nil
         let firstResponderIsTextBoxInput = self.firstResponder is TextBoxInputTextView
         // A standalone editable document text view (e.g. the file-preview
         // editor's SavingTextView) owns arrow navigation through its own
@@ -18522,7 +16534,7 @@ private extension NSWindow {
         if ShortcutRecorderEventRouter.dispatchActiveRecordingEvent(event, preferredWindow: self) {
             return true
         }
-        let browserWebKitKeyDownReentry = firstResponderWebView?.browserNativeInputDeliveryOwner.isDispatchActive ?? false
+        let browserWebKitKeyDownReentry = false
         let shouldBypassPrintableOptionText = shortcutRoutingShouldBypassForPrintableOptionText(event: event)
         // AppKit can send Option-only keys through a text/terminal fast path
         // before the normal menu route. Give the shared configured-shortcut
@@ -18754,121 +16766,10 @@ private extension NSWindow {
             if cmuxIsForceDispatchingKeyDown(event) { return true }
             if browserWebKitKeyDownReentry { return false }
             guard let target = firstResponderWebView else { return false }
-            if event.modifierFlags.contains(.command),
-               AppDelegate.shared?.isBrowserFocusModeActive(for: target) != true,
-               AppDelegate.shared?.handleBrowserSurfaceKeyEquivalent(event) == true {
-                return true
-            }
-            if cmuxForceDispatchKeyDownOnce(event, to: target, reason: "browser Return/Enter") {
-                return true
-            }
+            return false
             // Forwarding keyDown can re-enter performKeyEquivalent in WebKit/AppKit internals.
             // On re-entry, fall back to normal dispatch to avoid an infinite loop.
             return cmux_performKeyEquivalent(with: event)
-        }
-
-        // Browser content can lose plain arrows when performKeyEquivalent claims them before WebKit.
-        if shouldDispatchBrowserArrowViaFirstResponderKeyDown(
-            keyCode: event.keyCode,
-            firstResponderIsBrowser: firstResponderWebView != nil,
-            firstResponderHasMarkedText: firstResponderHasMarkedText,
-            flags: event.modifierFlags
-        ) {
-            if browserWebKitKeyDownReentry { return false }
-            if let focusedOmnibarField = AppDelegate.shared?.focusedBrowserOmnibarField(for: event, in: self),
-               browserOmnibarPanelId(for: self.firstResponder) == nil,
-               focusedOmnibarField.window === self {
-                var currentEditorResponder: NSResponder? = focusedOmnibarField.currentEditor()
-                if currentEditorResponder == nil || self.firstResponder !== currentEditorResponder {
-                    guard self.makeFirstResponder(focusedOmnibarField) else {
-#if DEBUG
-                        cmuxDebugLog("  → browser arrow omnibar restore rejected")
-#endif
-                        return false
-                    }
-                    currentEditorResponder = focusedOmnibarField.currentEditor()
-                }
-
-                let omnibarResponder: NSResponder
-                if let currentEditorResponder, self.firstResponder === currentEditorResponder {
-                    omnibarResponder = currentEditorResponder
-                } else if self.firstResponder === focusedOmnibarField {
-                    omnibarResponder = focusedOmnibarField
-                } else {
-#if DEBUG
-                    cmuxDebugLog("  → browser arrow omnibar restore did not become first responder")
-#endif
-                    return false
-                }
-                if cmuxForceDispatchKeyDownOnce(
-                    event,
-                    to: omnibarResponder,
-                    reason: shortcutResponderHasMarkedText(omnibarResponder)
-                        ? "browser arrow restored focused omnibar with marked text"
-                        : "browser arrow restored focused omnibar"
-                ) {
-                    return true
-                }
-                // Reentry of the same in-flight event: use normal dispatch.
-                return cmux_performKeyEquivalent(with: event)
-            }
-
-            // Match the Return/Enter forwarding guard: AppKit/WebKit can re-enter
-            // performKeyEquivalent while the synthesized keyDown is in flight.
-            guard let target = self.firstResponder else { return false }
-            if cmuxForceDispatchKeyDownOnce(event, to: target, reason: "browser arrow") {
-                return true
-            }
-            return cmux_performKeyEquivalent(with: event)
-        }
-
-        if let firstResponderWebView,
-           firstResponderIsPageContent,
-           AppDelegate.shared?.isBrowserFocusModeActive(for: firstResponderWebView) == true {
-            let handled = firstResponderWebView.performKeyEquivalent(with: event)
-#if DEBUG
-            cmuxDebugLog("  → browser focus mode routed before cmux/menu fallback handled=\(handled ? 1 : 0)")
-#endif
-            return handled
-        }
-
-        if let firstResponderWebView,
-           shouldRouteBrowserDocumentEditingCommandEquivalentThroughWebContentFirst(
-               event,
-               responder: self.firstResponder
-           ) {
-            let result = firstResponderWebView.performKeyEquivalent(with: event)
-#if DEBUG
-            cmuxDebugLog(
-                "  → browser document editing command preflight " +
-                (result ? "resolved before window menu path" : "left unclaimed; suppressing replay")
-            )
-#endif
-            // The focused web view has already received this editing shortcut once.
-            // `CmuxWebView.performKeyEquivalent` also runs the main-menu fallback
-            // before returning, so falling through here would only replay WebKit.
-            return true
-        }
-
-        if let firstResponderWebView,
-           shouldRouteBrowserFindCommandEquivalentThroughWebContentFirst(
-               event,
-               responder: self.firstResponder,
-               owningWebView: firstResponderWebView
-           ) {
-            let result = firstResponderWebView.performKeyEquivalent(with: event)
-#if DEBUG
-            if result {
-                cmuxDebugLog("  → browser find command resolved before window menu path")
-            } else {
-                cmuxDebugLog("  → browser find command preflight left unclaimed; suppressing replay")
-            }
-#endif
-            // The focused web view has already received this Find-family shortcut once.
-            // Do not fall through into the original NSWindow.performKeyEquivalent path,
-            // or WebKit can observe the same key equivalent a second time before AppKit
-            // reaches keyDown/menu fallback.
-            return true
         }
 
         if AppDelegate.shared?.handleBrowserSurfaceKeyEquivalent(event) == true {
@@ -18943,129 +16844,47 @@ private extension NSWindow {
         return result
     }
 
-    private static func cmuxOwningWebView(for responder: NSResponder) -> CmuxWebView? {
-        if let webView = responder as? CmuxWebView {
-            return webView
-        }
+}
 
-        if let view = responder as? NSView,
-           let webView = cmuxOwningWebView(for: view) {
-            return webView
-        }
 
-        // NSTextView.delegate is unsafe-unretained in AppKit. Reading it here while
-        // a responder chain is tearing down can trap with "unowned reference".
-        var current = responder.nextResponder
-        while let next = current {
-            if let webView = next as? CmuxWebView {
-                return webView
-            }
-            if let view = next as? NSView,
-               let webView = cmuxOwningWebView(for: view) {
-                return webView
-            }
-            current = next.nextResponder
+extension AppDelegate {
+    func closeFocusedDockPanelForCommand(preferredWindow: NSWindow?) -> Bool {
+        guard let dock = focusedDockStoreForShortcut(
+            action: .closeTab,
+            preferredWindow: preferredWindow
+        ) else {
+            return false
         }
+        guard let panelId = dock.focusedPanelId else { return true }
+        if dock.closePanel(panelId, force: false) {
+            notificationStore?.clearNotifications(
+                forTabId: dock.workspaceId,
+                surfaceId: panelId
+            )
+        }
+        return true
+    }
+}
 
-        return nil
+extension NSWindow {
+    static func keyDescription(_ event: NSEvent) -> String {
+        var parts: [String] = []
+        let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+        if flags.contains(.command) { parts.append("Cmd") }
+        if flags.contains(.shift) { parts.append("Shift") }
+        if flags.contains(.option) { parts.append("Opt") }
+        if flags.contains(.control) { parts.append("Ctrl") }
+        let chars: String
+        if event.type == .keyDown || event.type == .keyUp {
+            chars = event.charactersIgnoringModifiers ?? "?"
+        } else {
+            chars = String(describing: event.type)
+        }
+        parts.append("'\(chars)'(\(event.keyCode))")
+        return parts.joined(separator: "+")
     }
 
-    static func cmuxOwningWebView(
-        for responder: NSResponder,
-        in window: NSWindow,
-        event: NSEvent?
-    ) -> CmuxWebView? {
-        if browserOmnibarPanelId(for: responder) != nil {
-            return nil
-        }
-
-        // Browser find runs in the portal slot alongside the hosted WKWebView.
-        // Treat its native field editor chain as browser chrome, not as web content,
-        // so Cmd+F can move first responder into the find field while web focus is suppressed.
-        if BrowserWindowPortalRegistry.searchOverlayPanelId(for: responder, in: window) != nil {
-            return nil
-        }
-
-        if let webView = cmuxOwningWebView(for: responder) {
-            return webView
-        }
-
-        guard let textView = responder as? NSTextView, textView.isFieldEditor else {
-            return nil
-        }
-
-        if let event,
-           let hitWebView = cmuxPointerHitWebView(in: window, event: event) {
-            cmuxTrackFieldEditor(textView, owningWebView: hitWebView)
-            return hitWebView
-        }
-
-        return cmuxTrackedOwningWebView(for: textView)
-    }
-
-    private static func cmuxOwningWebView(for view: NSView) -> CmuxWebView? {
-        if let webView = view as? CmuxWebView {
-            return webView
-        }
-
-        var current: NSView? = view.superview
-        while let candidate = current {
-            if let webView = candidate as? CmuxWebView {
-                return webView
-            }
-            if String(describing: type(of: candidate)).contains("WindowBrowserSlotView"),
-               let portalWebView = cmuxUniqueBrowserWebView(in: candidate) {
-                // Portal-hosted browser chrome (for example the Cmd+F overlay) is a
-                // sibling of the hosted WKWebView inside WindowBrowserSlotView, not a
-                // descendant of it. Allow native text-entry controls in that slot to
-                // acquire first responder directly, but keep generic sibling views
-                // associated with the hosted web view so blocked browser focus policy
-                // still protects inspector/overlay chrome from stray focus changes.
-                if view === portalWebView || view.isDescendant(of: portalWebView) {
-                    return portalWebView
-                }
-                if cmuxAllowsPortalSlotTextEntryFocus(view) {
-                    return nil
-                }
-                return portalWebView
-            }
-            current = candidate.superview
-        }
-
-        return nil
-    }
-
-    private static func cmuxAllowsPortalSlotTextEntryFocus(_ view: NSView) -> Bool {
-        var current: NSView? = view
-        while let candidate = current {
-            if let textField = candidate as? NSTextField {
-                return textField.isEditable || textField.acceptsFirstResponder
-            }
-            if let textView = candidate as? NSTextView {
-                return textView.isEditable || textView.isSelectable || textView.isFieldEditor
-            }
-            current = candidate.superview
-        }
-        return false
-    }
-
-    private static func cmuxUniqueBrowserWebView(in root: NSView) -> CmuxWebView? {
-        var stack: [NSView] = [root]
-        var found: CmuxWebView?
-        while let current = stack.popLast() {
-            if let webView = current as? CmuxWebView {
-                if found == nil {
-                    found = webView
-                } else if found !== webView {
-                    return nil
-                }
-            }
-            stack.append(contentsOf: current.subviews)
-        }
-        return found
-    }
-
-    private static func cmuxCurrentEvent(for window: NSWindow) -> NSEvent? {
+    static func cmuxCurrentEvent(for window: NSWindow) -> NSEvent? {
 #if DEBUG
         if let override = cmuxFirstResponderGuardCurrentEventOverride {
             return override
@@ -19100,7 +16919,7 @@ private extension NSWindow {
         return cmuxHitViewInContentView(in: window, event: event)
     }
 
-    private static func cmuxHitViewForEventDispatch(in window: NSWindow, event: NSEvent) -> NSView? {
+    static func cmuxHitViewForEventDispatch(in window: NSWindow, event: NSEvent) -> NSView? {
         if event.windowNumber != 0, event.windowNumber != window.windowNumber {
             return nil
         }
@@ -19110,12 +16929,12 @@ private extension NSWindow {
         return cmuxTopHitViewForEvent(in: window, event: event)
     }
 
-    private static func cmuxHitViewForFirstResponderGuard(in window: NSWindow, event: NSEvent) -> NSView? {
+    static func cmuxHitViewForFirstResponderGuard(in window: NSWindow, event: NSEvent) -> NSView? {
         guard WindowInputRoutingContext(event: event).allowsFirstResponderHitTesting else { return nil }
         return cmuxHitViewForEventDispatch(in: window, event: event)
     }
 
-    private static func cmuxHitViewForCurrentEvent(in window: NSWindow, event: NSEvent) -> NSView? {
+    static func cmuxHitViewForCurrentEvent(in window: NSWindow, event: NSEvent) -> NSView? {
 #if DEBUG
         if let override = cmuxFirstResponderGuardHitViewOverride {
             return override
@@ -19128,119 +16947,32 @@ private extension NSWindow {
         return cmuxTopHitViewForEvent(in: window, event: event)
     }
 
-    private static func cmuxTrackFieldEditor(_ fieldEditor: NSTextView, owningWebView webView: CmuxWebView?) {
-        if let webView {
-            objc_setAssociatedObject(
-                fieldEditor,
-                &cmuxFieldEditorOwningWebViewAssociationKey,
-                CmuxFieldEditorOwningWebViewBox(webView: webView),
-                .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-            )
-        } else {
-            objc_setAssociatedObject(
-                fieldEditor,
-                &cmuxFieldEditorOwningWebViewAssociationKey,
-                nil,
-                .OBJC_ASSOCIATION_RETAIN_NONATOMIC
-            )
+    fileprivate static func cmuxShouldAllowPointerInitiatedTerminalFocus(
+        window: NSWindow,
+        request: AppDelegate.TerminalKeyboardFocusRequest,
+        event: NSEvent?
+    ) -> Bool {
+        guard let event,
+              WindowInputRoutingContext(event: event).allowsFirstResponderHitTesting else {
+            return false
         }
-    }
-
-    private static func cmuxTrackedOwningWebView(for fieldEditor: NSTextView) -> CmuxWebView? {
-        guard let box = objc_getAssociatedObject(
-            fieldEditor,
-            &cmuxFieldEditorOwningWebViewAssociationKey
-        ) as? CmuxFieldEditorOwningWebViewBox else {
-            return nil
-        }
-        guard let webView = box.webView else {
-            cmuxTrackFieldEditor(fieldEditor, owningWebView: nil)
-            return nil
-        }
-        return webView
-    }
-
-    private static func cmuxEventAllowsFirstResponderHitTesting(_ event: NSEvent) -> Bool {
-        WindowInputRoutingContext(event: event).allowsFirstResponderHitTesting
-    }
-
-    private static func cmuxPointerEventTargetsWindow(_ event: NSEvent, _ window: NSWindow) -> Bool {
         if event.windowNumber != 0, event.windowNumber != window.windowNumber {
             return false
         }
         if let eventWindow = event.window, eventWindow !== window {
             return false
         }
-        return true
-    }
-
-    private static func cmuxPointerHitWebView(in window: NSWindow, event: NSEvent) -> CmuxWebView? {
-        guard cmuxEventAllowsFirstResponderHitTesting(event) else { return nil }
-        guard cmuxPointerEventTargetsWindow(event, window) else { return nil }
-        if let portalWebView = BrowserWindowPortalRegistry.webViewAtWindowPoint(
-            event.locationInWindow,
-            in: window
-        ) as? CmuxWebView {
-            return portalWebView
-        }
-        guard let hitView = cmuxHitViewForCurrentEvent(in: window, event: event) else {
-            return nil
-        }
-        return cmuxOwningWebView(for: hitView)
-    }
-
-    private static func cmuxPointerHitGhosttyView(in window: NSWindow, event: NSEvent) -> GhosttyNSView? {
-        guard cmuxEventAllowsFirstResponderHitTesting(event) else { return nil }
-        guard cmuxPointerEventTargetsWindow(event, window) else { return nil }
-        guard let hitView = cmuxHitViewForCurrentEvent(in: window, event: event) else {
-            return nil
-        }
-        return hitView.cmuxTerminalFocusOwningGhosttyView()
-    }
-
-    private static func cmuxShouldAllowPointerInitiatedTerminalFocus(
-        window: NSWindow,
-        request: AppDelegate.TerminalKeyboardFocusRequest,
-        event: NSEvent?
-    ) -> Bool {
-        guard let event,
-              let hitGhosttyView = cmuxPointerHitGhosttyView(in: window, event: event) else {
+        guard let hitView = cmuxHitViewForCurrentEvent(in: window, event: event),
+              let hitGhosttyView = hitView.cmuxStrictOwningGhosttyView() else {
             return false
         }
         return hitGhosttyView === request.ghosttyView
     }
-
-    private static func cmuxShouldAllowPointerInitiatedWebViewFocus(
-        window: NSWindow,
-        webView: CmuxWebView,
-        event: NSEvent?
-    ) -> Bool {
-        guard let event,
-              let hitWebView = cmuxPointerHitWebView(in: window, event: event) else {
-            return false
-        }
-        return hitWebView === webView
-    }
-
 }
 
 // MARK: - CmuxAppKitSupportUI seam conformance
 
 extension AppDelegate: WindowDecorating {}
-
-/// Internal bridge for key-event routing. The browser ownership implementation
-/// stays private to AppDelegate.swift while the replay guard remains in its
-/// focused source file.
-extension NSWindow {
-    static func cmuxOwningWebViewForKeyRouting(
-        for responder: NSResponder,
-        in window: NSWindow,
-        event: NSEvent?
-    ) -> CmuxWebView? {
-        cmuxOwningWebView(for: responder, in: window, event: event)
-    }
-}
-
 
 final class FocusLogStore: @unchecked Sendable {
     private let queue = DispatchQueue(label: "cmux.focus.log")

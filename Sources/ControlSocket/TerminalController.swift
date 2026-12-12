@@ -123,7 +123,6 @@ class TerminalController {
     private nonisolated let remotePTYControllerAvailabilityCondition = NSCondition()
     private nonisolated(unsafe) var remotePTYControllerAvailabilityGeneration: UInt64 = 0
     var tabManager: TabManager?
-    private let externalNavigationHandler = BrowserExternalNavigationHandler()
     let workspaceCreateIdempotencyCache = WorkspaceCreateIdempotencyCache(capacity: 256)
     @MainActor private(set) var caffeineController: CaffeineController?
     /// App-lifetime automation engine, attached by the composition root after
@@ -2123,7 +2122,6 @@ class TerminalController {
             // commands) answer here; everything else falls through to the legacy
             // switch below.
             if let coordinatorV1 = controlCommandCoordinator.handleSidebarV1(command: cmd, args: args)
-                ?? controlCommandCoordinator.handleBrowserPanelV1(command: cmd, args: args)
                 ?? controlCommandCoordinator.handleDebugV1(command: cmd, args: args) {
                 return coordinatorV1
             }
@@ -2381,23 +2379,12 @@ class TerminalController {
                 return v2Result(id: id, workspaceParamError)
             }
 
-            // `browser.open_split` remains one main-actor UI action, but custom
-            // diff-viewer registration performs its bounded manifest/file/lease
-            // work here on the socket worker before the single main hop.
-            let diffViewerRegistration: DiffViewerSessionPreparation
-            if method == "browser.open_split" {
-                diffViewerRegistration = v2PrepareDiffViewerRegistration(params: params)
-            } else {
-                diffViewerRegistration = .notNeeded
-            }
-
             let outcome = v2MainSync {
                 self.v2MainActorResponse(
                     request: request,
                     id: id,
                     method: method,
-                    params: params,
-                    diffViewerRegistration: diffViewerRegistration
+                    params: params
                 )
             }
             switch outcome {
@@ -2423,39 +2410,24 @@ class TerminalController {
         request: ControlRequest,
         id: Any?,
         method: String,
-        params: [String: Any],
-        diffViewerRegistration: DiffViewerSessionPreparation = .notNeeded
+        params: [String: Any]
     ) -> V2MainHopOutcome {
         v2RefreshKnownRefs()
 
-        // Domains migrated into CmuxControlSocket's ControlCommandCoordinator
-        // answer here, on the main actor, through the same encoder/id as the
-        // legacy switch (the worker encodes the typed result after the hop);
-        // everything else falls through to the legacy switch below.
         if let coordinatorResult = controlCommandCoordinator.handle(request) {
             return .callResult(coordinatorResult)
         }
         return .encoded(v2LegacyMainActorResponse(
             id: id,
             method: method,
-            params: params,
-            diffViewerRegistration: diffViewerRegistration
+            params: params
         ))
     }
 
-    /// The not-yet-migrated v2 main-actor command bodies.
-    ///
-    /// TODO(cli-off-main): these handlers still build AND encode their JSON
-    /// response inside the main hop (`v2Ok`/`v2Result`/`v2Error` run here, on
-    /// the main actor). As each case migrates onto the coordinator, or starts
-    /// returning `V2CallResult` for the dispatcher's off-main encode tail in
-    /// `processParsedV2Command`, its serialization cost leaves the main
-    /// thread.
     private func v2LegacyMainActorResponse(
         id: Any?,
         method: String,
-        params: [String: Any],
-        diffViewerRegistration: DiffViewerSessionPreparation
+        params: [String: Any]
     ) -> String {
             switch method {
         case "system.ping":
@@ -2589,19 +2561,6 @@ class TerminalController {
 
         // App focus (app.focus_override.set/app.simulate_active) handled by ControlCommandCoordinator.
 
-        // Browser
-        case "browser.open_split":
-            return v2Result(
-                id: id,
-                self.v2BrowserOpenSplit(
-                    params: params,
-                    diffViewerRegistration: diffViewerRegistration
-                )
-            )
-        // Browser automation methods that can wait on page JavaScript, WebKit
-        // cookies, or capture callbacks run on the socket worker (see
-        // ControlCommandExecutionPolicy.socketWorkerMethods and
-        // v2BrowserAutomationCommandOnSocketWorker); they never reach this switch.
         case let method where method.hasPrefix("browser."):
             return v2Result(id: id, .err(code: "unsupported", message: "Built-in browser is not available in cmuxlite.", data: nil))
 
@@ -2994,29 +2953,8 @@ class TerminalController {
             "webviews": []
         ]
 
-        guard let browserPanel = workspace.controlSurfaceTarget(for: surface.surfaceID)?.panel as? BrowserPanel else {
-            item["url"] = surface.isBrowser ? (surface.url ?? "") : NSNull()
-            item["browser_web_content_pid"] = NSNull()
-            return item
-        }
-
-        let webContentPID = CmuxWebContentProcessIdentifier.pid(for: browserPanel.webView)
-        let url = browserPanel.currentURL?.absoluteString ?? ""
-        item["url"] = url
-        item["browser_web_content_pid"] = v2OrNull(webContentPID)
-        item["browser_webview_lifecycle_state"] = browserPanel.webViewLifecycleState()
-        item["webviews"] = [[
-            "kind": "webview",
-            "id": "\(surface.surfaceID.uuidString):webview",
-            "ref": "\(v2Ref(kind: .surface, uuid: surface.surfaceID)):webview",
-            "index": 0,
-            "surface_id": surface.surfaceID.uuidString,
-            "surface_ref": v2Ref(kind: .surface, uuid: surface.surfaceID),
-            "title": browserPanel.displayTitle,
-            "url": url,
-            "pid": v2OrNull(webContentPID),
-            "lifecycle": browserPanel.webViewLifecycleTopPayload()
-        ] as [String: Any]]
+        item["url"] = NSNull()
+        item["browser_web_content_pid"] = NSNull()
         return item
     }
 
@@ -4187,30 +4125,14 @@ class TerminalController {
 
         v2MainSync {
             if action == "mobile_connect" {
-                let windowId = v2ResolveWindowId(tabManager: tabManager)
-                guard let workspace = AppDelegate.shared?.performMobileConnectWorkspaceAction(
-                    tabManager: tabManager,
-                    preferredWindow: windowId.flatMap { AppDelegate.shared?.mainWindow(for: $0) },
-                    focusWorkspace: v2FocusAllowed(),
-                    debugSource: "cli.workspaceAction.mobileConnect"
-                ) else {
-                    result = .err(
-                        code: "unavailable",
-                        message: String(
-                            localized: "cli.workspaceAction.tailscalePairingUnavailable",
-                            defaultValue: "Mobile Pairing is unavailable"
-                        ),
-                        data: nil
-                    )
-                    return
-                }
-                result = .ok([
-                    "action": action,
-                    "workspace_id": workspace.id.uuidString,
-                    "workspace_ref": v2Ref(kind: .workspace, uuid: workspace.id),
-                    "window_id": v2OrNull(windowId?.uuidString),
-                    "window_ref": v2Ref(kind: .window, uuid: windowId)
-                ])
+                result = .err(
+                    code: "unavailable",
+                    message: String(
+                        localized: "cli.workspaceAction.tailscalePairingUnavailable",
+                        defaultValue: "Mobile Pairing is unavailable"
+                    ),
+                    data: nil
+                )
                 return
             }
 
@@ -5259,25 +5181,6 @@ class TerminalController {
         .err(code: "unsupported", message: "Feedback is disabled in cmuxlite", data: nil)
     }
 
-    // MARK: - V2 Browser Methods (Diff Viewer only in cmuxlite)
-
-    struct V2BrowserPanelContext {
-        let host: PanelHost
-        let workspaceId: UUID
-        let surfaceId: UUID
-        let browserPanel: BrowserPanel
-        let webView: WKWebView
-    }
-
-    func v2BrowserWithPanel(
-        params: [String: Any],
-        _ body: (_ workspaceID: UUID, _ surfaceId: UUID, _ browserPanel: BrowserPanel) -> V2CallResult
-    ) -> V2CallResult {
-        .err(code: "unsupported", message: "Built-in browser is not available in cmuxlite.", data: nil)
-    }
-
-    func v2BrowserReplTabRefusal(_ surfaceId: UUID) -> V2CallResult? { nil }
-
     nonisolated func v2PNGData(from image: NSImage) -> Data? {
         guard let tiff = image.tiffRepresentation,
               let rep = NSBitmapImageRep(data: tiff) else { return nil }
@@ -5289,84 +5192,6 @@ class TerminalController {
             return .err(code: "invalid_params", message: "Unresolved \(key)", data: nil)
         }
         return nil
-    }
-
-    /// Only Diff Viewer URLs (`cmux-diff-viewer://`) open in an embedded WebView split;
-    /// general built-in browser tabs are removed in cmuxlite.
-    func v2BrowserOpenSplit(
-        params: [String: Any],
-        diffViewerRegistration: DiffViewerSessionPreparation
-    ) -> V2CallResult {
-        guard let tabManager = v2ResolveTabManager(params: params) else {
-            return .err(code: "unavailable", message: "TabManager not available", data: nil)
-        }
-        if let error = v2RejectUnresolvedHandles(
-            params,
-            ["workspace_id", "window_id", "surface_id", "tab_id", "pane_id"]
-        ) {
-            return error
-        }
-        let rawURL = v2String(params, "url")?.trimmingCharacters(in: .whitespacesAndNewlines)
-        let url = rawURL.flatMap { URL(string: $0) }
-        guard let url, v2IsDiffViewerURL(url) else {
-            return .err(
-                code: "unsupported",
-                message: "Built-in browser is not available in cmuxlite.",
-                data: nil
-            )
-        }
-        var result: V2CallResult = .err(code: "internal_error", message: "Failed to open Diff Viewer", data: nil)
-        v2MainSync {
-            if let registrationError = v2RegisterDiffViewerURLIfNeeded(
-                params: params,
-                url: url,
-                preparation: diffViewerRegistration
-            ) {
-                result = registrationError
-                return
-            }
-            guard let workspace = v2ResolveWorkspace(params: params, tabManager: tabManager),
-                  let sourceSurfaceId = v2UUID(params, "surface_id") ?? v2UUID(params, "tab_id") ?? workspace.focusedPanelId,
-                  let sourcePane = workspace.paneId(forPanelId: sourceSurfaceId) else {
-                result = .err(code: "not_found", message: "No focused surface to split", data: nil)
-                return
-            }
-            let focus = v2FocusAllowed(requested: v2Bool(params, "focus") ?? false)
-            guard let panel = workspace.newBrowserSplit(
-                from: sourceSurfaceId,
-                orientation: .horizontal,
-                url: url,
-                focus: focus,
-                creationPolicy: .userInitiated,
-                allowsExternalBrowserFallback: false,
-                chromeVisibility: .hidden,
-                transparentBackground: false,
-                bypassRemoteProxy: true
-            ) else {
-                result = .err(code: "internal_error", message: "Failed to open Diff Viewer", data: nil)
-                return
-            }
-            let browserPanelId = panel.id
-            let targetPaneUUID = workspace.paneId(forPanelId: browserPanelId)?.id
-            let windowId = AppDelegate.shared?.mainWindowContext(for: tabManager)?.windowId
-            result = .ok([
-                "window_id": v2OrNull(windowId?.uuidString),
-                "window_ref": v2Ref(kind: .window, uuid: windowId),
-                "workspace_id": workspace.id.uuidString,
-                "workspace_ref": v2Ref(kind: .workspace, uuid: workspace.id),
-                "pane_id": v2OrNull(targetPaneUUID?.uuidString),
-                "pane_ref": v2Ref(kind: .pane, uuid: targetPaneUUID),
-                "surface_id": browserPanelId.uuidString,
-                "surface_ref": v2Ref(kind: .surface, uuid: browserPanelId),
-                "source_surface_id": sourceSurfaceId.uuidString,
-                "source_surface_ref": v2Ref(kind: .surface, uuid: sourceSurfaceId),
-                "source_pane_id": sourcePane.id.uuidString,
-                "source_pane_ref": v2Ref(kind: .pane, uuid: sourcePane.id),
-                "created_split": true,
-                "url": url.absoluteString,
-            ])
-        }
-        return result
     }
 
 #if DEBUG
@@ -7703,22 +7528,6 @@ class TerminalController {
 	                        panelType: tp.panelType.rawValue,
 	                        inWindow: tp.surface.isViewInWindow,
 	                        hidden: isHiddenOrAncestorHidden(tp.hostedView),
-	                        viewFrame: viewRect,
-	                        splitViews: splitViews
-	                    )
-	                }
-
-                if let bp = panel as? BrowserPanel {
-                    let viewRect = windowFrame(for: bp.webView).map { PixelRect(from: $0) }
-                    let splitViews = splitViewInfos(for: bp.webView)
-		                    return LayoutDebugSelectedPanel(
-	                        paneId: paneIdStr,
-	                        paneFrame: paneFrame,
-	                        selectedTabId: selectedTabId,
-	                        panelId: panelId.uuidString,
-	                        panelType: bp.panelType.rawValue,
-	                        inWindow: bp.webView.window != nil,
-	                        hidden: isHiddenOrAncestorHidden(bp.webView),
 	                        viewFrame: viewRect,
 	                        splitViews: splitViews
 	                    )

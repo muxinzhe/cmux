@@ -56,43 +56,10 @@ extension TerminalController {
     func controlSurfaceNotFoundMessage() -> String {
         String(localized: "socket.surface.error.surfaceNotFound", defaultValue: "Surface not found")
     }
-    /// The byte-faithful twin of `v2BrowserDisabledExternalOpenResult`, mapped onto
-    /// the shared ``ControlSurfaceBrowserDisabledOutcome``.
-    private func surfaceBrowserDisabledOutcome(
-        rawURL: String?,
-        url: URL?,
-        tabManager: TabManager?
-    ) -> ControlSurfaceBrowserDisabledOutcome {
-        if let rawURL, url == nil {
-            return .invalidURL(rawURL: rawURL)
-        }
-        guard let url else {
-            return .noURL
-        }
-        guard NSWorkspace.shared.open(url) else {
-            return .externalOpenFailed(url: url.absoluteString)
-        }
-        let windowId = v2ResolveWindowId(tabManager: tabManager)
-        return .openedExternally(windowID: windowId, url: url.absoluteString)
-    }
     // MARK: - split
-    /// Protocol-shaped entry point used by the socket coordinator. Browser
-    /// creation policy is an app-local seam used by layout/browser callers.
     func controlSurfaceSplit(
         routing: ControlRoutingSelectors,
         inputs: ControlSurfaceSplitInputs
-    ) -> ControlSurfaceSplitResolution {
-        controlSurfaceSplit(
-            routing: routing,
-            inputs: inputs,
-            browserCreationPolicy: .automationPreload
-        )
-    }
-
-    func controlSurfaceSplit(
-        routing: ControlRoutingSelectors,
-        inputs: ControlSurfaceSplitInputs,
-        browserCreationPolicy: Workspace.BrowserPanelCreationPolicy = .automationPreload
     ) -> ControlSurfaceSplitResolution {
         guard let tabManager = resolveTabManager(routing: routing) else {
             return .tabManagerUnavailable
@@ -106,13 +73,8 @@ extension TerminalController {
         if panelType == .agentSession {
             return .agentSessionRejected(typeRawValue: panelType.rawValue)
         }
-        let url = inputs.urlRaw.flatMap { URL(string: $0) }
-        if panelType == .browser, BrowserAvailabilitySettings.isDisabled() {
-            return .browserDisabled(surfaceBrowserDisabledOutcome(
-                rawURL: inputs.urlRaw,
-                url: url,
-                tabManager: tabManager
-            ))
+        if panelType == .browser {
+            return .createFailed
         }
 
         guard let ws = resolveSurfaceWorkspace(routing: routing, tabManager: tabManager) else {
@@ -145,7 +107,6 @@ extension TerminalController {
         let orientation = direction.orientation
         let insertFirst = direction.insertFirst
         let dividerPosition = inputs.initialDividerPosition.map { CGFloat($0) }
-        let useLocalContext = surfaceRemoteContextWantsLocal(inputs.remoteContextRaw)
         // Terminal splits check the minimum pane size in
         // `newTerminalSplitOutcome`; other panel types check it here (#15371).
         if panelType != .terminal,
@@ -157,18 +118,7 @@ extension TerminalController {
             return .noSpace
         }
         let newId: UUID?
-        if panelType == .browser {
-            newId = ws.newBrowserSplit(
-                from: targetSurfaceId,
-                orientation: orientation,
-                insertFirst: insertFirst,
-                url: url,
-                focus: focus,
-                creationPolicy: browserCreationPolicy,
-                bypassRemoteProxy: useLocalContext,
-                initialDividerPosition: dividerPosition
-            )?.id
-        } else if panelType == .simulator {
+        if panelType == .simulator {
             newId = nil
         } else if panelType == .chief {
             newId = nil
@@ -185,7 +135,7 @@ extension TerminalController {
                 startupEnvironment: inputs.startupEnvironment,
                 initialDividerPosition: dividerPosition,
                 remotePTYSessionID: inputs.remotePTYSessionID,
-                suppressWorkspaceRemoteStartupCommand: useLocalContext,
+                suppressWorkspaceRemoteStartupCommand: surfaceRemoteContextWantsLocal(inputs.remoteContextRaw),
                 allowTextBoxFocusDefault: false,
                 inheritStartupWork: false
             ) {
@@ -330,23 +280,11 @@ extension TerminalController {
         routing: ControlRoutingSelectors,
         inputs: ControlSurfaceCreateInputs
     ) -> ControlSurfaceCreateResolution {
-        controlSurfaceCreate(
-            routing: routing,
-            inputs: inputs,
-            browserCreationPolicy: .automationPreload
-        )
-    }
-
-    func controlSurfaceCreate(
-        routing: ControlRoutingSelectors,
-        inputs: ControlSurfaceCreateInputs,
-        browserCreationPolicy: Workspace.BrowserPanelCreationPolicy = .automationPreload
-    ) -> ControlSurfaceCreateResolution {
         guard let tabManager = resolveTabManager(routing: routing) else {
             return .tabManagerUnavailable
         }
         let panelType = inputs.typeRaw.flatMap { surfacePanelType(forRawToken: $0) } ?? .terminal
-        if panelType == .agentSession {
+        if panelType == .agentSession || panelType == .browser {
             return .createFailed
         }
 
@@ -359,64 +297,6 @@ extension TerminalController {
            let invalid = validateDockSurfaceCreateRouting(routing: routing, tabManager: tabManager, panelType: panelType) {
             return invalid
         }
-        let hasProfileParam = inputs.profileRaw != nil
-            || inputs.hasInvalidProfileParam
-            || inputs.hasMultipleProfileParams
-        let preferredBrowserProfileID: UUID?
-        if panelType != .browser, hasProfileParam {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.profileRequiresBrowserPane.description,
-                candidates: []
-            )
-        } else if inputs.hasMultipleProfileParams {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.multipleProfileSelectors.description,
-                candidates: []
-            )
-        } else if panelType == .browser, inputs.hasInvalidProfileParam {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.invalidProfileSelector.description,
-                candidates: []
-            )
-        } else if panelType == .browser, let selector = inputs.profileRaw {
-            switch BrowserProfileStore.shared.resolveProfileSelection(selector) {
-            case .matched(let profile):
-                preferredBrowserProfileID = profile.id
-            case .notFound:
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.profileNotFound(selector).description,
-                    candidates: []
-                )
-            case .ambiguous(let profiles):
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.ambiguousProfile(selector, profiles).description,
-                    candidates: profiles.map {
-                        ControlPaneBrowserProfileCandidate(id: $0.id, displayName: $0.displayName)
-                    }
-                )
-            }
-        } else {
-            preferredBrowserProfileID = nil
-        }
-        if panelType == .browser, BrowserAvailabilitySettings.isDisabled() {
-            if let selector = inputs.profileRaw {
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.browserDisabled.description,
-                    candidates: []
-                )
-            }
-            return .browserDisabled(surfaceBrowserDisabledOutcome(
-                rawURL: inputs.urlRaw,
-                url: url,
-                tabManager: tabManager
-            ))
-        }
 
         if case .dock = placement {
             return dockSurfaceCreate(
@@ -424,7 +304,7 @@ extension TerminalController {
                 tabManager: tabManager,
                 panelType: panelType,
                 url: url,
-                preferredProfileID: preferredBrowserProfileID,
+                preferredProfileID: nil,
                 inputs: inputs
             )
         }
@@ -434,13 +314,6 @@ extension TerminalController {
             tabManager: tabManager
         ) else {
             return .workspaceNotFound
-        }
-        if panelType == .browser, preferredBrowserProfileID != nil, ws.isRemoteWorkspace {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.profileUnavailableInRemoteWorkspace.description,
-                candidates: []
-            )
         }
         v2MaybeFocusWindow(for: tabManager)
         v2MaybeSelectWorkspace(tabManager, workspace: ws)
@@ -455,18 +328,8 @@ extension TerminalController {
         }
 
         let focus = v2FocusAllowed(requested: inputs.requestedFocus)
-        let useLocalContext = surfaceRemoteContextWantsLocal(inputs.remoteContextRaw)
         let newPanelId: UUID?
-        if panelType == .browser {
-            newPanelId = ws.newBrowserSurface(
-                inPane: paneId,
-                url: url,
-                focus: focus,
-                preferredProfileID: preferredBrowserProfileID,
-                creationPolicy: browserCreationPolicy,
-                bypassRemoteProxy: useLocalContext
-            )?.id
-        } else if panelType == .simulator {
+        if panelType == .simulator {
             newPanelId = nil
         } else if panelType == .chief {
             newPanelId = nil
@@ -482,7 +345,7 @@ extension TerminalController {
                 initialInput: inputs.initialInput,
                 startupEnvironment: inputs.startupEnvironment,
                 remotePTYSessionID: inputs.remotePTYSessionID,
-                suppressWorkspaceRemoteStartupCommand: useLocalContext,
+                suppressWorkspaceRemoteStartupCommand: surfaceRemoteContextWantsLocal(inputs.remoteContextRaw),
                 inheritWorkingDirectoryFallback: true,
                 allowTextBoxFocusDefault: false,
                 inheritStartupWork: false
@@ -557,9 +420,6 @@ extension TerminalController {
             surfaceID: surfaceId
         ) else {
             return .surfaceNotFound(surfaceId)
-        }
-        if let message = browserReplTabRefusalMessage(surfaceId) {
-            return .denied(surfaceId, message: message)
         }
         if let windowDock = windowDockContainingPanel(surfaceId) {
             if windowDockMismatchesExplicitWindow(routing, dock: windowDock) {

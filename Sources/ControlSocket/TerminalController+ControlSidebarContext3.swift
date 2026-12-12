@@ -183,22 +183,7 @@ extension TerminalController {
 
         let orientation: SplitOrientation = orientationIsHorizontal ? .horizontal : .vertical
         if isBrowser {
-            // Terminal splits check the minimum pane size in
-            // `newTerminalSplitOutcome` (#15371).
-            if tab.splitSpaceVerdict(splittingPanel: focusedPanelId, orientation: orientation) == .noSpace {
-                return .noSpace
-            }
-            guard let id = tab.newBrowserSplit(
-                from: focusedPanelId,
-                orientation: orientation,
-                insertFirst: insertFirst,
-                url: url,
-                focus: focus,
-                creationPolicy: .automationPreload
-            )?.id else {
-                return .failed
-            }
-            return .created(id)
+            return .failed
         }
         switch tab.newTerminalSplitOutcome(
             from: focusedPanelId,
@@ -249,15 +234,7 @@ extension TerminalController {
         }
 
         if isBrowser {
-            guard let id = tab.newBrowserSurface(
-                inPane: targetPaneId,
-                url: url,
-                focus: focus,
-                creationPolicy: .automationPreload
-            )?.id else {
-                return .failed
-            }
-            return .created(id)
+            return .failed
         }
         switch tab.newTerminalSurfaceOutcome(
             inPane: targetPaneId,
@@ -292,9 +269,6 @@ extension TerminalController {
 
         guard let targetSurfaceId = surfaceId else {
             return .surfaceNotFound
-        }
-        if let message = browserReplTabRefusalMessage(targetSurfaceId) {
-            return .denied(message)
         }
 
         // Don't close if it's the only surface
@@ -414,8 +388,6 @@ extension TerminalController {
                     portalHosted: controlSidebarIsPortalHosted(tp.hostedView),
                     viewDepth: controlSidebarViewDepth(of: tp.hostedView)
                 )
-            } else if let bp = panel as? BrowserPanel {
-                kind = .browser(inWindow: bp.webView.window != nil)
             } else {
                 kind = .other
             }

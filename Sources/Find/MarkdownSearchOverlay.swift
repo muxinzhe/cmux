@@ -3,14 +3,26 @@ import AppKit
 import Bonsplit
 import SwiftUI
 
-/// Hosting root for the browser find bar: the overlay plus the cmux accent
-/// environment, since it mounts outside any window root.
-typealias BrowserSearchOverlayRoot = ModifiedContent<BrowserSearchOverlay, CmuxAccentColorEnvironmentModifier>
+/// Observable state for find-in-page inside `MarkdownPanel`.
+@MainActor
+final class MarkdownSearchState: ObservableObject {
+    @Published var needle: String
+    @Published var selected: UInt?
+    @Published var total: UInt?
 
-struct BrowserSearchOverlay: View {
+    init(needle: String = "") {
+        self.needle = needle
+    }
+}
+
+/// Hosting root for the Markdown find bar: the overlay plus the cmux accent
+/// environment, since it mounts outside any window root.
+typealias MarkdownSearchOverlayRoot = ModifiedContent<MarkdownSearchOverlay, CmuxAccentColorEnvironmentModifier>
+
+struct MarkdownSearchOverlay: View {
     @Environment(\.cmuxAccentColor) private var cmuxAccent
     let panelId: UUID
-    @ObservedObject var searchState: BrowserSearchState
+    @ObservedObject var searchState: MarkdownSearchState
     let focusRequestGeneration: UInt64
     let canApplyFocusRequest: (UInt64) -> Bool
     let onNext: () -> Void
@@ -28,7 +40,7 @@ struct BrowserSearchOverlay: View {
     var body: some View {
         GeometryReader { geo in
             HStack(spacing: 4) {
-                BrowserSearchTextFieldRepresentable(
+                MarkdownSearchTextFieldRepresentable(
                     text: $searchState.needle,
                     isFocused: $isSearchFieldFocused,
                     panelId: panelId,
@@ -74,7 +86,7 @@ struct BrowserSearchOverlay: View {
                 }
                 Button(action: {
                     #if DEBUG
-                    cmuxDebugLog("browser.findbar.next panel=\(panelId.uuidString.prefix(5))")
+                    cmuxDebugLog("markdown.findbar.next panel=\(panelId.uuidString.prefix(5))")
                     #endif
                     onNext()
                 }) {
@@ -85,7 +97,7 @@ struct BrowserSearchOverlay: View {
 
                 Button(action: {
                     #if DEBUG
-                    cmuxDebugLog("browser.findbar.prev panel=\(panelId.uuidString.prefix(5))")
+                    cmuxDebugLog("markdown.findbar.prev panel=\(panelId.uuidString.prefix(5))")
                     #endif
                     onPrevious()
                 }) {
@@ -96,7 +108,7 @@ struct BrowserSearchOverlay: View {
 
                 Button(action: {
                     #if DEBUG
-                    cmuxDebugLog("browser.findbar.close panel=\(panelId.uuidString.prefix(5))")
+                    cmuxDebugLog("markdown.findbar.close panel=\(panelId.uuidString.prefix(5))")
                     #endif
                     onClose()
                 }) {
@@ -111,7 +123,7 @@ struct BrowserSearchOverlay: View {
             .shadow(radius: 4)
             .onAppear {
 #if DEBUG
-                cmuxDebugLog("browser.findbar.appear panel=\(panelId.uuidString.prefix(5))")
+                cmuxDebugLog("markdown.findbar.appear panel=\(panelId.uuidString.prefix(5))")
 #endif
                 isSearchFieldFocused = true
             }
@@ -193,7 +205,7 @@ struct BrowserSearchOverlay: View {
     }
 }
 
-private final class BrowserSearchNativeTextField: FindSelectionTrackingTextField {
+private final class MarkdownSearchNativeTextField: FindSelectionTrackingTextField {
     override init(frame frameRect: NSRect) {
         super.init(frame: frameRect)
         isBordered = false
@@ -208,7 +220,7 @@ private final class BrowserSearchNativeTextField: FindSelectionTrackingTextField
     }
 }
 
-private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
+private struct MarkdownSearchTextFieldRepresentable: NSViewRepresentable {
     @Binding var text: String
     @Binding var isFocused: Bool
     let panelId: UUID
@@ -224,14 +236,14 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
     @Environment(\.cmuxGlobalFontMagnificationPercent) private var globalFontPercent
 
     final class Coordinator: NSObject, NSTextFieldDelegate {
-        var parent: BrowserSearchTextFieldRepresentable
+        var parent: MarkdownSearchTextFieldRepresentable
         var isProgrammaticMutation = false
-        weak var parentField: BrowserSearchNativeTextField?
+        weak var parentField: MarkdownSearchNativeTextField?
         var pendingFocusRequest: Bool?
         var searchFocusObserver: NSObjectProtocol?
         var lastSelectedRange: NSRange?
 
-        init(parent: BrowserSearchTextFieldRepresentable) {
+        init(parent: MarkdownSearchTextFieldRepresentable) {
             self.parent = parent
         }
 
@@ -241,7 +253,7 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
             }
         }
 
-        func focusField(_ field: BrowserSearchNativeTextField, in window: NSWindow, selectAll: Bool) {
+        func focusField(_ field: MarkdownSearchNativeTextField, in window: NSWindow, selectAll: Bool) {
             let alreadyFocused = cmuxTextFieldIsFirstResponder(field, in: window)
             guard alreadyFocused || window.makeFirstResponder(field) else { return }
             let rememberedRange = field.cmuxLastSelectedRange ?? cmuxStoredFindSelection(for: self.parent.selectionOwner) ?? self.lastSelectedRange
@@ -309,7 +321,7 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
         }
 
         private func rememberSelection(from field: NSTextField) {
-            if let field = field as? BrowserSearchNativeTextField,
+            if let field = field as? MarkdownSearchNativeTextField,
                let selection = field.cmuxRememberSelectionFromCurrentEditor() {
                 lastSelectedRange = selection
                 return
@@ -330,14 +342,12 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
         Coordinator(parent: self)
     }
 
-    func makeNSView(context: Context) -> BrowserSearchNativeTextField {
-        let field = BrowserSearchNativeTextField(frame: .zero)
+    func makeNSView(context: Context) -> MarkdownSearchNativeTextField {
+        let field = MarkdownSearchNativeTextField(frame: .zero)
         field.font = GlobalFontMagnification.systemFont(ofSize: NSFont.systemFontSize)
         field.placeholderString = String(localized: "search.placeholder", defaultValue: "Search")
-        field.setAccessibilityIdentifier("BrowserFindSearchTextField")
+        field.setAccessibilityIdentifier("MarkdownFindSearchTextField")
         field.cmuxOnEditingChanged = { [weak coordinator = context.coordinator] isEditing in
-            // Deferred like the isFocused writes: AppKit can report this while
-            // SwiftUI is updating the view.
             DispatchQueue.main.async {
                 coordinator?.parent.onEditingChanged(isEditing)
             }
@@ -353,7 +363,7 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
         field.stringValue = text
         context.coordinator.parentField = field
         context.coordinator.searchFocusObserver = NotificationCenter.default.addObserver(
-            forName: .browserSearchFocus,
+            forName: .markdownSearchFocus,
             object: nil,
             queue: .main
         ) { [weak field, weak coordinator = context.coordinator] notification in
@@ -370,7 +380,7 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
         return field
     }
 
-    func updateNSView(_ nsView: BrowserSearchNativeTextField, context: Context) {
+    func updateNSView(_ nsView: MarkdownSearchNativeTextField, context: Context) {
         context.coordinator.parent = self
         context.coordinator.parentField = nsView
         nsView.delegate = context.coordinator
@@ -415,7 +425,7 @@ private struct BrowserSearchTextFieldRepresentable: NSViewRepresentable {
         }
     }
 
-    static func dismantleNSView(_ nsView: BrowserSearchNativeTextField, coordinator: Coordinator) {
+    static func dismantleNSView(_ nsView: MarkdownSearchNativeTextField, coordinator: Coordinator) {
         if let observer = coordinator.searchFocusObserver {
             NotificationCenter.default.removeObserver(observer)
             coordinator.searchFocusObserver = nil

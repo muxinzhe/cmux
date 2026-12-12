@@ -38,8 +38,6 @@ final class WorkspaceSwitchPortalSignalRouter {
             (.terminalPortalVisibilityDidChange, terminalHostedView),
             (.terminalPortalDidBecomePresentable, terminalHostedView),
             (.terminalSurfaceHostedViewDidMoveToWindow, terminalSurface),
-            (.browserPortalRegistryDidChange, browserWebView),
-            (.browserPortalDidBecomePresentable, browserWebView),
         ]
         for (name, object) in registrations {
             guard let object else { continue }

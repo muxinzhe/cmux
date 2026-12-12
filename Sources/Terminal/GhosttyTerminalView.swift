@@ -73,11 +73,22 @@ private func cmuxRuntimeReadClipboardCallback(
 /// rules the embedded browser uses.
 struct TerminalBrowserHostNormalizer: BrowserHostNormalizing {
     func normalizedHost(_ rawHost: String) -> String? {
-        BrowserInsecureHTTPSettings.normalizeHost(rawHost)
+        let trimmed = rawHost.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return nil }
+        return trimmed
     }
 
     func navigableWebURL(_ input: String) -> URL? {
-        resolveBrowserNavigableURL(input)
+        let trimmed = input.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.contains(where: \.isWhitespace) else { return nil }
+        if let url = URL(string: trimmed), let scheme = url.scheme?.lowercased(),
+           (scheme == "http" || scheme == "https"), url.host?.isEmpty == false {
+            return url
+        }
+        guard trimmed.contains(".") || trimmed.hasPrefix("localhost") else { return nil }
+        let candidate = trimmed.hasPrefix("localhost") ? "http://\(trimmed)" : "https://\(trimmed)"
+        guard let url = URL(string: candidate), url.host?.isEmpty == false else { return nil }
+        return url
     }
 }
 
@@ -10594,7 +10605,7 @@ extension Notification.Name {
     static let ghosttyConfigDidReload = Notification.Name("ghosttyConfigDidReload")
     static let ghosttyDefaultBackgroundDidChange = Notification.Name("ghosttyDefaultBackgroundDidChange")
     static let ghosttySurfaceThemeDidChange = Notification.Name("ghosttySurfaceThemeDidChange")
-    static let browserSearchFocus = Notification.Name("browserSearchFocus")
+    static let markdownSearchFocus = Notification.Name("markdownSearchFocus")
     static let workspaceRemoteConnectionPresentationDidChange = Notification.Name(
         "cmux.workspaceRemoteConnectionPresentationDidChange"
     )
@@ -13707,7 +13718,7 @@ final class GhosttySurfaceScrollView: NSView {
         while let v = current {
             if v is NSHostingView<SurfaceSearchOverlayRoot> { return true }
             let typeName = String(describing: type(of: v))
-            if typeName.contains("BrowserSearchOverlay") { return true }
+            if typeName.contains("MarkdownSearchOverlay") { return true }
             current = v.superview
         }
         return false

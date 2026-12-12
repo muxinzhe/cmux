@@ -795,7 +795,11 @@ func startOrFocusTerminalSearch(
 /// Let AppKit own native Cmd+` window cycling so key-window changes do not
 /// re-enter our direct-to-menu shortcut path.
 func shouldRouteCommandEquivalentDirectlyToMainMenu(_ event: NSEvent) -> Bool {
-    event.cmuxRoutesDirectlyToMainMenu
+    guard event.type == .keyDown else { return false }
+    let flags = event.modifierFlags.intersection(.deviceIndependentFlagsMask)
+    if flags == .command && event.keyCode == 50 { return true }
+    if flags == [.command, .shift] && event.keyCode == 44 { return true }
+    return false
 }
 
 private enum BrowserFindCommandEquivalent: CaseIterable {
@@ -828,11 +832,11 @@ private enum BrowserFindCommandEquivalent: CaseIterable {
 }
 
 func cmuxIsWebInspectorClassName(_ className: String) -> Bool {
-    className.cmuxNamesWebInspectorClass
+    false
 }
 
 func cmuxIsWebInspectorObject(_ object: NSObject) -> Bool {
-    object.cmuxBelongsToWebInspector
+    false
 }
 
 private enum BrowserDocumentEditingCommandEquivalent: CaseIterable {
@@ -898,7 +902,7 @@ private enum BrowserDocumentEditingCommandEquivalent: CaseIterable {
 }
 
 func cmuxIsLikelyWebInspectorResponder(_ responder: NSResponder?) -> Bool {
-    responder?.cmuxIsInsideWebInspector ?? false
+    false
 }
 
 private func browserFindCommandEquivalent(
@@ -916,59 +920,18 @@ private func browserDocumentEditingCommandEquivalent(for event: NSEvent) -> Brow
     }
 }
 
-/// For browser content, let the focused document/editor try native editing commands
-/// before cmux's menu fallback. Rich web apps often implement copy/cut/select-all
-/// in contentEditable handlers that AppKit's Edit menu path cannot reproduce.
 func shouldRouteBrowserDocumentEditingCommandEquivalentThroughWebContentFirst(
     _ event: NSEvent,
     responder: NSResponder? = nil
 ) -> Bool {
-    guard browserDocumentEditingCommandEquivalent(for: event) != nil else {
-        return false
-    }
-
-    if cmuxIsLikelyWebInspectorResponder(responder) {
-        return false
-    }
-
-    return true
+    false
 }
 
-/// For browser content, let the page try browser-local Find-family commands before cmux's menu fallback.
-/// Cmd+F is excluded because cmux chooses terminal, browser, or right-sidebar
-/// find from the current focus owner.
 func shouldRouteBrowserFindCommandEquivalentThroughWebContentFirst(
     _ event: NSEvent,
-    responder: NSResponder? = nil,
-    owningWebView: CmuxWebView? = nil
+    responder: NSResponder? = nil
 ) -> Bool {
-    guard let shortcut = browserFindCommandEquivalent(for: event) else {
-        return false
-    }
-
-    if case .find = shortcut {
-        return false
-    }
-
-    if case .findInDirectory = shortcut {
-        return false
-    }
-
-    if cmuxIsLikelyWebInspectorResponder(responder) {
-        return false
-    }
-
-    if shortcut.keepsCmuxBrowserFindBarOwnershipWhenVisible,
-       let owningWebView {
-        let browserFindBarIsVisible = MainActor.assumeIsolated {
-            AppDelegate.shared?.browserFindBarIsVisible(for: owningWebView) == true
-        }
-        if browserFindBarIsVisible {
-            return false
-        }
-    }
-
-    return true
+    false
 }
 
 func shouldRouteInlineVSCodeCommandPaletteShortcutThroughWebContentFirst(

@@ -446,7 +446,7 @@ enum KeyboardShortcutSettings {
                  .simulatorToggleAppearance, .simulatorToggleSoftwareKeyboard:
                 return "Simulator"
             case .diffViewerNextFile, .diffViewerPreviousFile, .diffViewerNextHunk, .diffViewerPreviousHunk, .diffViewerToggleViewed:
-                return diffViewerNavigationLabel
+                return "Diff Viewer"
             }
         }
 
@@ -803,7 +803,7 @@ enum KeyboardShortcutSettings {
             case .diffViewerOpenFileSearch:
                 return StoredShortcut(key: "/", command: false, shift: false, option: false, control: false)
             case .diffViewerNextFile, .diffViewerPreviousFile, .diffViewerNextHunk, .diffViewerPreviousHunk, .diffViewerToggleViewed:
-                return diffViewerNavigationDefaultShortcut
+                return StoredShortcut(key: "", command: false, shift: false, option: false, control: false)
             case .simulatorHome, .simulatorRotateLeft, .simulatorRotateRight,
                  .simulatorToggleAppearance, .simulatorToggleSoftwareKeyboard:
                 return StoredShortcut(key: "", command: false, shift: false, option: false, control: false)

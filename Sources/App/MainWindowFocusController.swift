@@ -614,7 +614,7 @@ final class MainWindowFocusController {
     }
 
     private func selectedFocusedPanelIsBrowser() -> Bool {
-        selectedFocusedBrowserPanelRequest() != nil
+        false
     }
 
     private struct FocusedPanelRequest {
@@ -641,19 +641,6 @@ final class MainWindowFocusController {
             return FocusedPanelRequest(workspaceId: workspace.id, panelId: panelId)
         }
         return nil
-    }
-
-    private func selectedFocusedBrowserPanelRequest() -> FocusedPanelRequest? {
-        guard let tabManager,
-              let workspace = tabManager.selectedWorkspace,
-              let panelId = workspace.focusedPanelId,
-              let panel = workspace.panels[panelId] else {
-            return nil
-        }
-        guard panel is BrowserPanel else {
-            return nil
-        }
-        return FocusedPanelRequest(workspaceId: workspace.id, panelId: panelId)
     }
 
     private func focusTerminalOrReleaseRightSidebarFocus(clearUnavailableIntent: Bool) -> Bool {

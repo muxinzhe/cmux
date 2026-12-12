@@ -1868,28 +1868,6 @@ struct CMUXCLI {
         return policy.isKeyForcedInAppDomain(browserDisabledDefaultsKey)
     }
 
-    /// Whether the browser is disabled by management for `domain` (the policy
-    /// key enforced, or the user key forced to true).
-    private static func browserDisabledByManagedPolicy(
-        defaults: UserDefaults,
-        domain: String
-    ) -> Bool {
-        managedDevicePolicy(defaults: defaults, domain: domain)
-            .isBrowserDisableLocked(
-                browserDisabledUserDefaultsKey: browserDisabledDefaultsKey
-            )
-    }
-
-    private static func browserURLAllowlistPolicy(
-        defaults: UserDefaults,
-        domain: String
-    ) -> BrowserURLAllowlistPolicy {
-        BrowserURLAllowlistPolicy(
-            defaults: defaults,
-            managedDevicePolicy: managedDevicePolicy(defaults: defaults, domain: domain)
-        )
-    }
-
     private static func containingAppBundleIdentifier() -> String? {
         normalizedEnvValue(CLIExecutableLocator.enclosingAppBundle()?.bundleIdentifier)
     }

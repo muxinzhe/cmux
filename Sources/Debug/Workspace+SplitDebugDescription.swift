@@ -9,7 +9,6 @@ extension Workspace {
         guard let panelId = panelIdFromSurfaceId(tabId),
               let panel = panels[panelId] else { return "placeholder" }
         if panel is TerminalPanel { return "terminal" }
-        if panel is BrowserPanel { return "browser" }
         return String(describing: type(of: panel))
     }
 

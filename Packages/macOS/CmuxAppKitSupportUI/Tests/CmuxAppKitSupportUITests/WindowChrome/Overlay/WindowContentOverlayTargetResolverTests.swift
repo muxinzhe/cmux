@@ -32,25 +32,6 @@ import Testing
         #expect(window.contentView === originalContentView)
     }
 
-    @Test func browserResolverKeepsOverlayInsideExistingContentHierarchy() throws {
-        let glass = FakeOverlayGlassEffect()
-        let resolver = WindowContentOverlayTargetResolver(glassEffect: glass)
-        let window = makeWindow()
-        let contentView = try #require(window.contentView)
-        let browserHost = WindowContentOverlayBrowserHostView(frame: contentView.bounds)
-        contentView.addSubview(browserHost)
-
-        let target = try #require(resolver.browserInstallationTarget(for: window))
-        let overlay = NSView(frame: target.reference.bounds)
-        target.container.addSubview(overlay, positioned: .above, relativeTo: nil)
-
-        #expect(target.reference === browserHost)
-        #expect(overlay.isDescendant(of: browserHost))
-        #expect(window.contentView === contentView)
-        #expect(target.container === browserHost)
-        #expect(target.container.subviews.last === overlay)
-    }
-
     @Test func resolvingAgainPreservesContentAndOverlayIdentity() throws {
         let resolver = WindowContentOverlayTargetResolver(glassEffect: FakeOverlayGlassEffect())
         let window = makeWindow()

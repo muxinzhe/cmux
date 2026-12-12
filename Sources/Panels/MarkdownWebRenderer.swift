@@ -877,12 +877,6 @@ struct MarkdownWebRenderer: NSViewRepresentable {
             decidePolicyFor navigationAction: WKNavigationAction,
             decisionHandler: @escaping (WKNavigationActionPolicy) -> Void
         ) {
-            let decisionHandler = BrowserNavigationActionDecisionHandler(
-                decisionHandler,
-                fallbackPolicy: WKNavigationActionPolicy.cancel,
-                label: "MarkdownWebRenderer.Coordinator.navigationAction"
-            ).closure
-
             // The shell load (loadHTMLString) is the only navigation allowed
             // without user activation. Activated links route through the cmux
             // tab/browser machinery; everything else rendered content might
@@ -957,38 +951,7 @@ struct MarkdownWebRenderer: NSViewRepresentable {
                 return
             }
 
-            // Schemes the in-app browser doesn't (and shouldn't) handle:
-            // mailto:, tel:, slack://, vscode://, file:// non-markdown, etc.
-            // Route those to the system handler so the user's default app picks them up.
-            if let scheme = url.scheme?.lowercased(),
-               scheme != "http", scheme != "https" {
-                NSWorkspace.shared.open(url)
-                return
-            }
-
-            // The browser link settings (external-open rules, embedded-browser
-            // host list) apply here exactly as they do to terminal links.
-            guard BrowserExternalNavigationHandler().markdownLinkDestination(for: url) == .embeddedBrowser else {
-                NSWorkspace.shared.open(url)
-                return
-            }
-
-            guard let app = AppDelegate.shared,
-                  let location = app.workspaceContainingPanel(
-                      panelId: panelId,
-                      preferredWorkspaceId: workspaceId
-                  ),
-                  let paneId = location.workspace.paneId(forPanelId: panelId) else {
-                // No workspace context — last-resort fallback.
-                NSWorkspace.shared.open(url)
-                return
-            }
-
-            _ = location.workspace.newBrowserSurface(
-                inPane: paneId,
-                url: url,
-                focus: true
-            )
+            NSWorkspace.shared.open(url)
         }
 
         private func isInPageFragment(_ url: URL) -> Bool {

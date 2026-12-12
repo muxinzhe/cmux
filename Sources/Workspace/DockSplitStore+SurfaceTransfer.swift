@@ -99,9 +99,8 @@ extension DockSplitStore {
         let kind = bonsplitController.tab(tabId)?.kind
             ?? Self.surfaceKind(for: panel)
         let icon = panel.displayIcon
-        let browser = panel as? BrowserPanel
-        let iconImageData = browser?.faviconPNGData
-        let isLoading = browser?.isLoading ?? false
+        let iconImageData: Data? = nil
+        let isLoading = false
         // The Dock has no cwd-report routing, so a preserved transfer's
         // directory is frozen at Dock-entry time and goes stale if the
         // terminal cds while docked. Prefer the live foreground process's
@@ -228,9 +227,6 @@ extension DockSplitStore {
 
         // Drop our ownership first: once the tab close fires `reconcilePanels`,
         // a still-tracked panel would be `panel.close()`d (killing the process).
-        if panel is BrowserPanel {
-            removeBrowserOpenTabSuggestion(panelId: panelId)
-        }
         panelCancellables[panelId]?.cancel()
         panelCancellables.removeValue(forKey: panelId)
         (panel as? FilePreviewPanel)?.unbindTabMetadata()
@@ -331,10 +327,6 @@ extension DockSplitStore {
     private func bindDetachedPanelToDock(_ panel: any Panel) {
         if let terminal = panel as? TerminalPanel {
             terminal.updateWorkspaceId(workspaceId)
-        } else if let browser = panel as? BrowserPanel {
-            browser.updateWorkspaceId(workspaceId)
-        } else if let deferredBrowser = panel as? DeferredBrowserPanel {
-            deferredBrowser.updateWorkspaceId(workspaceId)
         } else if let filePreview = panel as? FilePreviewPanel {
             filePreview.updateWorkspaceId(
                 workspaceId,
@@ -400,9 +392,6 @@ extension DockSplitStore {
             detached.manuallyUnread,
             panelId: detached.panelId
         )
-        if let browser = panel as? BrowserPanel {
-            configureBrowserPanel(browser)
-        }
         if let index {
             _ = bonsplitController.reorderTab(newTabId, toIndex: index)
         }
@@ -493,9 +482,6 @@ extension DockSplitStore {
             detached.manuallyUnread,
             panelId: detached.panelId
         )
-        if let browser = panel as? BrowserPanel {
-            configureBrowserPanel(browser)
-        }
 
         repairPlaceholderOnlyDockPane(paneId)
         finishAttachingDetachedSurface(

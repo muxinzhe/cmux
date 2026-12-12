@@ -856,8 +856,10 @@ final class VSCodeServeWebController {
             return false
         }
         guard lhs.port == rhs.port, lhs.port != nil else { return false }
-        guard let lhsHost = BrowserInsecureHTTPSettings.normalizeHost(lhs.host ?? ""),
-              let rhsHost = BrowserInsecureHTTPSettings.normalizeHost(rhs.host ?? "") else {
+        guard let lhsHost = lhs.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !lhsHost.isEmpty,
+              let rhsHost = rhs.host?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased(),
+              !rhsHost.isEmpty else {
             return false
         }
         return RemoteLoopbackProxyAlias.isLoopbackHost(lhsHost)

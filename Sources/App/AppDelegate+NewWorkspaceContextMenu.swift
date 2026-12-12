@@ -110,7 +110,7 @@ extension AppDelegate {
             return CloudMachinesFeature.isEnabled
                 && (isAuthenticated ?? false)
         case .newBrowser:
-            return BrowserAvailabilitySettings.isEnabled()
+            return false
         case .newSimulator:
             return CmuxFeatureFlags.shared.isSimulatorEnabled
         case .mobileConnect:

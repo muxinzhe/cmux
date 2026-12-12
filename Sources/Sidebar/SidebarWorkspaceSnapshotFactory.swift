@@ -195,7 +195,6 @@ struct SidebarWorkspaceSnapshotFactory {
             pullRequestRows: pullRequestRows,
             listeningPorts: detailVisibility.showsPorts ? workspace.listeningPorts : [],
             finderDirectoryPath: WorkspaceFinderDirectoryResolver.path(for: workspace),
-            mediaActivity: workspace.browserMediaActivity,
             taskStatus: taskStatusResolution?.effective,
             todoStatusMenuModel: todoStatusMenuModel,
             hasManualTaskStatus: hasManualTaskStatus,

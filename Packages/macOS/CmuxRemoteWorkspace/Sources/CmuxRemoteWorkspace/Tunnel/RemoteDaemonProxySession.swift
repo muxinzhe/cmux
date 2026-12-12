@@ -10,7 +10,7 @@ import Network
 /// headers when the target is the alias host).
 ///
 /// The listener is reachable by every local account, so both handshakes must
-/// present the tunnel's ``BrowserProxyCredential`` before any daemon stream
+/// present the tunnel's ``RemoteProxyCredential`` before any daemon stream
 /// opens: SOCKS5 through username/password authentication (RFC 1929), HTTP
 /// CONNECT through `Proxy-Authorization: Basic`.
 ///
@@ -49,7 +49,7 @@ final class RemoteDaemonProxySession: @unchecked Sendable {
     let id = UUID()
 
     private let connection: NWConnection
-    private let credential: BrowserProxyCredential
+    private let credential: RemoteProxyCredential
     private let rpcClient: any RemoteDaemonTunnelRPCClient
     private let queue: DispatchQueue
     private let onClose: (UUID) -> Void
@@ -70,7 +70,7 @@ final class RemoteDaemonProxySession: @unchecked Sendable {
 
     init(
         connection: NWConnection,
-        credential: BrowserProxyCredential,
+        credential: RemoteProxyCredential,
         rpcClient: any RemoteDaemonTunnelRPCClient,
         queue: DispatchQueue,
         onClose: @escaping (UUID) -> Void

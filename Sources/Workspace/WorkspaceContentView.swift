@@ -117,10 +117,7 @@ private struct WorkspacePanelContentHostView: View {
             onRequestPanelFocus: onRequestPanelFocus,
             onResumeAgentHibernation: onResumeAgentHibernation,
             onAutoResumeAgentHibernation: onAutoResumeAgentHibernation,
-            onTriggerFlash: onTriggerFlash,
-            onRequestDeferredBrowserMaterialization: {
-                workspace.requestDeferredBrowserMaterialization(panelId: panel.id, isVisibleInUI: isVisibleInUI)
-            }
+            onTriggerFlash: onTriggerFlash
         )
         .onAppear {
             if isVisibleInUI {
@@ -793,41 +790,11 @@ extension WorkspaceContentView {
     #endif
 }
 
-/// Keeps `isAvailable` in step with the browser availability gate for views
-/// that offer a browser affordance.
-///
-/// `BrowserAvailabilityMonitor` owns watching the gate's entrypoints, so this
-/// follows that one signal instead of subscribing to the underlying sources
-/// again.
-struct BrowserAffordanceAvailabilityTracking: ViewModifier {
-    @Binding var isAvailable: Bool
-
-    func body(content: Content) -> some View {
-        content.task { @MainActor in
-            isAvailable = BrowserAvailabilitySettings.isEnabled()
-            let changes = NotificationCenter.default.notifications(
-                named: BrowserAvailabilityMonitor.didChangeNotification
-            )
-            for await _ in changes {
-                isAvailable = BrowserAvailabilitySettings.isEnabled()
-            }
-        }
-    }
-}
-
-extension View {
-    /// Tracks browser availability for a view that offers a browser affordance.
-    func trackingBrowserAffordanceAvailability(_ isAvailable: Binding<Bool>) -> some View {
-        modifier(BrowserAffordanceAvailabilityTracking(isAvailable: isAvailable))
-    }
-}
-
 /// View shown for empty panes
 struct EmptyPanelView: View {
     @ObservedObject var workspace: Workspace
     let paneId: PaneID
     @State private var keyboardShortcutSettingsObserver = KeyboardShortcutSettingsObserver.shared
-    @State private var browserAvailable = BrowserAvailabilitySettings.isEnabled()
 
     private struct ShortcutHint: View {
         let text: String
@@ -854,22 +821,9 @@ struct EmptyPanelView: View {
         _ = workspace.newTerminalSurface(inPane: paneId, inheritWorkingDirectoryFallback: true)
     }
 
-    private func createBrowser() {
-        #if DEBUG
-        cmuxDebugLog("emptyPane.newBrowser pane=\(paneId.id.uuidString.prefix(5))")
-        #endif
-        focusPane()
-        _ = workspace.newBrowserSurface(inPane: paneId)
-    }
-
     private var newSurfaceShortcut: StoredShortcut {
         let _ = keyboardShortcutSettingsObserver.revision
         return KeyboardShortcutSettings.shortcut(for: .newSurface)
-    }
-
-    private var openBrowserShortcut: StoredShortcut {
-        let _ = keyboardShortcutSettingsObserver.revision
-        return KeyboardShortcutSettings.shortcut(for: .openBrowser)
     }
 
     @ViewBuilder
@@ -919,20 +873,10 @@ struct EmptyPanelView: View {
                     shortcut: newSurfaceShortcut,
                     action: createTerminal
                 )
-
-                if BrowserAvailabilitySettings.offersBrowserAffordance(isEnabled: browserAvailable) {
-                    emptyPaneActionButton(
-                        title: String(localized: "emptyPanel.action.browser", defaultValue: "Browser"),
-                        systemImage: "globe",
-                        shortcut: openBrowserShortcut,
-                        action: createBrowser
-                    )
-                }
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background(Color(nsColor: GhosttyBackgroundTheme.currentColor()))
-        .trackingBrowserAffordanceAvailability($browserAvailable)
 #if DEBUG
         .onAppear {
             DebugUIEventCounters.emptyPanelAppearCount += 1

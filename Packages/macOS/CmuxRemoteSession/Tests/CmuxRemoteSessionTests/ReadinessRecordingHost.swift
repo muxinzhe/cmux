@@ -34,7 +34,7 @@ final class ReadinessRecordingHost: RemoteSessionHosting, @unchecked Sendable {
     }
 
     func publishDaemonStatus(_ status: WorkspaceRemoteDaemonStatus) {}
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {}
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {}
     func publishPortsSnapshot(detectedByPanel: [UUID: [Int]], detected: [Int]) {}
     func publishHeartbeat(count: Int, lastSeenAt: Date?) {}
     func publishBootstrapRemoteTTY(_ ttyName: String) {}

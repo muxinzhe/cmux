@@ -13,7 +13,7 @@ final class FakeProxyTunnel: RemoteProxyTunneling, @unchecked Sendable {
 
     let remotePath: String
     let localPort: Int
-    let credential: BrowserProxyCredential
+    let credential: RemoteProxyCredential
     private let startError: NSError?
     let lock = NSLock()
     private var _startCount = 0
@@ -22,7 +22,7 @@ final class FakeProxyTunnel: RemoteProxyTunneling, @unchecked Sendable {
     var ptyLifecycleRegistry = RemotePTYLifecycleRegistry()
     var lifecycleEndCallbacks: [RemotePTYLifecycleKey: @Sendable () -> Void] = [:]
 
-    init(remotePath: String, localPort: Int, credential: BrowserProxyCredential, startError: NSError?) {
+    init(remotePath: String, localPort: Int, credential: RemoteProxyCredential, startError: NSError?) {
         self.remotePath = remotePath
         self.localPort = localPort
         self.credential = credential
@@ -166,7 +166,7 @@ final class FakeTunnelProvider: RemoteProxyTunnelProviding, @unchecked Sendable 
         configuration: WorkspaceRemoteConfiguration,
         remotePath: String,
         localPort: Int,
-        credential: BrowserProxyCredential,
+        credential: RemoteProxyCredential,
         onFatalError: @escaping @Sendable (String) -> Void
     ) -> any RemoteProxyTunneling {
         lock.lock()
@@ -298,7 +298,7 @@ struct RemoteProxyBrokerTests {
         let tunnel = try #require(provider.tunnels.first)
         #expect(tunnel.startCount == 1)
         #expect(tunnel.remotePath == "/usr/local/bin/cmuxd-remote")
-        #expect(updates.last == .ready(BrowserProxyEndpoint(
+        #expect(updates.last == .ready(RemoteProxyEndpoint(
             host: "127.0.0.1",
             port: tunnel.localPort,
             credential: tunnel.credential
@@ -319,7 +319,7 @@ struct RemoteProxyBrokerTests {
 
         #expect(provider.tunnels.count == 1)
         let tunnel = try #require(provider.tunnels.first)
-        let endpoint = BrowserProxyEndpoint(host: "127.0.0.1", port: tunnel.localPort, credential: tunnel.credential)
+        let endpoint = RemoteProxyEndpoint(host: "127.0.0.1", port: tunnel.localPort, credential: tunnel.credential)
         #expect(second.updates == [.ready(endpoint)])
     }
 

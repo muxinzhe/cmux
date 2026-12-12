@@ -44,19 +44,12 @@ extension DockSplitStore {
     }
 
     func acceptsRestoredDisplay(_ snapshot: SessionPanelSnapshot) -> Bool {
-        if let resource = snapshot.browser?.cloudResource {
-            return surfaceOwnershipPolicy.rejection(for: resource.machine, kind: resource.kind) == nil
-        }
-        if let raw = snapshot.browser?.urlString, URL(string: raw)?.path == "/vnc.html" {
-            return scope == .global || surfaceOwnershipPolicy.rejection(for: nil) == nil
-        }
-        return true
+        true
     }
 
     func machineOwningSurface(_ panelID: UUID) -> SurfaceMachineID? {
         guard panels[panelID] != nil else { return nil }
         if let machine = SurfaceCatalog.shared.machineOwningPanel(panelID), !machine.isLocal { return machine }
-        if let resource = (panels[panelID] as? DeferredBrowserPanel)?.sessionPanelSnapshot.browser?.cloudResource { return resource.machine }
         return panels[panelID]?.transferredSurfaceMachine
             ?? detachedSurfaceTransfersByPanelId[panelID]?.surfaceMachine
             ?? .local

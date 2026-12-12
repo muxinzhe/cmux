@@ -9,12 +9,12 @@ import Testing
 /// daemon. State is confined to `queue`, like the tunnel.
 final class ProxySessionTestHarness: @unchecked Sendable {
     let rpcClient: ProxyStreamTestRPCClient
-    let credential: BrowserProxyCredential
+    let credential: RemoteProxyCredential
     private let queue = DispatchQueue(label: "proxy-session-test-harness")
     private let listener: NWListener
     private var sessions: [UUID: RemoteDaemonProxySession] = [:]
 
-    private init(listener: NWListener, credential: BrowserProxyCredential, rpcClient: ProxyStreamTestRPCClient) {
+    private init(listener: NWListener, credential: RemoteProxyCredential, rpcClient: ProxyStreamTestRPCClient) {
         self.listener = listener
         self.credential = credential
         self.rpcClient = rpcClient
@@ -22,7 +22,7 @@ final class ProxySessionTestHarness: @unchecked Sendable {
 
     /// Starts a harness on an ephemeral `127.0.0.1` port.
     static func start(
-        credential: BrowserProxyCredential = .random(),
+        credential: RemoteProxyCredential = .random(),
         rpcClient: ProxyStreamTestRPCClient = ProxyStreamTestRPCClient()
     ) throws -> ProxySessionTestHarness {
         let parameters = NWParameters.tcp

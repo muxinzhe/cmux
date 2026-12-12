@@ -51,7 +51,7 @@ final class WorkspaceRemoteSessionHostAdapter: RemoteSessionHosting, @unchecked 
         }
     }
 
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {
         let controllerID = self.controllerID
         DispatchQueue.main.async { [weak workspace] in
             guard let workspace else { return }

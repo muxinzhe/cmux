@@ -63,7 +63,7 @@ extension TerminalController {
                 paneID: paneByPanelID[panel.id],
                 indexInPane: indexInPaneByPanelID[panel.id],
                 selectedInPane: selectedInPaneByPanelID[panel.id],
-                developerToolsVisible: (panel as? BrowserPanel)?.isDeveloperToolsVisible(),
+                developerToolsVisible: nil,
                 requestedWorkingDirectory: terminal.flatMap {
                     v2NonEmptyString($0.requestedWorkingDirectory)
                 },

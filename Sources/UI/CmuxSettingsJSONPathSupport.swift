@@ -415,14 +415,6 @@ enum SidebarSettingsFileMapping {
             jsonKey: "makePullRequestsClickable",
             defaultsKey: sidebar.makePullRequestsClickable.userDefaultsKey
         ),
-        .init(
-            jsonKey: "openPullRequestLinksInCmuxBrowser",
-            defaultsKey: BrowserLinkOpenSettings.openSidebarPullRequestLinksInCmuxBrowserKey
-        ),
-        .init(
-            jsonKey: "openPortLinksInCmuxBrowser",
-            defaultsKey: BrowserLinkOpenSettings.openSidebarPortLinksInCmuxBrowserKey
-        ),
         .init(jsonKey: "showSSH", defaultsKey: SidebarWorkspaceDetailDefaults.showSSHKey),
         .init(jsonKey: "showPorts", defaultsKey: SidebarWorkspaceDetailDefaults.showPortsKey),
         .init(jsonKey: "showLog", defaultsKey: SidebarWorkspaceDetailDefaults.showLogKey),
@@ -498,55 +490,6 @@ enum ChiefSettingsFileMapping {
         .init(
             jsonKey: "dangerouslySkipPermissions",
             defaultsKey: chief.dangerouslySkipPermissions.userDefaultsKey
-        ),
-    ]
-}
-
-enum BrowserSettingsFileMapping {
-    static let booleanSettings: [SettingsFileBooleanMapping] = [
-        .init(jsonKey: "showSearchSuggestions", defaultsKey: BrowserSearchSettingsStore.searchSuggestionsEnabledKey),
-        .init(jsonKey: "discardHiddenWebViews", defaultsKey: BrowserHiddenWebViewDiscardPolicy.enabledKey), .init(jsonKey: "autoRestoreUnloadedPages", defaultsKey: BrowserHiddenWebViewDiscardPolicy.autoRestoreKey),
-        .init(
-            jsonKey: "askWhereToSaveDownloads",
-            defaultsKey: SettingCatalog().browser.askWhereToSaveDownloads.userDefaultsKey
-        ),
-        .init(
-            jsonKey: "showLinkHoverURL",
-            defaultsKey: SettingCatalog().browser.showLinkHoverURL.userDefaultsKey
-        ),
-        .init(
-            jsonKey: "openTerminalLinksInCmuxBrowser",
-            defaultsKey: BrowserLinkOpenSettings.openTerminalLinksInCmuxBrowserKey
-        ),
-        .init(
-            jsonKey: "interceptTerminalOpenCommandInCmuxBrowser",
-            defaultsKey: BrowserLinkOpenSettings.interceptTerminalOpenCommandInCmuxBrowserKey
-        ),
-        .init(jsonKey: "showImportHintOnBlankTabs", defaultsKey: BrowserImportHintSettings.showOnBlankTabsKey),
-    ]
-
-    static let stringSettings: [SettingsFileStringMapping] = []
-
-    static let stringArraySettings: [SettingsFileStringArrayMapping] = [
-        .init(
-            jsonKey: "hostsToOpenInEmbeddedBrowser",
-            defaultsKey: BrowserLinkOpenSettings.browserHostWhitelistKey,
-            invalidPath: "browser.hostsToOpenInEmbeddedBrowser"
-        ),
-        .init(
-            jsonKey: "urlsToAlwaysOpenExternally",
-            defaultsKey: BrowserExternalURLPolicy.userDefaultsKey,
-            invalidPath: "browser.urlsToAlwaysOpenExternally"
-        ),
-        .init(
-            jsonKey: "insecureHttpHostsAllowedInEmbeddedBrowser",
-            defaultsKey: BrowserInsecureHTTPSettings.allowlistKey,
-            invalidPath: "browser.insecureHttpHostsAllowedInEmbeddedBrowser"
-        ),
-        .init(
-            jsonKey: "urlAllowlist",
-            defaultsKey: BrowserURLAllowlistPolicy.userDefaultsKey,
-            invalidPath: "browser.urlAllowlist"
         ),
     ]
 }

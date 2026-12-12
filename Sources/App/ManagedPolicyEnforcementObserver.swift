@@ -32,8 +32,6 @@ final class ManagedPolicyEnforcementObserver {
     /// deadline is the intended behavior (matches MDM check-in semantics).
     static let recheckInterval: Duration = .seconds(60)
     private let notificationCenter: NotificationCenter
-    private let isBrowserDisabledByPolicy: () -> Bool
-    private let browserURLAllowlistPolicy: () -> BrowserURLAllowlistPolicy
     private let isRemoteControlDisabledByPolicy: () -> Bool
     private let isDeviceDiscoveryDisabledByPolicy: () -> Bool
     private let isIncomingAccessDisabledByPolicy: () -> Bool
@@ -41,8 +39,6 @@ final class ManagedPolicyEnforcementObserver {
     private let isIrohDisabledByPolicy: () -> Bool
     private let socketControlPolicy: () -> SocketControlPolicyResolution
     private let capabilityPolicy: ManagedDevicePolicy
-    private let enforceBrowserPolicy: () -> Void
-    private let enforceBrowserURLAllowlistPolicy: () -> Void
     private let enforceRemoteControlPolicy: () -> Void
     private let enforceDeviceDiscoveryPolicy: () -> Void
     private let enforceIncomingAccessPolicy: () -> Void
@@ -59,8 +55,6 @@ final class ManagedPolicyEnforcementObserver {
         .disableAICredentialUpload,
     ]
     private var settingsVisiblePolicyStates: [ManagedDevicePolicyKey: Bool]
-    private var browserPolicyActive: Bool
-    private var observedBrowserURLAllowlistPolicy: BrowserURLAllowlistPolicy
     private var remoteControlPolicyActive: Bool
     private var deviceDiscoveryPolicyActive: Bool
     private var incomingAccessPolicyActive: Bool
@@ -73,12 +67,6 @@ final class ManagedPolicyEnforcementObserver {
 
     init(
         notificationCenter: NotificationCenter = .default,
-        isBrowserDisabledByPolicy: @escaping () -> Bool = {
-            BrowserAvailabilitySettings.isManagedByPolicy
-        },
-        browserURLAllowlistPolicy: @escaping () -> BrowserURLAllowlistPolicy = {
-            BrowserURLAllowlistPolicy(defaults: .standard)
-        },
         isRemoteControlDisabledByPolicy: @escaping () -> Bool = {
             MobileRemoteControlPolicy.isDisabled
         },
@@ -96,8 +84,6 @@ final class ManagedPolicyEnforcementObserver {
             SocketControlPolicyResolver().resolve()
         },
         capabilityPolicy: ManagedDevicePolicy = ManagedDevicePolicy(),
-        enforceBrowserPolicy: @escaping () -> Void,
-        enforceBrowserURLAllowlistPolicy: @escaping () -> Void,
         enforceRemoteControlPolicy: @escaping () -> Void,
         enforceDeviceDiscoveryPolicy: @escaping () -> Void = {},
         enforceIncomingAccessPolicy: @escaping () -> Void = {},
@@ -107,8 +93,6 @@ final class ManagedPolicyEnforcementObserver {
         enforceSocketControlPolicy: @escaping () -> Void = {}
     ) {
         self.notificationCenter = notificationCenter
-        self.isBrowserDisabledByPolicy = isBrowserDisabledByPolicy
-        self.browserURLAllowlistPolicy = browserURLAllowlistPolicy
         self.isRemoteControlDisabledByPolicy = isRemoteControlDisabledByPolicy
         self.isDeviceDiscoveryDisabledByPolicy = isDeviceDiscoveryDisabledByPolicy
         self.isIncomingAccessDisabledByPolicy = isIncomingAccessDisabledByPolicy
@@ -116,8 +100,6 @@ final class ManagedPolicyEnforcementObserver {
         self.isIrohDisabledByPolicy = isIrohDisabledByPolicy
         self.socketControlPolicy = socketControlPolicy
         self.capabilityPolicy = capabilityPolicy
-        self.enforceBrowserPolicy = enforceBrowserPolicy
-        self.enforceBrowserURLAllowlistPolicy = enforceBrowserURLAllowlistPolicy
         self.enforceRemoteControlPolicy = enforceRemoteControlPolicy
         self.enforceDeviceDiscoveryPolicy = enforceDeviceDiscoveryPolicy
         self.enforceIncomingAccessPolicy = enforceIncomingAccessPolicy
@@ -126,8 +108,6 @@ final class ManagedPolicyEnforcementObserver {
         self.enforceComputerUsePolicy = enforceComputerUsePolicy
         self.enforceSocketControlPolicy = enforceSocketControlPolicy
         settingsVisiblePolicyStates = Self.settingsVisibleStates(capabilityPolicy)
-        browserPolicyActive = isBrowserDisabledByPolicy()
-        observedBrowserURLAllowlistPolicy = browserURLAllowlistPolicy()
         remoteControlPolicyActive = isRemoteControlDisabledByPolicy()
         deviceDiscoveryPolicyActive = isDeviceDiscoveryDisabledByPolicy()
         incomingAccessPolicyActive = isIncomingAccessDisabledByPolicy()
@@ -188,25 +168,6 @@ final class ManagedPolicyEnforcementObserver {
     /// startup call after construction.
     func reevaluate() {
         var anyTransition = false
-        let browserNow = isBrowserDisabledByPolicy()
-        if browserNow != browserPolicyActive {
-            browserPolicyActive = browserNow
-            anyTransition = true
-            if browserNow {
-                enforceBrowserPolicy()
-            }
-            // Both directions change the effective availability of gated UI.
-            notificationCenter.post(
-                name: BrowserAvailabilitySettings.didChangeNotification,
-                object: nil
-            )
-        }
-        let browserURLAllowlistNow = browserURLAllowlistPolicy()
-        if browserURLAllowlistNow != observedBrowserURLAllowlistPolicy {
-            observedBrowserURLAllowlistPolicy = browserURLAllowlistNow
-            anyTransition = true
-            enforceBrowserURLAllowlistPolicy()
-        }
         let remoteNow = isRemoteControlDisabledByPolicy()
         if remoteNow != remoteControlPolicyActive {
             remoteControlPolicyActive = remoteNow

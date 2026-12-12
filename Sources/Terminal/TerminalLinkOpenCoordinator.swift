@@ -19,7 +19,6 @@ import Foundation
 @MainActor
 struct TerminalLinkOpenCoordinator {
     private let defaults: UserDefaults
-    private let externalNavigationHandler: BrowserExternalNavigationHandler
     private let containerResolver: @MainActor (UUID?, UUID?) -> (any TerminalLinkOpenContainer)?
     private let externalOpen: @MainActor @Sendable (URL) -> Bool
     private let fileOpen: any FileOpening
@@ -42,10 +41,6 @@ struct TerminalLinkOpenCoordinator {
     ) {
         self.defaults = defaults
         self.recordsDiagnostics = recordsDiagnostics
-        self.externalNavigationHandler = BrowserExternalNavigationHandler(
-            defaults: defaults,
-            openURL: externalOpen
-        )
         self.containerResolver = containerResolver ?? Self.resolveContainer
         self.externalOpen = externalOpen
         self.fileOpen = fileOpen ?? PreferredEditorService(defaults: defaults)
@@ -186,32 +181,12 @@ struct TerminalLinkOpenCoordinator {
             machineRoute: cloudURL,
             remoteInitiated: request.isRemoteInitiated
         )
-        guard let browserURL = destinations.browserURL else {
+        guard destinations.browserURL != nil else {
             // Returning false lets a remote requester print the URL instead.
             log("link.openURL refused remote-initiated non-public url=\(target.url)")
             return false
         }
-        switch request.destination {
-        case .systemBrowser:
-            return openExternally(destinations.externalURL, reason: "requested system browser")
-        case .cmuxBrowser:
-            break
-        case .followsSetting:
-            guard BrowserLinkOpenSettings.openTerminalLinksInCmuxBrowser(defaults: defaults) else {
-                return openExternally(destinations.externalURL, reason: "cmux browser disabled")
-            }
-        }
-        switch target {
-        case .external:
-            return openExternally(destinations.externalURL, reason: "external target")
-        case .embeddedBrowser:
-            return openEmbeddedBrowserURL(
-                browserURL,
-                externalURL: destinations.externalURL,
-                request: request,
-                container: container
-            )
-        }
+        return openExternally(destinations.externalURL, reason: "system browser")
     }
 
     private func routeLocalFile(
@@ -226,136 +201,12 @@ struct TerminalLinkOpenCoordinator {
             return openExternally(fileURL, reason: unavailableReason)
         }
 
-        if let browserURL = TerminalHTMLFileBrowserAction(defaults: defaults)
-            .browserURL(for: fileURL) {
-            return deferHTMLFileOpen(
-                fileURL,
-                browserURL: browserURL,
-                request: request,
-                sourcePanelId: sourcePanelId,
-                container: container
-            )
-        }
-
         guard container.deferTerminalFileLinkOpen(
             sourcePanelId: sourcePanelId,
             filePath: fileURL.path,
             fallback: { [self] in _ = openExternally(fileURL, reason: "cmux file route fallback") }
         ) else {
             return openExternally(fileURL, reason: unavailableReason)
-        }
-        return true
-    }
-
-    private func deferHTMLFileOpen(
-        _ fileURL: URL,
-        browserURL: URL,
-        request: TerminalLinkOpenRequest,
-        sourcePanelId: UUID,
-        container: any TerminalLinkOpenContainer
-    ) -> Bool {
-        log(
-            "link.openURL target=localHTML url=\(browserURL) " +
-            "container=\(container.terminalLinkContainerDebugName) surfaceId=\(sourcePanelId)"
-        )
-
-        deferOperation { [self] in
-            let currentContainer = self.containerResolver(
-                request.sourceWorkspaceId,
-                sourcePanelId
-            )
-            let externalFallback: @MainActor @Sendable () -> Void = { [self] in
-                _ = self.openExternally(fileURL, reason: "html route fallback")
-            }
-
-            guard let currentContainer,
-                  !currentContainer.terminalLinkIsRemoteTerminal(sourcePanelId),
-                  CommandClickFileOpenRouter.shouldRouteInCmux(
-                      path: fileURL.path,
-                      defaults: self.defaults
-                  ) else {
-                externalFallback()
-                return
-            }
-
-            if TerminalHTMLFileBrowserAction(defaults: self.defaults).open(
-                fileURL: fileURL,
-                sourcePanelId: sourcePanelId,
-                container: currentContainer
-            ) {
-                return
-            }
-
-            self.log(
-                "link.openURL local HTML browser open failed, using file fallback " +
-                "surfaceId=\(sourcePanelId) url=\(browserURL)"
-            )
-            if currentContainer.deferTerminalFileLinkOpen(
-                sourcePanelId: sourcePanelId,
-                filePath: fileURL.path,
-                fallback: externalFallback
-            ) {
-                return
-            }
-            externalFallback()
-        }
-        return true
-    }
-
-    /// Opens `url` in the cmux browser, falling back to `externalURL` in the
-    /// system browser. A nil `externalURL` means the link must stay in cmux.
-    private func openEmbeddedBrowserURL(
-        _ url: URL,
-        externalURL: URL?,
-        request: TerminalLinkOpenRequest,
-        container: (any TerminalLinkOpenContainer)?
-    ) -> Bool {
-        let externalPatternResult: BrowserExternalNavigationHandler.OpenResult = externalURL == nil
-            ? .notConfigured
-            : externalNavigationHandler.openConfiguredExternallyResult(url)
-        switch externalPatternResult {
-        case .opened:
-            log(
-                "link.openURL opening externally reason=external pattern " +
-                "opened=1 url=\(url)"
-            )
-            return true
-        case .failed:
-            log(
-                "link.openURL opening externally reason=external pattern " +
-                "opened=0 url=\(url)"
-            )
-            return false
-        case .notConfigured:
-            break
-        }
-        guard let host = BrowserInsecureHTTPSettings.normalizeHost(url.host ?? "") else {
-            return openExternally(externalURL, reason: "invalid host")
-        }
-        guard BrowserLinkOpenSettings.hostMatchesWhitelist(host, defaults: defaults) else {
-            return openExternally(externalURL, reason: "host whitelist miss")
-        }
-        guard BrowserAvailabilitySettings.isEnabled(defaults: defaults),
-              let sourcePanelId = request.sourcePanelId,
-              let container else {
-            return openExternally(externalURL, reason: "source container unavailable")
-        }
-
-        log(
-            "link.openURL target=embedded host=\(host) url=\(url) " +
-            "container=\(container.terminalLinkContainerDebugName) surfaceId=\(sourcePanelId)"
-        )
-
-        if !request.focus {
-            return container.openTerminalBrowserLink(url: url, sourcePanelId: sourcePanelId, focus: false)
-        }
-        deferOperation { [self] in
-            let currentContainer = self.containerResolver(request.sourceWorkspaceId, sourcePanelId)
-            let openedInBrowser = BrowserAvailabilitySettings.isEnabled(defaults: self.defaults)
-                && currentContainer?.openTerminalBrowserLink(url: url, sourcePanelId: sourcePanelId) == true
-            if openedInBrowser { return }
-            self.log("link.openURL embedded open failed, opening externally host=\(host) surfaceId=\(sourcePanelId) url=\(url)")
-            if !self.openExternally(externalURL, reason: "embedded open failed") { NSSound.beep() }
         }
         return true
     }

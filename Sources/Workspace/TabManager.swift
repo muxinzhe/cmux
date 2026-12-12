@@ -450,8 +450,6 @@ class TabManager: ObservableObject {
     /// Per-panel notification-dismissal flow (CmuxNotifications).
     let notificationDismissal: any NotificationDismissing = NotificationDismissalModel()
     private var pendingProjectedNotificationFocusRequestID: UUID?
-    /// Recently-closed browser panel history (CmuxWebPreview).
-    let browserModel = BrowserModel<ClosedBrowserPanelRestoreSnapshot>()
     /// Sidebar multi-selection state + sync events (CmuxSidebar).
     let sidebarMultiSelection = SidebarMultiSelectionModel()
     /// Typed synchronous settings access (CmuxSettings).
@@ -887,15 +885,9 @@ class TabManager: ObservableObject {
     }
 
 
-    func wireClosedBrowserTracking(for workspace: Workspace) {
-        workspace.onClosedBrowserPanel = { [weak self] snapshot in
-            self?.browserModel.recordClosedBrowserPanel(snapshot)
-        }
-    }
+    func wireClosedBrowserTracking(for workspace: Workspace) {}
 
-    private func unwireClosedBrowserTracking(for workspace: Workspace) {
-        workspace.onClosedBrowserPanel = nil
-    }
+    private func unwireClosedBrowserTracking(for workspace: Workspace) {}
 
     var selectedWorkspace: Workspace? {
         guard let selectedTabId else { return nil }
@@ -921,9 +913,24 @@ class TabManager: ObservableObject {
         selectedWorkspace?.panels.values.compactMap { $0 as? TerminalPanel } ?? []
     }
 
+    var focusedTextFilePreviewPanel: FilePreviewPanel? {
+        guard let tab = selectedWorkspace,
+              let panelId = tab.focusedPanelId,
+              let panel = tab.panels[panelId] as? FilePreviewPanel,
+              panel.previewMode == .text else { return nil }
+        return panel
+    }
+
+    var focusedMarkdownPanel: MarkdownPanel? {
+        guard let tab = selectedWorkspace,
+              let panelId = tab.focusedPanelId,
+              let panel = tab.panels[panelId] as? MarkdownPanel,
+              panel.displayMode == .preview else { return nil }
+        return panel
+    }
+
     var isFindVisible: Bool {
         selectedTerminalPanel?.searchState != nil ||
-            focusedBrowserPanel?.searchState != nil ||
             focusedMarkdownPanel?.searchState != nil ||
             focusedTextFilePreviewPanel?.isTextFindBarVisible == true
     }
@@ -955,12 +962,6 @@ class TabManager: ObservableObject {
             )
 #endif
             return handled
-        }
-        if let browserPanel = focusedBrowserPanel {
-            browserPanel.startFind()
-            // A diff viewer page owns find in-page; the native bar stays
-            // hidden but the shortcut was handled.
-            return browserPanel.searchState != nil || browserPanel.isDiffViewerFindOwner
         }
         if let markdownPanel = focusedMarkdownPanel {
             markdownPanel.startFind()
@@ -994,10 +995,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let browserPanel = focusedBrowserPanel {
-            browserPanel.findNext()
-            return
-        }
         if let markdownPanel = focusedMarkdownPanel {
             markdownPanel.findNext()
             return
@@ -1011,10 +1008,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let browserPanel = focusedBrowserPanel {
-            browserPanel.findPrevious()
-            return
-        }
         if let markdownPanel = focusedMarkdownPanel {
             markdownPanel.findPrevious()
             return
@@ -1125,10 +1118,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let browserPanel = focusedBrowserPanel {
-            browserPanel.hideFind()
-            return
-        }
         if let markdownPanel = focusedMarkdownPanel {
             markdownPanel.hideFind()
             return
@@ -1210,7 +1199,6 @@ class TabManager: ObservableObject {
             workspaceId: windowId,
             scope: .global,
             baseDirectoryProvider: { nil },
-            remoteBrowserSettingsProvider: { .local },
             tabDragTransferRegistry: tabDragTransferRegistry,
             settings: settings,
             fileContentChangeCoordinator: fileContentChangeCoordinator
@@ -2687,7 +2675,6 @@ class TabManager: ObservableObject {
         notificationDismissal.setSuppressesFocusFlash(false)
         workspaceHandoffRetirementGate.cancel()
         workspaceSwitchCoordinator.cancel()
-        browserModel.clearRecentlyClosedBrowserPanels()
 
         tabs.removeAll()
         workspaceGroups.removeAll()
@@ -2732,7 +2719,6 @@ class TabManager: ObservableObject {
             workspace.retireFromOwningTabManager()
         }
         unwireClosedBrowserTracking(for: workspace)
-        browserModel.removeClosedBrowserPanels(forWorkspaceId: workspace.id)
     }
 
     /// Detach a workspace from this window without closing its panels.
@@ -2762,7 +2748,6 @@ class TabManager: ObservableObject {
         // render it as an orphaned indented row with stale grouping state.
         removed.groupId = nil
         unwireClosedBrowserTracking(for: removed)
-        browserModel.removeClosedBrowserPanels(forWorkspaceId: removed.id)
         removed.owningTabManager = nil
         lastFocusedPanelByTab.removeValue(forKey: removed.id)
 
@@ -3448,7 +3433,6 @@ class TabManager: ObservableObject {
         let panelKind: String = {
             guard let panel = tab.panels[panelId] else { return "missing" }
             if panel is TerminalPanel { return "terminal" }
-            if panel is BrowserPanel { return "browser" }
             return String(describing: type(of: panel))
         }()
         let closesWorkspaceOnLastSurfaceShortcut = shouldCloseWorkspaceOnLastSurfaceShortcut(tab, panelId: panelId)
@@ -3727,15 +3711,27 @@ class TabManager: ObservableObject {
         tabs.first(where: { $0.id == tabId })?.focusedPanelId
     }
 
-    @discardableResult
-    func performFocusedBrowserZoom(_ action: (BrowserPanel) -> Bool) -> Bool? {
-        guard let panel = focusedBrowserPanel else { return nil }
-        return action(panel)
-    }
-
     func performFocusedTextFilePreviewZoom(_ action: (FilePreviewPanel) -> Bool) -> Bool? {
         guard let panel = focusedTextFilePreviewPanel else { return nil }
         return action(panel)
+    }
+
+    @discardableResult
+    func zoomInFocusedBrowserOrTextFilePreview() -> Bool {
+        if let result = performFocusedTextFilePreviewZoom({ $0.zoomTextPreviewIn() }) { return result }
+        return performFocusedTerminalFontSizeAction("increase_font_size:1") ?? false
+    }
+
+    @discardableResult
+    func zoomOutFocusedBrowserOrTextFilePreview() -> Bool {
+        if let result = performFocusedTextFilePreviewZoom({ $0.zoomTextPreviewOut() }) { return result }
+        return performFocusedTerminalFontSizeAction("decrease_font_size:1") ?? false
+    }
+
+    @discardableResult
+    func resetZoomFocusedBrowserOrTextFilePreview() -> Bool {
+        if let result = performFocusedTextFilePreviewZoom({ $0.resetTextPreviewZoom() }) { return result }
+        return performFocusedTerminalFontSizeAction("reset_font_size") ?? false
     }
 
     /// Runs a Ghostty font-size binding on the focused terminal, or returns nil
@@ -3745,35 +3741,21 @@ class TabManager: ObservableObject {
         return panel.performBindingAction(action)
     }
 
-    func zoomInFocusedBrowser() -> Bool {
-        performFocusedBrowserZoom { $0.zoomIn() } ?? false
-    }
+    func zoomInFocusedBrowser() -> Bool { false }
 
     @discardableResult
-    func zoomOutFocusedBrowser() -> Bool {
-        performFocusedBrowserZoom { $0.zoomOut() } ?? false
-    }
+    func zoomOutFocusedBrowser() -> Bool { false }
 
     @discardableResult
-    func resetZoomFocusedBrowser() -> Bool {
-        performFocusedBrowserZoom { $0.resetZoom() } ?? false
-    }
+    func resetZoomFocusedBrowser() -> Bool { false }
 
-    var canToggleBrowserFocusModeForFocusedBrowser: Bool {
-        focusedBrowserPanel?.canToggleBrowserFocusMode == true
-    }
+    var canToggleBrowserFocusModeForFocusedBrowser: Bool { false }
 
     @discardableResult
-    func toggleBrowserFocusModeForFocusedBrowser(reason: String) -> Bool {
-        guard let browserPanel = focusedBrowserPanel else { return false }
-        return browserPanel.toggleBrowserFocusMode(reason: reason, focusWebView: true)
-    }
+    func toggleBrowserFocusModeForFocusedBrowser(reason: String) -> Bool { false }
 
     @discardableResult
-    func setFocusedBrowserFocusModeActive(_ active: Bool, reason: String) -> Bool {
-        guard let browserPanel = focusedBrowserPanel else { return false }
-        return browserPanel.setBrowserFocusModeActive(active, reason: reason, focusWebView: active)
-    }
+    func setFocusedBrowserFocusModeActive(_ active: Bool, reason: String) -> Bool { false }
 
     @discardableResult
     func zoomInFocusedMarkdown() -> Bool {
@@ -3791,21 +3773,13 @@ class TabManager: ObservableObject {
     }
 
     @discardableResult
-    func toggleDeveloperToolsFocusedBrowser() -> Bool {
-        focusedBrowserPanel?.toggleDeveloperTools() ?? false
-    }
+    func toggleDeveloperToolsFocusedBrowser() -> Bool { false }
 
     @discardableResult
-    func showJavaScriptConsoleFocusedBrowser() -> Bool {
-        focusedBrowserPanel?.showDeveloperToolsConsole() ?? false
-    }
+    func showJavaScriptConsoleFocusedBrowser() -> Bool { false }
 
     @discardableResult
-    func toggleOmnibarFocusedBrowser() -> Bool {
-        guard let panel = focusedBrowserPanel else { return false }
-        panel.toggleOmnibarVisibility()
-        return true
-    }
+    func toggleOmnibarFocusedBrowser() -> Bool { false }
 
     /// Returns the exact focused surface, projecting a remote-tmux container
     /// through its authoritative active pane.
@@ -4725,7 +4699,6 @@ class TabManager: ObservableObject {
         return true
     }
 
-    /// Create a new browser panel in a split
     func newBrowserSplit(
         tabId: UUID,
         fromPanelId: UUID,
@@ -4736,47 +4709,18 @@ class TabManager: ObservableObject {
         focus: Bool = true,
         initialDividerPosition: CGFloat? = nil
     ) -> UUID? {
-        guard BrowserAvailabilitySettings.isEnabled() else { return nil }
-        guard let tab = tabs.first(where: { $0.id == tabId }) else { return nil }
-        guard let panel = tab.newBrowserSplit(
-            from: fromPanelId,
-            orientation: orientation,
-            insertFirst: insertFirst,
-            url: url,
-            preferredProfileID: preferredProfileID,
-            focus: focus,
-            initialDividerPosition: initialDividerPosition
-        ) else { return nil }
-        // An explicit divider position wins over equalize-on-create.
-        if initialDividerPosition == nil {
-            tab.equalizeSplitsAfterCreatingSplitIfEnabled(newPanelId: panel.id)
-        }
-        return panel.id
+        nil
     }
 
-    /// Create a new browser surface in a pane
     func newBrowserSurface(
         tabId: UUID,
         inPane paneId: PaneID,
         url: URL? = nil,
         preferredProfileID: UUID? = nil
     ) -> UUID? {
-        guard BrowserAvailabilitySettings.isEnabled() else { return nil }
-        guard let tab = tabs.first(where: { $0.id == tabId }) else { return nil }
-        return tab.newBrowserSurface(
-            inPane: paneId,
-            url: url,
-            preferredProfileID: preferredProfileID
-        )?.id
+        nil
     }
 
-    /// Get a browser panel by ID
-    func browserPanel(tabId: UUID, panelId: UUID) -> BrowserPanel? {
-        guard let tab = tabs.first(where: { $0.id == tabId }) else { return nil }
-        return tab.browserPanel(for: panelId)
-    }
-
-    /// Open a browser in a specific workspace, optionally preferring a split-right layout.
     @discardableResult
     func openBrowser(
         inWorkspace tabId: UUID,
@@ -4785,135 +4729,32 @@ class TabManager: ObservableObject {
         preferredProfileID: UUID? = nil,
         insertAtEnd: Bool = false
     ) -> UUID? {
-        guard BrowserAvailabilitySettings.isEnabled() else { return nil }
-        guard let workspace = tabs.first(where: { $0.id == tabId }) else { return nil }
-        if selectedTabId != tabId {
-            selectWorkspaceId(tabId, notificationDismissalContext: .explicitWorkspaceResume)
-        }
-
-        if preferSplitRight {
-            if let targetPaneId = workspace.topRightBrowserReusePane(),
-               let browserPanel = workspace.newBrowserSurface(
-                   inPane: targetPaneId,
-                   url: url,
-                   focus: true,
-                   insertAtEnd: insertAtEnd,
-                   preferredProfileID: preferredProfileID
-               ) {
-                rememberFocusedSurface(tabId: tabId, surfaceId: browserPanel.id)
-                return browserPanel.id
-            }
-
-            let splitSourcePanelId: UUID? = {
-                if let focusedPanelId = workspace.focusedPanelId,
-                   workspace.panels[focusedPanelId] != nil {
-                    return focusedPanelId
-                }
-                if let rememberedPanelId = lastFocusedPanelByTab[tabId],
-                   workspace.panels[rememberedPanelId] != nil {
-                    return rememberedPanelId
-                }
-                if let orderedPanelId = workspace.sidebarOrderedPanelIds().first(where: { workspace.panels[$0] != nil }) {
-                    return orderedPanelId
-                }
-                return workspace.panels.keys.sorted { $0.uuidString < $1.uuidString }.first
-            }()
-
-            if let splitSourcePanelId,
-               let browserPanel = workspace.newBrowserSplit(
-                   from: splitSourcePanelId,
-                   orientation: .horizontal,
-                   url: url,
-                   preferredProfileID: preferredProfileID,
-                   focus: true
-               ) {
-                rememberFocusedSurface(tabId: tabId, surfaceId: browserPanel.id)
-                return browserPanel.id
-            }
-        }
-
-        guard let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first,
-              let browserPanel = workspace.newBrowserSurface(
-                  inPane: paneId,
-                  url: url,
-                  focus: true,
-                  insertAtEnd: insertAtEnd,
-                  preferredProfileID: preferredProfileID
-              ) else {
-            return nil
-        }
-        rememberFocusedSurface(tabId: tabId, surfaceId: browserPanel.id)
-        return browserPanel.id
+        nil
     }
 
-    /// Open a browser in the currently focused pane (as a new surface)
     @discardableResult
     func openBrowser(
         url: URL? = nil,
         preferredProfileID: UUID? = nil,
         insertAtEnd: Bool = false
     ) -> UUID? {
-        guard let tabId = selectedTabId else { return nil }
-        return openBrowser(
-            inWorkspace: tabId,
-            url: url,
-            preferSplitRight: false,
-            preferredProfileID: preferredProfileID,
-            insertAtEnd: insertAtEnd
-        )
+        nil
     }
 
-    /// Reopen the most recently closed item, retaining the legacy API name.
-    /// Falls back to the pre-unified browser-panel history when needed.
     @discardableResult
     func reopenMostRecentlyClosedBrowserPanel() -> Bool {
-        if reopenMostRecentlyClosedItem() {
-            return true
-        }
-
-        return reopenMostRecentlyClosedBrowserPanelFromLegacyStack()
+        reopenMostRecentlyClosedItem()
     }
 
     @discardableResult
     func reopenMostRecentlyClosedBrowserPanelFromLegacyStack() -> Bool {
-        guard BrowserAvailabilitySettings.isEnabled() else { return false }
-
-        while let snapshot = browserModel.popMostRecentlyClosedBrowserPanel() {
-            // The legacy stack must restore into the workspace that originally owned the
-            // browser. If that workspace is gone, the snapshot is stale and we drop it
-            // instead of barging into whatever workspace happens to be selected now
-            // (which surfaced yesterday's browser inside today's unrelated workspaces).
-            guard let targetWorkspace = tabs.first(where: { $0.id == snapshot.workspaceId }) else {
-                continue
-            }
-            let preReopenFocusedPanelId = focusedPanelId(for: targetWorkspace.id)
-
-            if selectedTabId != targetWorkspace.id {
-                selectWorkspaceId(
-                    targetWorkspace.id,
-                    notificationDismissalContext: .explicitWorkspaceResume
-                )
-            }
-
-            if let reopenedPanelId = reopenClosedBrowserPanel(snapshot, in: targetWorkspace) {
-                enforceReopenedBrowserFocus(
-                    tabId: targetWorkspace.id,
-                    reopenedPanelId: reopenedPanelId,
-                    preReopenFocusedPanelId: preReopenFocusedPanelId
-                )
-                return true
-            }
-        }
-
-        return false
+        false
     }
 
-    func clearRecentlyClosedBrowserPanelHistory() {
-        browserModel.clearRecentlyClosedBrowserPanels()
-    }
+    func clearRecentlyClosedBrowserPanelHistory() {}
 
     func mostRecentLegacyClosedBrowserPanelClosedAt() -> Date? {
-        browserModel.mostRecentClosedBrowserPanelClosedAt
+        nil
     }
 
     @discardableResult
@@ -5130,52 +4971,6 @@ class TabManager: ObservableObject {
         }
 
         tab.focusPanel(reopenedPanelId)
-    }
-
-    private func reopenClosedBrowserPanel(
-        _ snapshot: ClosedBrowserPanelRestoreSnapshot,
-        in workspace: Workspace
-    ) -> UUID? {
-        if let originalPane = workspace.bonsplitController.allPaneIds.first(where: { $0.id == snapshot.originalPaneId }),
-           let browserPanel = workspace.newBrowserSurface(
-               inPane: originalPane,
-               url: snapshot.url,
-               focus: true,
-               preferredProfileID: snapshot.profileID
-           ) {
-            let tabCount = workspace.bonsplitController.tabs(inPane: originalPane).count
-            let maxIndex = max(0, tabCount - 1)
-            let targetIndex = min(max(snapshot.originalTabIndex, 0), maxIndex)
-            _ = workspace.reorderSurface(panelId: browserPanel.id, toIndex: targetIndex)
-            return browserPanel.id
-        }
-
-        if let orientation = snapshot.fallbackSplitOrientation,
-           let fallbackAnchorPaneId = snapshot.fallbackAnchorPaneId,
-           let anchorPane = workspace.bonsplitController.allPaneIds.first(where: { $0.id == fallbackAnchorPaneId }),
-           let anchorTab = workspace.bonsplitController.selectedTab(inPane: anchorPane) ?? workspace.bonsplitController.tabs(inPane: anchorPane).first,
-           let anchorPanelId = workspace.panelIdFromSurfaceId(anchorTab.id),
-           let browserPanelId = workspace.withSplitSpaceAdmissionBypass({
-               workspace.newBrowserSplit(
-                   from: anchorPanelId,
-                   orientation: orientation,
-                   insertFirst: snapshot.fallbackSplitInsertFirst,
-                   url: snapshot.url,
-                   preferredProfileID: snapshot.profileID
-               )?.id
-           }) {
-            return browserPanelId
-        }
-
-        guard let focusedPane = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
-            return nil
-        }
-        return workspace.newBrowserSurface(
-            inPane: focusedPane,
-            url: snapshot.url,
-            focus: true,
-            preferredProfileID: snapshot.profileID
-        )?.id
     }
 
     /// Flash the currently focused panel so the user can visually confirm focus.
@@ -6873,7 +6668,6 @@ extension TabManager {
         focusHistoryRevision &+= 1
         pendingWorkspaceUnfocusTarget = nil
         selectionSideEffectsGeneration &+= 1
-        browserModel.clearRecentlyClosedBrowserPanels()
 
         // Build locally to avoid intermediate @Published emissions (empty tabs, nil selectedTabId) that can leave SwiftUI's
         // mountedWorkspaceIds empty and cause a frozen blank launch state (#399).
@@ -7185,16 +6979,8 @@ extension Notification.Name {
     static let ghosttyDidFocusTab = Notification.Name("ghosttyDidFocusTab")
     static let ghosttyDidFocusSurface = Notification.Name("ghosttyDidFocusSurface")
     static let ghosttyDidBecomeFirstResponderSurface = Notification.Name("ghosttyDidBecomeFirstResponderSurface")
-    static let browserDidBecomeFirstResponderWebView = CmuxWebView.didBecomeFirstResponderNotification
-    static let browserFocusAddressBar = Notification.Name("browserFocusAddressBar")
-    static let browserMoveOmnibarSelection = Notification.Name("browserMoveOmnibarSelection")
-    static let browserDidExitAddressBar = Notification.Name("browserDidExitAddressBar")
-    static let browserDidFocusAddressBar = Notification.Name("browserDidFocusAddressBar")
-    static let browserDidBlurAddressBar = Notification.Name("browserDidBlurAddressBar")
     static let browserFocusModeStateDidChange = Notification.Name("cmux.browserFocusModeStateDidChange")
-    static let webViewDidReceiveClick = CmuxWebView.didReceiveClickNotification
     static let terminalPortalVisibilityDidChange = Notification.Name("cmux.terminalPortalVisibilityDidChange")
-    static let browserPortalRegistryDidChange = Notification.Name("cmux.browserPortalRegistryDidChange")
     static let workspaceOrderDidChange = Notification.Name("cmux.workspaceOrderDidChange")
     static let workspacePaneGeometryDidChange = Notification.Name("cmux.workspacePaneGeometryDidChange")
     /// Posted when an existing workspace group's `name` changes (rename). The
@@ -7206,10 +6992,6 @@ extension Notification.Name {
     static let workspaceTitleDidChange = Notification.Name("cmux.workspaceTitleDidChange")
     static let workspaceCurrentDirectoryDidChange = Notification.Name("cmux.workspaceCurrentDirectoryDidChange")
     static let tabManagerFocusHistoryRevisionDidChange = Notification.Name("cmux.tabManagerFocusHistoryRevisionDidChange")
-}
-
-enum BrowserFirstResponderNotificationUserInfoKey {
-    static let pointerInitiated = CmuxWebView.firstResponderPointerInitiatedUserInfoKey
 }
 
 /// How the first-launch welcome banner reaches the new workspace's terminal.

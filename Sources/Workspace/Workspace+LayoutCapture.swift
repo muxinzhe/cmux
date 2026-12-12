@@ -124,15 +124,8 @@ extension Workspace {
                 focus: nil
             )
         case .browser:
-            definition = CmuxSurfaceDefinition(
-                type: .browser,
-                name: savedLayoutPanelName(panelId),
-                command: nil,
-                cwd: nil,
-                env: nil,
-                url: browserPanel(for: panelId)?.currentURL?.absoluteString,
-                focus: nil
-            )
+            unsupportedSurfaceCount += 1
+            definition = CmuxSurfaceDefinition(type: .terminal)
         case .project:
             unsupportedSurfaceCount += 1
             definition = CmuxSurfaceDefinition(type: .terminal)

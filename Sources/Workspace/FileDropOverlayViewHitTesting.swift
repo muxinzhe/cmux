@@ -294,11 +294,6 @@ extension FileDropOverlayView {
     }
 
     private func uncachedWebViewUnderPoint(_ windowPoint: NSPoint) -> WKWebView? {
-        if let window,
-           let portalWebView = BrowserWindowPortalRegistry.webViewAtWindowPoint(windowPoint, in: window) {
-            return portalWebView
-        }
-
         var current = viewUnderPoint(windowPoint)
         while let view = current {
             if let webView = view as? WKWebView { return webView }
@@ -472,7 +467,7 @@ extension FileDropOverlayView {
         if let terminalPaneTarget = TerminalWindowPortalRegistry.terminalPaneDropTargetAtWindowPoint(windowPoint, in: window) {
             return terminalPaneTarget
         }
-        return BrowserWindowPortalRegistry.browserPaneDropTargetAtWindowPoint(windowPoint, in: window)
+        return nil
     }
 
     func paneDropTargetForTextDrop(at windowPoint: NSPoint) -> (any FileDropPaneTarget)? {

@@ -22,7 +22,7 @@ struct RemotePortScanGatingTests {
         let runner = SpyProcessRunner()
         let host = RecordingRemoteSessionHost()
         let coordinator = Self.makeCoordinator(runner: runner, host: host, terminalStartupCommand: "true")
-        let endpoint = BrowserProxyEndpoint(host: "127.0.0.1", port: 49152, credential: .random())
+        let endpoint = RemoteProxyEndpoint(host: "127.0.0.1", port: 49152, credential: .random())
 
         coordinator.queue.sync {
             coordinator.proxyEndpoint = endpoint
@@ -410,7 +410,7 @@ final class SpyProcessRunner: RemoteSessionProcessRunning, @unchecked Sendable {
 struct PortScanNoopRemoteSessionHost: RemoteSessionHosting {
     func publishConnectionState(_ state: WorkspaceRemoteConnectionState, detail: String?) {}
     func publishDaemonStatus(_ status: WorkspaceRemoteDaemonStatus) {}
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {}
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {}
     func publishPortsSnapshot(detectedByPanel: [UUID: [Int]], detected: [Int]) {}
     func publishHeartbeat(count: Int, lastSeenAt: Date?) {}
     func publishBootstrapRemoteTTY(_ ttyName: String) {}
@@ -434,7 +434,7 @@ final class RecordingRemoteSessionHost: RemoteSessionHosting, @unchecked Sendabl
     }
 
     func publishDaemonStatus(_ status: WorkspaceRemoteDaemonStatus) {}
-    func publishProxyEndpoint(_ endpoint: BrowserProxyEndpoint?) {}
+    func publishProxyEndpoint(_ endpoint: RemoteProxyEndpoint?) {}
     func publishPortsSnapshot(detectedByPanel: [UUID: [Int]], detected: [Int]) {
         lock.withLock {
             _detectedPortsByPanel = detectedByPanel

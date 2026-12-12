@@ -77,9 +77,7 @@ final class HostSettingsActions: SettingsHostActions {
         CmuxFeatureFlags.shared.isChiefAvailable
     }
 
-    func clearBrowserHistory() {
-        BrowserHistoryStore.shared.clearHistory()
-    }
+    func clearBrowserHistory() {}
 
     func resetAllSettingsSideEffects() {
         LanguageSettingsStore(defaults: .standard, domainName: ProcessDefaultsDomain.name).applyLanguageOverride(.system)
@@ -520,13 +518,7 @@ final class HostSettingsActions: SettingsHostActions {
         return true
     }
 
-    func openMobilePairingWindow() {
-        _ = AppDelegate.shared?.performMobileConnectWorkspaceAction(
-            enforceFeatureFlag: false,
-            bringWindowForward: true,
-            debugSource: "settings.mobileConnect"
-        )
-    }
+    func openMobilePairingWindow() {}
 
     private func existingConfigWindow() -> NSWindow? {
         if let configWindow, configWindow.isVisible || configWindow.isMiniaturized {
@@ -559,8 +551,7 @@ final class HostSettingsActions: SettingsHostActions {
     }
 
     func browserHistoryEntryCount() -> Int? {
-        guard BrowserHistoryStore.shared.isLoaded else { return nil }
-        return BrowserHistoryStore.shared.entries.count
+        nil
     }
 
     func sidebarFontSize() -> SettingsFontSize {

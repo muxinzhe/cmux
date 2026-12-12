@@ -470,8 +470,6 @@ extension Workspace {
         let transferredRemoteCleanupConfiguration = transferredRemoteCleanupConfigurationsByPanelId.removeValue(forKey: panelId)
         panelSubscriptions.removeValue(forKey: panelId)?.cancel()
         (panel as? FilePreviewPanel)?.unbindTabMetadata()
-        discardBrowserPanelSubscription(panelId: panelId, panel: panel)
-        removeBrowserOpenTabSuggestionIfNeeded(panel: panel, panelId: panelId)
         if cleanupControllerSurfaceState {
             TerminalController.shared.cleanupSurfaceState(
                 surfaceIds: [panelId, tabId?.uuid].compactMap { $0 }

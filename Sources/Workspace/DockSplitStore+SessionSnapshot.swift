@@ -254,7 +254,6 @@ extension DockSplitStore {
             : manualUnreadPanelIds.contains(panelId)
 
         let terminalSnapshot: SessionTerminalPanelSnapshot?
-        let browserSnapshot: SessionBrowserPanelSnapshot?
         let filePreviewSnapshot: SessionFilePreviewPanelSnapshot?
         let chiefSnapshot: SessionChiefPanelSnapshot?
         switch panel.panelType {
@@ -367,44 +366,15 @@ extension DockSplitStore {
                 claudeBackgroundViewer: nil,
                 restoreRecovery: nil
             )
-            browserSnapshot = nil
             filePreviewSnapshot = nil
             chiefSnapshot = nil
         case .browser:
-            terminalSnapshot = nil
-            if let browser = panel as? BrowserPanel {
-                guard browser.shouldPersistSessionSnapshot() else { return nil }
-                let history = browser.sessionNavigationHistorySnapshot()
-                let diffViewer = browser.diffViewerSessionComponents()
-                browserSnapshot = SessionBrowserPanelSnapshot(
-                    urlString: browser.preferredURLStringForSessionSnapshot(),
-                    profileID: browser.profileID,
-                    shouldRenderWebView: browser.shouldRenderWebViewForSessionSnapshot(),
-                    pageZoom: Double(browser.currentPageZoomFactor()),
-                    developerToolsVisible: browser.isDeveloperToolsVisible(),
-                    isMuted: browser.isMuted,
-                    chromeVisibility: browser.chromeVisibility,
-                    omnibarVisible: browser.isOmnibarVisible,
-                    backHistoryURLStrings: history.backHistoryURLStrings,
-                    forwardHistoryURLStrings: history.forwardHistoryURLStrings,
-                    transparentBackground: browser.sessionSnapshotTransparentBackground,
-                    diffViewerToken: diffViewer?.token,
-                    diffViewerRequestPath: diffViewer?.requestPath, cloudResource: browser.cloudResourceForSession, interactionState: browser.persistableInteractionStateForSessionSnapshot(), keepsPageActive: browser.keepsPageActiveForSessionSnapshot,
-                    cloudTeamID: browser.cloudTeamIDForSession
-                )
-            } else if let deferred = panel as? DeferredBrowserPanel {
-                browserSnapshot = deferred.sessionPanelSnapshot.browser
-            } else {
-                return nil
-            }
-            filePreviewSnapshot = nil
-            chiefSnapshot = nil
+            return nil
         case .filePreview:
             guard let filePreview = panel as? FilePreviewPanel,
                   filePreview.cloudPreviewLease == nil,
                   filePreview.cloudPreviewRemotePath == nil else { return nil }
             terminalSnapshot = nil
-            browserSnapshot = nil
             filePreviewSnapshot = SessionFilePreviewPanelSnapshot(
                 filePath: filePreview.filePath
             )
@@ -430,7 +400,6 @@ extension DockSplitStore {
             listeningPorts: [],
             ttyName: transfer?.ttyName,
             terminal: terminalSnapshot,
-            browser: browserSnapshot,
             markdown: nil,
             filePreview: filePreviewSnapshot,
             rightSidebarTool: nil,

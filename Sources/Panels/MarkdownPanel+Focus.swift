@@ -11,7 +11,7 @@ extension MarkdownPanel {
         guard displayMode == .preview else { return }
         let created = searchState == nil
         let recoveredNeedle = created ? lastSearchNeedle : ""
-        if created { searchState = BrowserSearchState(needle: recoveredNeedle) }
+        if created { searchState = MarkdownSearchState(needle: recoveredNeedle) }
         let shouldSelectAll = created && !recoveredNeedle.isEmpty
         searchFocusRequestGeneration &+= 1
         let generation = searchFocusRequestGeneration
@@ -63,7 +63,7 @@ extension MarkdownPanel {
     private func postSearchFocusNotification(generation: UInt64, selectAll: Bool) {
         guard canApplySearchFocusRequest(generation) else { return }
         NotificationCenter.default.post(
-            name: .browserSearchFocus,
+            name: .markdownSearchFocus,
             object: id,
             userInfo: [FindFocusNotificationKey.selectAll: selectAll]
         )

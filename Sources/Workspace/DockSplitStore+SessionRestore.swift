@@ -20,15 +20,7 @@ extension DockSplitStore {
         defer {
             sessionRestoreDepth = max(sessionRestoreDepth - 1, 0)
             if sessionRestoreDepth == 0 {
-                let pendingPanelIds = pendingDeferredBrowserMaterializationPanelIds
                 pendingDeferredBrowserMaterializationPanelIds.removeAll()
-                for panelId in pendingPanelIds {
-                    _ = requestDeferredBrowserMaterialization(
-                        panelId: panelId,
-                        isVisibleInUI: panelIsSelectedInVisibleDockPane(panelId),
-                        reason: "dock.sessionRestore.complete"
-                    )
-                }
             }
         }
         cancelConfigurationTasks()
@@ -190,33 +182,7 @@ extension DockSplitStore {
                 restorableAgentIndex: restorableAgentIndex
             )
         case .browser:
-            if deferBrowserPanel,
-               snapshot.browser != nil,
-               isBrowserAvailable() {
-                let restoredPanelId = panels[snapshot.id] == nil ? snapshot.id : UUID()
-                let deferredPanel = DeferredBrowserPanel(
-                    id: restoredPanelId,
-                    workspaceId: workspaceId,
-                    snapshot: snapshot
-                )
-                guard attachSessionRestoredPanel(
-                    deferredPanel,
-                    snapshot: snapshot,
-                    inPane: paneId
-                ) != nil else {
-                    return nil
-                }
-                if let stableSurfaceId = snapshot.stableSurfaceId,
-                   !excludingStableIdentities.contains(stableSurfaceId) {
-                    deferredPanel.adoptStableSurfaceId(stableSurfaceId)
-                }
-                return restoredPanelId
-            }
-            return restoreSessionBrowser(
-                from: snapshot,
-                inPane: paneId,
-                excludingStableIdentities: excludingStableIdentities
-            )
+            return nil
         case .filePreview:
             return restoreSessionFilePreview(
                 from: snapshot,
@@ -314,90 +280,6 @@ extension DockSplitStore {
         return terminal.id
     }
 
-    private func restoreSessionBrowser(
-        from snapshot: SessionPanelSnapshot,
-        inPane paneId: PaneID,
-        excludingStableIdentities: Set<UUID>
-    ) -> UUID? {
-        guard let browserSnapshot = snapshot.browser, isBrowserAvailable() else {
-            return nil
-        }
-        let browser = makeBrowserPanel(
-            url: nil,
-            preferredProfileID: browserSnapshot.profileID,
-            transparentBackground: browserSnapshot.transparentBackground ?? false
-        )
-        guard attachSessionRestoredPanel(browser, snapshot: snapshot, inPane: paneId) != nil else {
-            return nil
-        }
-        if let stableSurfaceId = snapshot.stableSurfaceId,
-           !excludingStableIdentities.contains(stableSurfaceId) {
-            browser.adoptStableSurfaceId(stableSurfaceId)
-        }
-        let pageZoom = CGFloat(max(0.25, min(5, browserSnapshot.pageZoom)))
-        if pageZoom.isFinite { _ = browser.setPageZoomFactor(pageZoom) }
-        browser.restoreSessionSnapshot(browserSnapshot)
-        if browserSnapshot.developerToolsVisible {
-            _ = browser.showDeveloperTools()
-            browser.requestDeveloperToolsRefreshAfterNextAttach(reason: "session_restore")
-        } else {
-            _ = browser.hideDeveloperTools()
-        }
-        return browser.id
-    }
-
-    /// Materializes a browser that was kept as a lightweight restore placeholder.
-    @discardableResult
-    func materializeDeferredBrowserPanel(_ deferredPanel: DeferredBrowserPanel) -> BrowserPanel? {
-        guard panels[deferredPanel.id] === deferredPanel,
-              let browserSnapshot = deferredPanel.sessionPanelSnapshot.browser,
-              !isRetired else {
-            return panels[deferredPanel.id] as? BrowserPanel
-        }
-
-        let browser = makeBrowserPanel(
-            id: deferredPanel.id,
-            url: nil,
-            preferredProfileID: browserSnapshot.profileID,
-            renderInitialNavigation: false,
-            chromeVisibility: browserSnapshot.chromeVisibility ?? .visible,
-            transparentBackground: browserSnapshot.transparentBackground ?? false
-        )
-        browser.adoptStableSurfaceId(deferredPanel.stableSurfaceIdentity.id)
-        panels[deferredPanel.id] = browser
-        let pageZoom = CGFloat(max(0.25, min(5, browserSnapshot.pageZoom)))
-        if pageZoom.isFinite {
-            _ = browser.setPageZoomFactor(pageZoom)
-        }
-        browser.restoreSessionSnapshot(browserSnapshot)
-        if browserSnapshot.developerToolsVisible {
-            _ = browser.showDeveloperTools()
-            browser.requestDeveloperToolsRefreshAfterNextAttach(reason: "session_restore")
-        } else {
-            _ = browser.hideDeveloperTools()
-        }
-        installSubscription(for: browser)
-        if let tabId = surfaceId(forPanelId: deferredPanel.id) {
-            bonsplitController.updateTab(
-                tabId,
-                icon: .some(browser.displayIcon),
-                kind: .some(Self.surfaceKind(for: browser)),
-                isLoading: browser.isLoading,
-                isAudioMuted: browser.isMuted,
-                isAudioPlaying: browser.isPlayingAudio
-            )
-        }
-        applyVisibility(to: browser)
-        scheduleDockPortalReconcile(reason: "dock.browserMaterialize")
-#if DEBUG
-        cmuxDebugLog(
-            "session.restore.dockBrowser.materialize dock=\(workspaceId.uuidString.prefix(8)) " +
-                "panel=\(deferredPanel.id.uuidString.prefix(8))"
-        )
-#endif
-        return browser
-    }
-
     /// Recreates one persisted file-preview panel in its restored Dock pane.
     private func restoreSessionFilePreview(
         from snapshot: SessionPanelSnapshot,
@@ -445,7 +327,7 @@ extension DockSplitStore {
             kind: Self.surfaceKind(for: panel),
             isDirty: panel.isDirty,
             showsNotificationBadge: snapshot.isManuallyUnread,
-            isLoading: (panel as? BrowserPanel)?.isLoading ?? false,
+            isLoading: false,
             isAudioMuted: isAudioMuted,
             isPinned: snapshot.isPinned,
             inPane: paneId

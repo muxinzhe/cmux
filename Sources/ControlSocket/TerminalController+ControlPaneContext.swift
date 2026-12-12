@@ -157,59 +157,8 @@ extension TerminalController: ControlPaneContext {
         if case .dock = placement, let invalid = validateDockPaneCreateRouting(routing: routing, tabManager: tabManager, panelType: panelType) {
             return invalid
         }
-        let hasProfileParam = inputs.profileRaw != nil
-            || inputs.hasInvalidProfileParam
-            || inputs.hasMultipleProfileParams
-        let preferredBrowserProfileID: UUID?
-        if panelType != .browser, hasProfileParam {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.profileRequiresBrowserPane.description,
-                candidates: []
-            )
-        } else if inputs.hasMultipleProfileParams {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.multipleProfileSelectors.description,
-                candidates: []
-            )
-        } else if panelType == .browser, inputs.hasInvalidProfileParam {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.invalidProfileSelector.description,
-                candidates: []
-            )
-        } else if panelType == .browser, let selector = inputs.profileRaw {
-            switch BrowserProfileStore.shared.resolveProfileSelection(selector) {
-            case .matched(let profile):
-                preferredBrowserProfileID = profile.id
-            case .notFound:
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.profileNotFound(selector).description,
-                    candidates: []
-                )
-            case .ambiguous(let profiles):
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.ambiguousProfile(selector, profiles).description,
-                    candidates: profiles.map {
-                        ControlPaneBrowserProfileCandidate(id: $0.id, displayName: $0.displayName)
-                    }
-                )
-            }
-        } else {
-            preferredBrowserProfileID = nil
-        }
-        if panelType == .browser, BrowserAvailabilitySettings.isDisabled() {
-            if let selector = inputs.profileRaw {
-                return .invalidBrowserProfile(
-                    selector: selector,
-                    message: BrowserProfileAutomationError.browserDisabled.description,
-                    candidates: []
-                )
-            }
-            return browserDisabledCreateResolution(rawURL: inputs.urlRaw, url: url, tabManager: tabManager)
+        if panelType == .browser {
+            return .createFailed
         }
 
         let orientation = direction.orientation
@@ -232,20 +181,13 @@ extension TerminalController: ControlPaneContext {
                 orientation: orientation,
                 insertFirst: insertFirst,
                 initialDividerPosition: initialDividerPosition.map { CGFloat($0) },
-                preferredProfileID: preferredBrowserProfileID,
+                preferredProfileID: nil,
                 inputs: inputs
             )
         }
 
         guard let ws = resolveWorkspace(routing: routing, tabManager: tabManager) else {
             return .workspaceNotFound
-        }
-        if panelType == .browser, preferredBrowserProfileID != nil, ws.isRemoteWorkspace {
-            return .invalidBrowserProfile(
-                selector: inputs.profileRaw ?? "",
-                message: BrowserProfileAutomationError.profileUnavailableInRemoteWorkspace.description,
-                candidates: []
-            )
         }
         v2MaybeFocusWindow(for: tabManager)
         v2MaybeSelectWorkspace(tabManager, workspace: ws)
@@ -267,18 +209,7 @@ extension TerminalController: ControlPaneContext {
         }
         let newPanelId: UUID?
         let focus = v2FocusAllowed(requested: inputs.requestedFocus)
-        if panelType == .browser {
-            newPanelId = ws.newBrowserSplit(
-                from: sourcePanelId,
-                orientation: orientation,
-                insertFirst: insertFirst,
-                url: url,
-                preferredProfileID: preferredBrowserProfileID,
-                focus: focus,
-                creationPolicy: .automationPreload,
-                initialDividerPosition: initialDividerPosition.map { CGFloat($0) }
-            )?.id
-        } else if panelType == .simulator {
+        if panelType == .simulator {
             newPanelId = nil
         } else if panelType == .chief {
             newPanelId = nil
@@ -331,25 +262,6 @@ extension TerminalController: ControlPaneContext {
     }
 
     private func panelType(forRawToken raw: String) -> PanelType? { v2PanelType(rawToken: raw) }
-    /// The byte-faithful twin of `v2BrowserDisabledExternalOpenResult`, mapped
-    /// onto ``ControlPaneCreateResolution``.
-    private func browserDisabledCreateResolution(
-        rawURL: String?,
-        url: URL?,
-        tabManager: TabManager?
-    ) -> ControlPaneCreateResolution {
-        if let rawURL, url == nil {
-            return .browserDisabledInvalidURL(rawURL: rawURL)
-        }
-        guard let url else {
-            return .browserDisabledNoURL
-        }
-        guard NSWorkspace.shared.open(url) else {
-            return .browserDisabledExternalOpenFailed(url: url.absoluteString)
-        }
-        let windowId = v2ResolveWindowId(tabManager: tabManager)
-        return .browserDisabledOpenedExternally(windowID: windowId, url: url.absoluteString)
-    }
 
     // MARK: - resize
 
@@ -484,11 +396,6 @@ extension TerminalController: ControlPaneContext {
               let targetSurfaceId = workspace.panelIdFromSurfaceId(selectedTargetTab.id) else {
             return .bothPanesNeedSurface
         }
-        for surfaceId in [sourceSurfaceId, targetSurfaceId] {
-            if let message = browserReplTabRefusalMessage(surfaceId) {
-                return .denied(surfaceId, message: message)
-            }
-        }
 
         // Keep pane identities stable during swap when one side has a single surface.
         var sourcePlaceholder: UUID?
@@ -579,9 +486,6 @@ extension TerminalController: ControlPaneContext {
         }
         guard sourceWorkspace.panels[surfaceId] != nil else {
             return .surfaceNotFound(surfaceId)
-        }
-        if let message = browserReplTabRefusalMessage(surfaceId) {
-            return .denied(surfaceId, message: message)
         }
         let sourceIndex = sourceWorkspace.indexInPane(forPanelId: surfaceId)
         let sourcePaneForRollback = sourceWorkspace.paneId(forPanelId: surfaceId)

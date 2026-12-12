@@ -220,7 +220,7 @@ extension AppDelegate {
         action: KeyboardShortcutSettings.Action,
         preferredWindow: NSWindow?
     ) -> UUID? {
-        if kind == .browser, !BrowserAvailabilitySettings.isEnabled() {
+        if kind == .browser {
             return nil
         }
         guard let store = focusedDockStoreForShortcut(
@@ -235,13 +235,10 @@ extension AppDelegate {
               ) else {
             return nil
         }
-        if focusAddressBar, kind == .browser, let browser = store.browserPanel(for: panelId) {
-            focusBrowserAddressBar(in: browser)
-        }
         return panelId
     }
 
-    /// Splits the focused Dock pane (terminal or browser). Returns `true` when
+    /// Splits the focused Dock pane. Returns `true` when
     /// handled, or `false` to fall through to the main-area split path. Reuses the
     /// main area's `SplitDirection` → orientation/insert mapping so Dock splits
     /// match the main split affordances (Cmd+D = side-by-side, Cmd+Shift+D = stacked).
@@ -252,7 +249,7 @@ extension AppDelegate {
         action: KeyboardShortcutSettings.Action,
         preferredWindow: NSWindow?
     ) -> Bool {
-        if kind == .browser, !BrowserAvailabilitySettings.isEnabled() {
+        if kind == .browser {
             return false
         }
         guard let store = focusedDockStoreForShortcut(
@@ -275,10 +272,6 @@ extension AppDelegate {
             panelId,
             window: preferredWindow
         )
-        if kind == .browser,
-           let browser = store.browserPanel(for: panelId) {
-            _ = focusBrowserAddressBar(in: browser)
-        }
         return true
     }
 

@@ -371,8 +371,6 @@ extension ControlCommandCoordinator {
                 message: "agent-session is only supported by surface.create",
                 data: .object(["type": .string(typeRawValue)])
             )
-        case .browserDisabled(let outcome):
-            return browserDisabledResult(outcome)
         case .workspaceNotFound:
             return .err(code: "not_found", message: "Workspace not found", data: nil)
         case .requestedSurfaceNotFound(let id):
@@ -551,23 +549,6 @@ extension ControlCommandCoordinator {
             return .err(code: "invalid_params", message: message, data: .object(["type": .string(typeRawValue)]))
         case .dockUnavailable(let message): return .err(code: "invalid_params", message: message, data: .object(["placement": .string("dock")]))
         case .dockConflictingRoutingSelectors(let message): return .err(code: "invalid_params", message: message, data: nil)
-        case .browserDisabled(let outcome):
-            return browserDisabledResult(outcome)
-        case .invalidBrowserProfile(let selector, let message, let candidates):
-            var data: [String: JSONValue] = ["profile": .string(selector)]
-            if !candidates.isEmpty {
-                data["candidates"] = .array(candidates.map { candidate in
-                    .object([
-                        "id": .string(candidate.id.uuidString),
-                        "name": .string(candidate.displayName),
-                    ])
-                })
-            }
-            return .err(
-                code: "invalid_params",
-                message: message,
-                data: .object(data)
-            )
         case .workspaceNotFound:
             return .err(code: "not_found", message: "Workspace not found", data: nil)
         case .paneNotFound:

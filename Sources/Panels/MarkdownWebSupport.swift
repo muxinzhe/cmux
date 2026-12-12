@@ -287,8 +287,7 @@ final class MarkdownWebView: CmuxUndoableWebView {
     }
 
     func handleViewerNavigationKey(_ event: NSEvent) -> Bool {
-        guard cmuxOwnsKeyEvent(event),
-              editableFocusStateConfirmed,
+        guard editableFocusStateConfirmed,
               !editableElementFocused else {
             viewerNavigationKeyRouter.reset()
             return false

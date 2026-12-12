@@ -69,18 +69,6 @@ extension ControlCommandCoordinator {
             )
         case .invalidTitle:
             return .err(code: "invalid_params", message: "Missing or invalid title", data: nil)
-        case .invalidURL(let rawURL):
-            return .err(
-                code: "invalid_params",
-                message: "Invalid URL",
-                data: .object(["url": .string(rawURL)])
-            )
-        case .reloadNotBrowser:
-            return .err(code: "invalid_state", message: "Reload is only available for browser tabs", data: nil)
-        case .duplicateNotBrowser:
-            return .err(code: "invalid_state", message: "Duplicate is only available for browser tabs", data: nil)
-        case .browserDisabled(let outcome):
-            return browserDisabledResult(outcome)
         case .tabPaneNotFound:
             return .err(code: "not_found", message: "Tab pane not found", data: nil)
         case .fullWidthTabToggleFailed:

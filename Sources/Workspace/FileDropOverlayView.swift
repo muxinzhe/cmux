@@ -436,8 +436,6 @@ final class FileDropOverlayView: NSView {
                     performedTextDragWebView = nil
                     activeDragWebView = nil
                 } else {
-                    // Delivered drops only; see BrowserPaneDropTargetView.performDragOperation.
-                    BrowserFileDropNavigationGuard.shared.recordDelivery(webView: webView, pasteboard: sender.draggingPasteboard)
                     didPerformDragAsText = true
                     performedTextDragWebView = webView
                 }
@@ -486,10 +484,7 @@ final class FileDropOverlayView: NSView {
         preparedPaneDropTarget = nil
         if let webView {
             let handled = webView.performDragOperation(sender)
-            if handled {
-                // Delivered drops only; see BrowserPaneDropTargetView.performDragOperation.
-                BrowserFileDropNavigationGuard.shared.recordDelivery(webView: webView, pasteboard: sender.draggingPasteboard)
-            } else {
+            if !handled {
                 preparedDragWebView = nil
                 activeDragWebView = nil
             }

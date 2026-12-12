@@ -108,7 +108,7 @@ extension KeyboardShortcutSettings.Action {
         /// Projects the event’s responder snapshot into this shortcut scope.
         func isAvailable(_ context: ShortcutEventFocusContext) -> Bool {
             return isAvailable(
-                focusedBrowserPanel: context.browserPanel != nil,
+                focusedBrowserPanel: false,
                 focusedMarkdownPanel: context.markdownPanel != nil,
                 focusedSimulatorPanel: context.shortcutContext.bool(ShortcutContextKnownKey.simulatorFocus.rawValue),
                 focusedFilePreviewTextEditor: self == .filePreviewTextEditor

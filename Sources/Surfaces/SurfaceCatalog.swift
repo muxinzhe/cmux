@@ -27,9 +27,6 @@ final class SurfaceCatalog {
     static let didChangeNotification = Notification.Name("cmux.surfaces.didChange")
     private(set) var machines: [SurfaceMachineID: SurfaceMachineInfo] = [:]
     private(set) var resources: [SurfaceResourceID: SurfaceResource] = [:]
-    /// Native documents are presentation state, separate from the daemon's browser snapshot.
-    var cloudBrowserDocuments: [SurfaceResourceID: [UUID: CloudBrowserDocument]] = [:]
-    var cloudBrowserDocumentRevision: UInt64 = 0
     private struct CloudProjectionKey: Hashable { let panelID: UUID; let workspaceID: UUID }
     /// Derived storage must not publish when a SwiftUI read rebuilds it.
     @ObservationIgnored private var cloudProjectionIndex: Set<CloudProjectionKey>?
@@ -93,7 +90,6 @@ final class SurfaceCatalog {
     // MARK: Providers
     func register(_ provider: any SurfaceProvider) {
         if let previous = providers[provider.machine], previous !== provider {
-            cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != provider.machine }
             let inFlightKeys = inFlightProjects.keys.filter { $0.machine == provider.machine }
             for key in inFlightKeys {
                 cancelInFlightProject(key, error: SurfaceCatalogError.unknownResource(key.resource))
@@ -110,7 +106,6 @@ final class SurfaceCatalog {
             cancelInFlightProject(key, error: SurfaceCatalogError.unknownResource(key.resource))
         }
         providers[machine] = nil
-        cloudBrowserDocuments = cloudBrowserDocuments.filter { $0.key.machine != machine }
         machines[machine] = nil
         for id in resourceIDsByMachine[machine] ?? [] { resources[id] = nil }
         resourceIDsByMachine[machine] = nil
@@ -1134,12 +1129,6 @@ final class SurfaceCatalog {
         let pending = pendingRestoredProjections.projection(forPanel: panelID)
         let pendingMachine = pending?.resource.machine
         let removedPending = pendingRestoredProjections.remove(panelID: panelID)
-        if let pending {
-            cloudBrowserDocuments[pending.resource]?[panelID] = nil
-            if cloudBrowserDocuments[pending.resource]?.isEmpty == true {
-                cloudBrowserDocuments[pending.resource] = nil
-            }
-        }
         let ended = projections.filter { $0.panelID == panelID }
         guard !ended.isEmpty || removedPending else { return }
         projections.subtract(ended)

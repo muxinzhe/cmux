@@ -25,15 +25,10 @@ struct cmuxApp: App {
     @AppStorage(DevBuildBannerDebugSettings.sidebarBannerVisibleKey)
     private var showSidebarDevBuildBanner = DevBuildBannerDebugSettings.defaultShowSidebarBanner
     @AppStorage(SocketControlSettings.appStorageKey) private var socketControlMode = SocketControlSettings.defaultMode.rawValue
-    @AppStorage(BrowserToolbarAccessorySpacingDebugSettings.key) private var browserToolbarAccessorySpacingRaw = BrowserToolbarAccessorySpacingDebugSettings.defaultSpacing
     @State private var aboutWindowController: AboutWindowController?
     @State private var browserFocusModeMenuRevision = 0
-    @State private var browserAvailabilityMenuRevision = 0
     @State var historyMenuCoordinator: HistoryMenuCoordinator
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var appDelegate
-    private var browserToolbarAccessorySpacing: Int {
-        BrowserToolbarAccessorySpacingDebugSettings.resolved(browserToolbarAccessorySpacingRaw)
-    }
 
     init() {
         // Gather settings package dependencies once. The runtime itself
@@ -415,13 +410,6 @@ struct cmuxApp: App {
                 .onReceive(NotificationCenter.default.publisher(for: .browserFocusModeStateDidChange)) { _ in
                     browserFocusModeMenuRevision &+= 1
                 }
-                // `BrowserAvailabilityMonitor` owns watching the gate's
-                // entrypoints, so the menus follow that one signal and
-                // re-evaluate on a real change instead of on every defaults
-                // write.
-                .onReceive(NotificationCenter.default.publisher(for: BrowserAvailabilityMonitor.didChangeNotification)) { _ in
-                    browserAvailabilityMenuRevision &+= 1
-                }
         }
         .windowStyle(.hiddenTitleBar)
         .commands {
@@ -553,17 +541,6 @@ struct cmuxApp: App {
                     ) {
                         BonsplitTabBarDebugWindowController.shared.show()
                     }
-                    Button("Browser Import Hint Debug…") {
-                        BrowserImportHintDebugWindowController.shared.show()
-                    }
-                    Button(
-                        String(
-                            localized: "debug.menu.browserProfilePopoverDebug",
-                            defaultValue: "Browser Profile Popover Debug…"
-                        )
-                    ) {
-                        BrowserProfilePopoverDebugWindowController.shared.show()
-                    }
                     Button("Debug Window Controls…") {
                         DebugWindowControlsWindowController.shared.show()
                     }
@@ -637,29 +614,6 @@ struct cmuxApp: App {
                     }
                 }
 
-                Menu(
-                    String(
-                        localized: "debug.menu.browserToolbarButtonSpacing",
-                        defaultValue: "Browser Toolbar Button Spacing"
-                    )
-                ) {
-                    ForEach(BrowserToolbarAccessorySpacingDebugSettings.supportedValues, id: \.self) { spacing in
-                        Button {
-                            browserToolbarAccessorySpacingRaw = spacing
-                        } label: {
-                            if browserToolbarAccessorySpacing == spacing {
-                                Label {
-                                    Text(verbatim: "\(spacing)")
-                                } icon: {
-                                    Image(systemName: "checkmark")
-                                }
-                            } else {
-                                Text(verbatim: "\(spacing)")
-                            }
-                        }
-                    }
-                }
-
                 Toggle(
                     String(localized: "debug.devBuildBanner.show", defaultValue: "Show Dev Build Banner"),
                     isOn: $showSidebarDevBuildBanner
@@ -709,22 +663,6 @@ struct cmuxApp: App {
                             tabManager: activeTabManager,
                             debugSource: "menu.newLocalWorkspace"
                         )
-                    }
-                }
-
-                if offersBrowserMenuItems {
-                    splitCommandButton(title: String(localized: "menu.file.newBrowserWorkspace", defaultValue: "New Browser Workspace"), shortcut: menuShortcut(for: .newBrowserWorkspace)) {
-                        if let appDelegate = AppDelegate.shared {
-                            appDelegate.performNewBrowserWorkspaceAction(
-                                tabManager: activeTabManager,
-                                debugSource: "menu.newBrowserWorkspace"
-                            )
-                        } else if BrowserAvailabilitySettings.isEnabled() {
-                            // Last-resort fallback for a missing AppDelegate; keep
-                            // the browser-availability gate identical to the
-                            // shared action path.
-                            activeTabManager.addWorkspaceIfActive(initialSurface: .browser)
-                        }
                     }
                 }
 
@@ -803,11 +741,9 @@ struct cmuxApp: App {
 #if DEBUG
                         cmuxDebugLog("find.menu Cmd+F fired")
 #endif
-                        if !performFocusedBrowserAction(.startFind) {
-                            _ = AppDelegate.shared?.performFindShortcutInActiveMainWindow(
-                                preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
-                            )
-                        }
+                        _ = AppDelegate.shared?.performFindShortcutInActiveMainWindow(
+                            preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
+                        )
                     }
 
                     splitCommandButton(title: String(localized: "menu.find.findInDirectory", defaultValue: "Find in Directory…"), shortcut: menuShortcut(for: .findInDirectory)) {
@@ -817,26 +753,20 @@ struct cmuxApp: App {
                     }
 
                     splitCommandButton(title: String(localized: "menu.find.findNext", defaultValue: "Find Next"), shortcut: menuShortcut(for: .findNext)) {
-                        if !performFocusedBrowserAction(.findNext) {
-                            restoreFindTargetFocus()
-                            activeTabManager.findNext()
-                        }
+                        restoreFindTargetFocus()
+                        activeTabManager.findNext()
                     }
 
                     splitCommandButton(title: String(localized: "menu.find.findPrevious", defaultValue: "Find Previous"), shortcut: menuShortcut(for: .findPrevious)) {
-                        if !performFocusedBrowserAction(.findPrevious) {
-                            restoreFindTargetFocus()
-                            activeTabManager.findPrevious()
-                        }
+                        restoreFindTargetFocus()
+                        activeTabManager.findPrevious()
                     }
 
                     Divider()
 
                     splitCommandButton(title: String(localized: "menu.find.hideFindBar", defaultValue: "Hide Find Bar"), shortcut: menuShortcut(for: .hideFind)) {
-                        if !performFocusedBrowserAction(.hideFind) {
-                            restoreFindTargetFocus()
-                            activeTabManager.hideFind()
-                        }
+                        restoreFindTargetFocus()
+                        activeTabManager.hideFind()
                     }
                     .disabled(!activeFindIsVisible)
 
@@ -926,64 +856,18 @@ struct cmuxApp: App {
             }
             Divider()
             surfaceNavigationCommandButtons()
-            splitCommandButton(title: String(localized: "menu.view.back", defaultValue: "Back"), shortcut: menuShortcut(for: .browserBack)) {
-                _ = performFocusedBrowserAction(.back)
-            }
-
-            splitCommandButton(title: String(localized: "menu.view.forward", defaultValue: "Forward"), shortcut: menuShortcut(for: .browserForward)) {
-                _ = performFocusedBrowserAction(.forward)
-            }
-
-            splitCommandButton(title: String(localized: "menu.view.reloadPage", defaultValue: "Reload Page"), shortcut: menuShortcut(for: .browserReload)) {
-                _ = performFocusedBrowserAction(.reload)
-            }
-
-            splitCommandButton(title: String(localized: "menu.view.toggleDevTools", defaultValue: "Toggle Developer Tools"), shortcut: menuShortcut(for: .toggleBrowserDeveloperTools)) {
-                if !performFocusedBrowserAction(.toggleDeveloperTools) {
-                    NSSound.beep()
-                }
-            }
-            splitCommandButton(title: String(localized: "menu.view.showJSConsole", defaultValue: "Show JavaScript Console"), shortcut: menuShortcut(for: .showBrowserJavaScriptConsole)) {
-                if !performFocusedBrowserAction(.showJavaScriptConsole) {
-                    NSSound.beep()
-                }
-            }
-            let browserFocusModeMenu = browserFocusModeMenuSnapshot
-            Button(browserFocusModeMenu.title) {
-                if !performFocusedBrowserAction(
-                    .toggleFocusMode(reason: "viewMenu")
-                ) {
-                    NSSound.beep()
-                }
-            }
-            .disabled(!browserFocusModeMenu.canToggle)
             splitCommandButton(title: String(localized: "menu.view.zoomIn", defaultValue: "Zoom In"), shortcut: menuShortcut(for: .browserZoomIn)) {
-                if activeBrowserActionTarget != nil {
-                    _ = performFocusedBrowserAction(.zoomIn)
-                } else {
-                    _ = activeTabManager.zoomInFocusedBrowserOrTextFilePreview()
-                }
+                _ = activeTabManager.zoomInFocusedBrowserOrTextFilePreview()
             }
 
             splitCommandButton(title: String(localized: "menu.view.zoomOut", defaultValue: "Zoom Out"), shortcut: menuShortcut(for: .browserZoomOut)) {
-                if activeBrowserActionTarget != nil {
-                    _ = performFocusedBrowserAction(.zoomOut)
-                } else {
-                    _ = activeTabManager.zoomOutFocusedBrowserOrTextFilePreview()
-                }
+                _ = activeTabManager.zoomOutFocusedBrowserOrTextFilePreview()
             }
 
             splitCommandButton(title: String(localized: "menu.view.actualSize", defaultValue: "Actual Size"), shortcut: menuShortcut(for: .browserZoomReset)) {
-                if activeBrowserActionTarget != nil {
-                    _ = performFocusedBrowserAction(.resetZoom)
-                } else {
-                    _ = activeTabManager.resetZoomFocusedBrowserOrTextFilePreview()
-                }
+                _ = activeTabManager.resetZoomFocusedBrowserOrTextFilePreview()
             }
             FilePreviewWordWrapMenu(shortcut: menuShortcut(for: .toggleFileEditorWordWrap), target: { appDelegate.shortcutFocusedSavingTextView(in: NSApp.keyWindow ?? NSApp.mainWindow) })
-            Button(String(localized: "menu.view.clearBrowserHistory", defaultValue: "Clear Browser History")) {
-                BrowserHistoryStore.shared.clearHistory()
-            }
 
             splitCommandButton(title: String(localized: "menu.view.nextWorkspace", defaultValue: "Next Workspace"), shortcut: menuShortcut(for: .nextSidebarTab)) {
                 activeTabManager.selectNextTab()
@@ -1019,16 +903,6 @@ struct cmuxApp: App {
 
             splitCommandButton(title: String(localized: "menu.view.splitDown", defaultValue: "Split Down"), shortcut: menuShortcut(for: .splitDown)) {
                 performSplitFromMenu(direction: .down)
-            }
-
-            if offersBrowserMenuItems {
-                splitCommandButton(title: String(localized: "menu.view.splitBrowserRight", defaultValue: "Split Browser Right"), shortcut: menuShortcut(for: .splitBrowserRight)) {
-                    performBrowserSplitFromMenu(direction: .right)
-                }
-
-                splitCommandButton(title: String(localized: "menu.view.splitBrowserDown", defaultValue: "Split Browser Down"), shortcut: menuShortcut(for: .splitBrowserDown)) {
-                    performBrowserSplitFromMenu(direction: .down)
-                }
             }
 
             paneSizingCommandButtons()
@@ -1147,53 +1021,8 @@ struct cmuxApp: App {
     /// revision so they re-evaluate when the availability gate changes.
     ///
     /// Guards creation only: New Browser Workspace and the browser splits.
-    /// Commands that drive an already-open panel (Back, Reload, developer
-    /// tools) stay visible because the user-level toggle leaves live panels
-    /// open, and so do the zoom commands, which fall back to zooming a focused
-    /// text file preview when no browser is focused (#10866).
-    private var offersBrowserMenuItems: Bool {
-        let _ = browserAvailabilityMenuRevision
-        return BrowserAvailabilitySettings.offersBrowserAffordance(
-            isEnabled: BrowserAvailabilitySettings.isEnabled()
-        )
-    }
-
-    private var browserFocusModeMenuSnapshot: (title: String, canToggle: Bool) {
-        let _ = browserFocusModeMenuRevision
-        let panel = activeBrowserPanel
-        return (
-            title: panel?.isBrowserFocusModeActive == true
-                ? String(localized: "menu.view.exitBrowserFocusMode", defaultValue: "Exit Browser Focus Mode")
-                : String(localized: "menu.view.enterBrowserFocusMode", defaultValue: "Enter Browser Focus Mode"),
-            canToggle: panel?.canToggleBrowserFocusMode == true
-        )
-    }
-
-    private var activeBrowserActionTarget: BrowserActionTarget? {
-        appDelegate.focusedBrowserActionTarget(
-            preferredWindow: NSApp.keyWindow ?? NSApp.mainWindow
-        )
-    }
-
-    private var activeBrowserPanel: BrowserPanel? {
-        guard let target = activeBrowserActionTarget else { return nil }
-        return appDelegate.browserPanel(resolving: target)
-    }
-
-    @discardableResult
-    private func performFocusedBrowserAction(
-        _ action: BrowserAction
-    ) -> Bool {
-        guard let target = activeBrowserActionTarget else { return false }
-        return BrowserActionDispatcher(appDelegate: appDelegate)
-            .perform(action, on: target)
-    }
-
     private var activeFindIsVisible: Bool {
-        if let activeBrowserPanel {
-            return activeBrowserPanel.searchState != nil
-        }
-        return activeTabManager.isFindVisible
+        activeTabManager.isFindVisible
     }
 
     var activeTabManager: TabManager {
@@ -1230,16 +1059,6 @@ struct cmuxApp: App {
             return
         }
         tabManager.createSplit(direction: direction)
-    }
-
-    private func performBrowserSplitFromMenu(direction: SplitDirection) {
-        if activeBrowserActionTarget != nil {
-            if !performFocusedBrowserAction(.split(direction)) {
-                NSSound.beep()
-            }
-            return
-        }
-        _ = tabManager.createBrowserSplit(direction: direction)
     }
 
     private func selectedWorkspaceWindowMoveTargets(in manager: TabManager) -> [AppDelegate.WindowMoveTarget] {
@@ -1455,8 +1274,6 @@ struct cmuxApp: App {
 #if DEBUG
     private func openAllDebugWindows() {
         DebugWindowControlsWindowController.shared.show()
-        BrowserImportHintDebugWindowController.shared.show()
-        BrowserProfilePopoverDebugWindowController.shared.show()
         AppDelegate.shared?.debugWindowsCoordinator.showAboutTitlebarDebugWindow()
         TitlebarLayoutDebugWindowController.shared.show()
         SidebarDebugWindowController.shared.show()
@@ -1576,7 +1393,6 @@ private enum DebugWindowConfigSnapshot {
         """
 
         let menuBarPayload = MenuBarIconDebugSettings.copyPayload(defaults: defaults)
-        let browserDevToolsPayload = BrowserDevToolsButtonDebugSettings.copyPayload(defaults: defaults)
         let titlebarLayoutPayload = TitlebarLayoutDebugSettingsSnapshot.copyPayload(defaults: defaults)
 
         return """
@@ -1591,9 +1407,6 @@ private enum DebugWindowConfigSnapshot {
 
         # Menu Bar Extra Debug
         \(menuBarPayload)
-
-        # Browser DevTools Button
-        \(browserDevToolsPayload)
         """
     }
 
@@ -1648,16 +1461,6 @@ private struct DebugWindowControlsView: View {
     @Environment(\.cmuxAccentColor) private var cmuxAccent
     @AppStorage(WorkspaceColorsCatalogSection().indicatorStyle.userDefaultsKey)
     private var sidebarActiveTabIndicatorStyle = WorkspaceColorsCatalogSection().indicatorStyle.defaultValue.rawValue
-    @AppStorage(BrowserDevToolsButtonDebugSettings.iconNameKey) private var browserDevToolsIconNameRaw = BrowserDevToolsButtonDebugSettings.defaultIcon.rawValue
-    @AppStorage(BrowserDevToolsButtonDebugSettings.iconColorKey) private var browserDevToolsIconColorRaw = BrowserDevToolsButtonDebugSettings.defaultColor.rawValue
-
-    private var selectedDevToolsIconOption: BrowserDevToolsIconOption {
-        BrowserDevToolsIconOption(rawValue: browserDevToolsIconNameRaw) ?? BrowserDevToolsButtonDebugSettings.defaultIcon
-    }
-
-    private var selectedDevToolsColorOption: BrowserDevToolsIconColorOption {
-        BrowserDevToolsIconColorOption(rawValue: browserDevToolsIconColorRaw) ?? BrowserDevToolsButtonDebugSettings.defaultColor
-    }
 
     private var selectedSidebarActiveTabIndicatorStyle: WorkspaceIndicatorStyle {
         WorkspaceIndicatorStyle.decodeFromUserDefaults(sidebarActiveTabIndicatorStyle)
@@ -1679,17 +1482,6 @@ private struct DebugWindowControlsView: View {
 
                 GroupBox("Open") {
                     VStack(alignment: .leading, spacing: 8) {
-                        Button("Browser Import Hint Debug…") {
-                            BrowserImportHintDebugWindowController.shared.show()
-                        }
-                        Button(
-                            String(
-                                localized: "debug.menu.browserProfilePopoverDebug",
-                                defaultValue: "Browser Profile Popover Debug…"
-                            )
-                        ) {
-                            BrowserProfilePopoverDebugWindowController.shared.show()
-                        }
                         Button(
                             String(
                                 localized: "debug.menu.aboutTitlebarDebug",
@@ -1757,8 +1549,6 @@ private struct DebugWindowControlsView: View {
                         }
                         Button("Open All Debug Windows") {
                             DebugWindowControlsWindowController.shared.show()
-                            BrowserImportHintDebugWindowController.shared.show()
-                            BrowserProfilePopoverDebugWindowController.shared.show()
                             AppDelegate.shared?.debugWindowsCoordinator.showAboutTitlebarDebugWindow()
                             TitlebarLayoutDebugWindowController.shared.show()
                             SidebarDebugWindowController.shared.show()
@@ -1791,58 +1581,12 @@ private struct DebugWindowControlsView: View {
                     .padding(.top, 2)
                 }
 
-                GroupBox("Browser DevTools Button") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        HStack(spacing: 8) {
-                            Text("Icon")
-                            Picker("Icon", selection: $browserDevToolsIconNameRaw) {
-                                ForEach(BrowserDevToolsIconOption.allCases) { option in
-                                    Text(option.title).tag(option.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            Spacer()
-                        }
-
-                        HStack(spacing: 8) {
-                            Text("Color")
-                            Picker("Color", selection: $browserDevToolsIconColorRaw) {
-                                ForEach(BrowserDevToolsIconColorOption.allCases) { option in
-                                    Text(option.title).tag(option.rawValue)
-                                }
-                            }
-                            .labelsHidden()
-                            .pickerStyle(.menu)
-                            Spacer()
-                        }
-
-                        HStack(spacing: 8) {
-                            Text("Preview")
-                            Spacer()
-                            Image(systemName: selectedDevToolsIconOption.rawValue)
-                                .cmuxFont(size: 12, weight: .medium)
-                                .foregroundStyle(selectedDevToolsColorOption.color(accent: cmuxAccent))
-                        }
-
-                        HStack(spacing: 12) {
-                            Button("Reset Button") {
-                                resetBrowserDevToolsButton()
-                            }
-                            Button("Copy Button Config") {
-                                copyBrowserDevToolsButtonConfig()
-                            }
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-
                 GroupBox("Copy") {
                     VStack(alignment: .leading, spacing: 8) {
                         Button("Copy All Debug Config") {
                             DebugWindowConfigSnapshot.copyCombinedToPasteboard()
                         }
-                        Text("Copies sidebar, background, menu bar, and browser devtools settings as one payload.")
+                        Text("Copies sidebar, background, and menu bar settings as one payload.")
                             .cmuxFont(.caption)
                             .foregroundColor(.secondary)
                     }
@@ -1857,405 +1601,8 @@ private struct DebugWindowControlsView: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
-
-    private func resetBrowserDevToolsButton() {
-        browserDevToolsIconNameRaw = BrowserDevToolsButtonDebugSettings.defaultIcon.rawValue
-        browserDevToolsIconColorRaw = BrowserDevToolsButtonDebugSettings.defaultColor.rawValue
-    }
-
-    private func copyBrowserDevToolsButtonConfig() {
-        let payload = BrowserDevToolsButtonDebugSettings.copyPayload(defaults: .standard)
-        GhosttyApp.terminalPasteboard.writeString(
-            payload,
-            to: .general
-        )
-    }
 }
 #endif
-
-private final class BrowserImportHintDebugWindowController: ReleasingWindowController {
-    static let shared = BrowserImportHintDebugWindowController()
-
-    override func makeWindow() -> NSWindow {
-        let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 380, height: 420),
-            styleMask: [.titled, .closable, .utilityWindow],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = "Browser Import Hint Debug"
-        window.titleVisibility = .visible
-        window.titlebarAppearsTransparent = false
-        window.isMovableByWindowBackground = true
-        window.identifier = NSUserInterfaceItemIdentifier("cmux.browserImportHintDebug")
-        window.center()
-        window.contentView = NSHostingView(rootView: BrowserImportHintDebugView())
-        AppDelegate.shared?.applyWindowDecorations(to: window)
-        return window
-    }
-
-    func show() {
-        showManagedWindow()
-    }
-}
-
-private final class BrowserProfilePopoverDebugWindowController: ReleasingWindowController {
-    static let shared = BrowserProfilePopoverDebugWindowController()
-
-    override func makeWindow() -> NSWindow {
-        let window = NSPanel(
-            contentRect: NSRect(x: 0, y: 0, width: 360, height: 340),
-            styleMask: [.titled, .closable, .utilityWindow],
-            backing: .buffered,
-            defer: false
-        )
-        window.title = String(
-            localized: "debug.windows.browserProfilePopover.title",
-            defaultValue: "Browser Profile Popover Debug"
-        )
-        window.titleVisibility = .visible
-        window.titlebarAppearsTransparent = false
-        window.isMovableByWindowBackground = true
-        window.identifier = NSUserInterfaceItemIdentifier("cmux.browserProfilePopoverDebug")
-        window.center()
-        window.contentView = NSHostingView(rootView: BrowserProfilePopoverDebugView())
-        AppDelegate.shared?.applyWindowDecorations(to: window)
-        return window
-    }
-
-    func show() {
-        showManagedWindow()
-    }
-}
-
-private struct BrowserProfilePopoverDebugView: View {
-    @AppStorage(BrowserProfilePopoverDebugSettings.horizontalPaddingKey)
-    private var horizontalPaddingRaw = BrowserProfilePopoverDebugSettings.defaultHorizontalPadding
-    @AppStorage(BrowserProfilePopoverDebugSettings.verticalPaddingKey)
-    private var verticalPaddingRaw = BrowserProfilePopoverDebugSettings.defaultVerticalPadding
-
-    private var horizontalPaddingBinding: Binding<Double> {
-        Binding(
-            get: { BrowserProfilePopoverDebugSettings.resolvedHorizontalPadding(horizontalPaddingRaw) },
-            set: { horizontalPaddingRaw = BrowserProfilePopoverDebugSettings.resolvedHorizontalPadding($0) }
-        )
-    }
-
-    private var verticalPaddingBinding: Binding<Double> {
-        Binding(
-            get: { BrowserProfilePopoverDebugSettings.resolvedVerticalPadding(verticalPaddingRaw) },
-            set: { verticalPaddingRaw = BrowserProfilePopoverDebugSettings.resolvedVerticalPadding($0) }
-        )
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text(
-                    String(
-                        localized: "debug.browserProfilePopover.heading",
-                        defaultValue: "Browser Profile Popover"
-                    )
-                )
-                .cmuxFont(.headline)
-
-                Text(
-                    String(
-                        localized: "debug.browserProfilePopover.note",
-                        defaultValue: "Tune the profile popover padding live while comparing it against the browser toolbar menu."
-                    )
-                )
-                .cmuxFont(.caption)
-                .foregroundStyle(.secondary)
-
-                GroupBox(
-                    String(
-                        localized: "debug.browserProfilePopover.group.padding",
-                        defaultValue: "Padding"
-                    )
-                ) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        sliderRow(
-                            String(
-                                localized: "debug.browserProfilePopover.label.horizontal",
-                                defaultValue: "Horizontal"
-                            ),
-                            value: horizontalPaddingBinding,
-                            range: BrowserProfilePopoverDebugSettings.horizontalPaddingRange
-                        )
-                        sliderRow(
-                            String(
-                                localized: "debug.browserProfilePopover.label.vertical",
-                                defaultValue: "Vertical"
-                            ),
-                            value: verticalPaddingBinding,
-                            range: BrowserProfilePopoverDebugSettings.verticalPaddingRange
-                        )
-                    }
-                    .padding(.top, 2)
-                }
-
-                GroupBox(
-                    String(
-                        localized: "debug.browserProfilePopover.group.preview",
-                        defaultValue: "Preview"
-                    )
-                ) {
-                    profilePopoverPreview
-                        .padding(.top, 2)
-                }
-
-                HStack(spacing: 12) {
-                    Button(
-                        String(
-                            localized: "debug.browserProfilePopover.reset",
-                            defaultValue: "Reset"
-                        )
-                    ) {
-                        horizontalPaddingRaw = BrowserProfilePopoverDebugSettings.defaultHorizontalPadding
-                        verticalPaddingRaw = BrowserProfilePopoverDebugSettings.defaultVerticalPadding
-                    }
-                }
-
-                Text(
-                    String(
-                        localized: "debug.browserProfilePopover.liveNote",
-                        defaultValue: "Changes apply live to the browser profile popover."
-                    )
-                )
-                .cmuxFont(.caption)
-                .foregroundStyle(.secondary)
-
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private var profilePopoverPreview: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(String(localized: "browser.profile.menu.title", defaultValue: "Profiles"))
-                .cmuxFont(size: 12, weight: .semibold)
-                .foregroundStyle(.secondary)
-
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 8) {
-                    Image(systemName: "checkmark")
-                        .cmuxFont(size: 10, weight: .semibold)
-                        .frame(width: 12, alignment: .center)
-                    Text(String(localized: "browser.profile.default", defaultValue: "Default"))
-                        .cmuxFont(size: 12)
-                    Spacer(minLength: 0)
-                }
-                .padding(.horizontal, 8)
-                .frame(height: 24)
-                .background(
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                        .fill(Color.primary.opacity(0.12))
-                )
-            }
-
-            Divider()
-
-            Text(String(localized: "browser.profile.new", defaultValue: "New Profile..."))
-                .cmuxFont(size: 12)
-
-            Text(String(localized: "menu.view.importFromBrowser", defaultValue: "Import Browser Data…"))
-                .cmuxFont(size: 12)
-        }
-        .padding(.horizontal, BrowserProfilePopoverDebugSettings.resolvedHorizontalPadding(horizontalPaddingRaw))
-        .padding(.vertical, BrowserProfilePopoverDebugSettings.resolvedVerticalPadding(verticalPaddingRaw))
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .fill(Color(nsColor: .windowBackgroundColor))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 16, style: .continuous)
-                        .stroke(Color.primary.opacity(0.08))
-                )
-        )
-    }
-
-    private func sliderRow(_ label: String, value: Binding<Double>, range: ClosedRange<Double>) -> some View {
-        HStack(spacing: 8) {
-            Text(label)
-            Slider(value: value, in: range, step: 1)
-            Text(String(format: "%.0f", value.wrappedValue))
-                .cmuxFont(.caption)
-                .monospacedDigit()
-                .frame(width: 32, alignment: .trailing)
-        }
-    }
-}
-
-private struct BrowserImportHintDebugView: View {
-    @AppStorage(BrowserImportHintSettings.variantKey)
-    private var variantRaw = BrowserImportHintSettings.defaultVariant.rawValue
-    @AppStorage(BrowserImportHintSettings.showOnBlankTabsKey)
-    private var showOnBlankTabs = BrowserImportHintSettings.defaultShowOnBlankTabs
-    @AppStorage(BrowserImportHintSettings.dismissedKey)
-    private var isDismissed = BrowserImportHintSettings.defaultDismissed
-
-    private var selectedVariant: BrowserImportHintVariant {
-        BrowserImportHintSettings.variant(for: variantRaw)
-    }
-
-    private var variantSelection: Binding<String> {
-        Binding(
-            get: { selectedVariant.rawValue },
-            set: { variantRaw = BrowserImportHintSettings.variant(for: $0).rawValue }
-        )
-    }
-
-    private var showOnBlankTabsBinding: Binding<Bool> {
-        Binding(
-            get: { showOnBlankTabs },
-            set: { newValue in
-                showOnBlankTabs = newValue
-                if newValue {
-                    isDismissed = false
-                }
-            }
-        )
-    }
-
-    private var presentation: BrowserImportHintPresentation {
-        BrowserImportHintPresentation(
-            variant: selectedVariant,
-            showOnBlankTabs: showOnBlankTabs,
-            isDismissed: isDismissed
-        )
-    }
-
-    var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Browser Import Hint")
-                    .cmuxFont(.headline)
-
-                Text("Try lighter blank-tab import surfaces and dismissal states without touching the permanent Browser settings home.")
-                    .cmuxFont(.caption)
-                    .foregroundStyle(.secondary)
-
-                GroupBox("Variant") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Picker("Blank Tab Style", selection: variantSelection) {
-                            ForEach(BrowserImportHintVariant.allCases) { variant in
-                                Text(title(for: variant)).tag(variant.rawValue)
-                            }
-                        }
-                        .pickerStyle(.menu)
-
-                        Text(description(for: selectedVariant))
-                            .cmuxFont(.caption)
-                            .foregroundStyle(.secondary)
-                            .fixedSize(horizontal: false, vertical: true)
-                    }
-                    .padding(.top, 2)
-                }
-
-                GroupBox("State") {
-                    VStack(alignment: .leading, spacing: 10) {
-                        Toggle("Show on blank browser tabs", isOn: showOnBlankTabsBinding)
-                        Toggle("Pretend the user dismissed it", isOn: $isDismissed)
-
-                        Text("Current blank-tab placement: \(placementTitle(presentation.blankTabPlacement))")
-                            .cmuxFont(.caption)
-                            .foregroundStyle(.secondary)
-                        Text("Settings status: \(settingsStatusTitle(presentation.settingsStatus))")
-                            .cmuxFont(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                    .padding(.top, 2)
-                }
-
-                GroupBox("Quick Actions") {
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack(spacing: 10) {
-                            Button("Open Browser Settings") {
-                                AppDelegate.presentPreferencesWindow(navigationTarget: .browser)
-                            }
-                        }
-
-                        Button("Reset Hint Debug State") {
-                            BrowserImportHintSettings.reset()
-                        }
-                    }
-                    .padding(.top, 2)
-                }
-
-                GroupBox("Ideas") {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Inline strip: default candidate, visible but quieter than the old floating card.")
-                        Text("Floating card: strongest nudge, useful when we want more explanation.")
-                        Text("Toolbar chip: most subtle, best when the hint should stay out of the content area.")
-                        Text("Settings only: no in-browser nudge, Browser settings becomes the only permanent home.")
-                    }
-                    .cmuxFont(.caption)
-                    .foregroundStyle(.secondary)
-                    .padding(.top, 2)
-                }
-
-                Spacer(minLength: 0)
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func title(for variant: BrowserImportHintVariant) -> String {
-        switch variant {
-        case .inlineStrip:
-            return "Inline Strip"
-        case .floatingCard:
-            return "Floating Card"
-        case .toolbarChip:
-            return "Toolbar Chip"
-        case .settingsOnly:
-            return "Settings Only"
-        }
-    }
-
-    private func description(for variant: BrowserImportHintVariant) -> String {
-        switch variant {
-        case .inlineStrip:
-            return "Shows a thin hint bar at the top of blank browser tabs."
-        case .floatingCard:
-            return "Shows the fuller callout card inside blank browser tabs."
-        case .toolbarChip:
-            return "Moves the hint into a small toolbar chip beside the browser controls."
-        case .settingsOnly:
-            return "Hides the blank-tab hint and leaves Browser settings as the only home."
-        }
-    }
-
-    private func placementTitle(_ placement: BrowserImportHintBlankTabPlacement) -> String {
-        switch placement {
-        case .hidden:
-            return "Hidden"
-        case .inlineStrip:
-            return "Inline Strip"
-        case .floatingCard:
-            return "Floating Card"
-        case .toolbarChip:
-            return "Toolbar Chip"
-        }
-    }
-
-    private func settingsStatusTitle(_ status: BrowserImportHintSettingsStatus) -> String {
-        switch status {
-        case .visible:
-            return "Visible"
-        case .hidden:
-            return "Hidden"
-        case .settingsOnly:
-            return "Settings Only"
-        }
-    }
-}
 
 // MARK: - File Explorer Style Debug
 

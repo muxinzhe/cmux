@@ -77,15 +77,6 @@ public enum ControlTabActionResolution: Sendable, Equatable {
     case unknownAction
     /// `rename` without a usable `title`.
     case invalidTitle
-    /// `new_browser_right` with an unparsable `url`.
-    case invalidURL(rawURL: String)
-    /// `reload` on a non-browser surface.
-    case reloadNotBrowser
-    /// `duplicate` on a non-browser surface.
-    case duplicateNotBrowser
-    /// The cmux browser is disabled; the app already attempted the external
-    /// open (shared `v2BrowserDisabledExternalOpenResult` outcome).
-    case browserDisabled(ControlSurfaceBrowserDisabledOutcome)
     /// The surface's pane could not be resolved.
     case tabPaneNotFound
     /// Bonsplit rejected the full-width tab mode toggle.

@@ -238,7 +238,6 @@ extension Workspace {
             localized: "cloud.feature.disabled",
             defaultValue: "Cloud Machines are temporarily unavailable."
         )
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
         return true
     }

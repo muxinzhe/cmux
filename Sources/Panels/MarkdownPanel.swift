@@ -80,9 +80,9 @@ final class MarkdownPanel: Panel, ObservableObject, FilePreviewTextEditingPanel 
     // MARK: - Find in preview
 
     /// Find-in-page state for the rendered preview. Non-nil when the find bar
-    /// is visible. Uses the browser find machinery (`BrowserFindService` +
-    /// `BrowserSearchOverlay`) against the preview WKWebView.
-    @Published var searchState: BrowserSearchState? {
+    /// is visible. Uses the web preview find machinery (`BrowserFindService` +
+    /// `MarkdownSearchOverlay`) against the preview WKWebView.
+    @Published var searchState: MarkdownSearchState? {
         didSet { handleSearchStateChange(oldValue: oldValue) }
     }
 
@@ -201,7 +201,7 @@ final class MarkdownPanel: Panel, ObservableObject, FilePreviewTextEditingPanel 
         }
     }
 
-    private func handleSearchStateChange(oldValue: BrowserSearchState?) {
+    private func handleSearchStateChange(oldValue: MarkdownSearchState?) {
         if let searchState {
             searchNeedleCancellable = searchState.$needle
                 .removeDuplicates()

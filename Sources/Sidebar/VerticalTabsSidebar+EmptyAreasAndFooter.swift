@@ -291,12 +291,9 @@ struct SidebarMobileConnectButton: View {
         // Hidden under a managed remote-control disable: pairing cannot open
         // (chokepoint in performMobileConnectWorkspaceAction), so showing the
         // button would be a dead affordance.
-        if MobileRemoteControlPolicy.isEnabled {
+        if false {
             Button {
-                _ = AppDelegate.shared?.performMobileConnectWorkspaceAction(
-                    tabManager: tabManager,
-                    debugSource: "sidebar.mobileConnect"
-                )
+                NSSound.beep()
             } label: {
                 CmuxSystemSymbolImage(systemName: "iphone", pointSize: iconSize, weight: .medium, tint: .secondary)
                     .frame(

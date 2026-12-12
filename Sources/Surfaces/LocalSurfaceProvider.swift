@@ -74,18 +74,6 @@ final class LocalSurfaceProvider: SurfaceProvider {
                 url: nil
             )
         }
-        if let browser = panel as? BrowserPanel {
-            return SurfaceResource(
-                id: Self.resourceID(forBrowserPanel: panel.id),
-                title: title,
-                detail: browser.currentURL?.absoluteString,
-                lifecycle: .running,
-                agent: nil,
-                remoteWorkspace: nil,
-                port: nil,
-                url: browser.currentURL?.absoluteString
-            )
-        }
         return nil
     }
 

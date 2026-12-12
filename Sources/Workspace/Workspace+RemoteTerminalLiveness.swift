@@ -375,7 +375,6 @@ extension Workspace {
         remoteConnectionDetail = nil
         clearProxyOnlyRemoteSidebarArtifacts()
         clearRecoveredRemoteDaemonSidebarArtifacts()
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
     }
 
@@ -394,7 +393,6 @@ extension Workspace {
             ? .reconnecting
             : .connecting
         remoteConnectionDetail = nil
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
     }
 
@@ -436,7 +434,6 @@ extension Workspace {
             remoteConnectionState = remoteControllerConnectionState
         }
         remoteConnectionDetail = remoteControllerConnectionDetail
-        applyBrowserRemoteWorkspaceStatusToPanels()
         postRemoteConnectionPresentationDidChange()
     }
 

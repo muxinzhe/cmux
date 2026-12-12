@@ -34,9 +34,6 @@ extension AppDelegate {
         if let resource = SurfaceCatalog.shared.projectionRecord(forPanel: panel.id)?.resource {
             return resource.kind
         }
-        if let deferred = panel as? DeferredBrowserPanel {
-            return deferred.sessionPanelSnapshot.browser?.cloudResource?.kind
-        }
         return panel.panelType == .terminal ? .terminal : nil
     }
 }
