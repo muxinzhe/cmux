@@ -92,10 +92,13 @@ actor CloudFilePreviewCache {
             try await provider.downloadFile(path: path, to: temporary)
             try Task.checkCancellation()
             try FileManager.default.setAttributes([.posixPermissions: 0o400], ofItemAtPath: temporary.path)
-            if FileManager.default.fileExists(atPath: destination.path) {
-                _ = try FileManager.default.replaceItemAt(destination, withItemAt: temporary)
-            } else {
-                try FileManager.default.moveItem(at: temporary, to: destination)
+            // Use POSIX atomic rename(2) instead of FileManager.replaceItemAt because
+            // `destination` has 0400 read-only permissions, which causes replaceItemAt to
+            // fail with EACCES (NSCocoaErrorDomain 513). rename(2) only needs write
+            // permission on the 0700 parent directory and preserves atomicity + 0400 mode.
+            if Darwin.rename(temporary.path, destination.path) != 0 {
+                let code = POSIXErrorCode(rawValue: errno) ?? .EACCES
+                throw POSIXError(code)
             }
         }
         refreshTasks[destination] = task

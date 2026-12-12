@@ -912,6 +912,16 @@ struct FileExplorerPanelView: NSViewRepresentable {
         }
 
         @MainActor
+        @objc func handleSingleClick(_ sender: NSOutlineView) {
+            guard sender.editedRow < 0 else { return }
+            let flags = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+            guard flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
+            let row = sender.clickedRow
+            guard row >= 0 else { return }
+            openNode(in: sender, at: row)
+        }
+
+        @MainActor
         @objc func handleDoubleClick(_ sender: NSOutlineView) {
             let row = sender.clickedRow >= 0 ? sender.clickedRow : sender.selectedRow
             openNode(in: sender, at: row)
@@ -1257,6 +1267,7 @@ final class FileExplorerContainerView: NSView {
     private var presentation: FileExplorerPanelPresentation
     let coordinator: FileExplorerPanelView.Coordinator
     private var fontMagnificationObserver: GlobalFontMagnificationChangeObserver?
+    private var sidebarFontSizeObservers: [NSObjectProtocol] = []
     private lazy var pendingPreviewDrag = FilePreviewNativeDragPendingOwnership { [weak self] tokenID in
         self?.previewWriterDidDeallocate(tokenID: tokenID)
     }
@@ -1353,12 +1364,34 @@ final class FileExplorerContainerView: NSView {
         loadingIndicator.isHidden = true
         addSubview(loadingIndicator)
         applyChromeFonts()
-        fontMagnificationObserver = GlobalFontMagnificationChangeObserver { [weak self] in
-            self?.applyChromeFonts()
-            self?.outlineView.reloadData()
-            self?.searchResultsView.rowHeight = FileExplorerSearchResultCellView.preferredRowHeight
-            self?.searchResultsView.reloadData()
+        let handleFontScaleChange: @MainActor () -> Void = { [weak self] in
+            guard let self else { return }
+            self.applyChromeFonts()
+            let rowCount = self.outlineView.numberOfRows
+            if rowCount > 0 {
+                self.outlineView.noteHeightOfRows(withIndexesChanged: IndexSet(integersIn: 0..<rowCount))
+            }
+            self.outlineView.reloadData()
+            self.searchResultsView.rowHeight = FileExplorerSearchResultCellView.preferredRowHeight
+            self.searchResultsView.reloadData()
         }
+        fontMagnificationObserver = GlobalFontMagnificationChangeObserver {
+            handleFontScaleChange()
+        }
+        sidebarFontSizeObservers.append(NotificationCenter.default.addObserver(
+            forName: .ghosttySidebarFontSizeDidChange,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in handleFontScaleChange() }
+        })
+        sidebarFontSizeObservers.append(NotificationCenter.default.addObserver(
+            forName: .ghosttyConfigDidReload,
+            object: nil,
+            queue: .main
+        ) { _ in
+            Task { @MainActor in handleFontScaleChange() }
+        })
 
         // Outline view setup
         outlineView.headerView = nil
@@ -1388,7 +1421,8 @@ final class FileExplorerContainerView: NSView {
             guard let outlineView else { return }
             coordinator?.prepareForNativeDragBoundary(on: outlineView)
         }
-        outlineView.doubleAction = #selector(FileExplorerPanelView.Coordinator.handleDoubleClick(_:))
+        outlineView.action = #selector(FileExplorerPanelView.Coordinator.handleSingleClick(_:))
+        outlineView.doubleAction = nil
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         coordinator.outlineView = outlineView
         outlineView.onContextMenuDidClose = { [weak coordinator] in
@@ -1446,7 +1480,8 @@ final class FileExplorerContainerView: NSView {
         searchResultsView.dataSource = self
         searchResultsView.delegate = self
         searchResultsView.target = self
-        searchResultsView.doubleAction = #selector(openSelectedSearchResultFromTable(_:))
+        searchResultsView.action = #selector(handleSearchResultSingleClick(_:))
+        searchResultsView.doubleAction = nil
         searchResultsView.setDraggingSourceOperationMask(.move, forLocal: true)
         let searchMenu = NSMenu()
         searchMenu.delegate = self
@@ -1506,6 +1541,12 @@ final class FileExplorerContainerView: NSView {
             loadingIndicator.centerXAnchor.constraint(equalTo: centerXAnchor),
             loadingIndicator.centerYAnchor.constraint(equalTo: centerYAnchor),
         ])
+    }
+
+    deinit {
+        for observer in sidebarFontSizeObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
     }
 
     private func applyChromeFonts() {
@@ -2065,6 +2106,13 @@ final class FileExplorerContainerView: NSView {
             return
         }
         performFileExplorerFileOpen(path: path, onOpenFilePreview: coordinator.onOpenFilePreview)
+    }
+
+    @objc private func handleSearchResultSingleClick(_ sender: NSTableView) {
+        let flags = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+        guard flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
+        guard sender.clickedRow >= 0 else { return }
+        openSelectedSearchResult()
     }
 
     @objc private func openSelectedSearchResultFromTable(_ sender: NSTableView) {

@@ -30,12 +30,12 @@ enum FileExplorerStyle: Int, CaseIterable {
         let baseHeight: CGFloat
         switch self {
         case .liquidGlass: baseHeight = 28
-        case .highDensity: baseHeight = 20
+        case .highDensity: baseHeight = 24
         case .terminalStealth: baseHeight = 24
         case .proStudio: baseHeight = 32
         case .finder: baseHeight = 26
         }
-        return GlobalFontMagnification.scaledSize(baseHeight)
+        return CmuxSidebarFontScaleObserver.scaledSize(baseHeight)
     }
 
     var indentation: CGFloat {
@@ -70,11 +70,11 @@ enum FileExplorerStyle: Int, CaseIterable {
 
     var nameFont: NSFont {
         switch self {
-        case .liquidGlass: return GlobalFontMagnification.systemFont(ofSize: 13, weight: .medium)
-        case .highDensity: return GlobalFontMagnification.systemFont(ofSize: 11, weight: .regular)
-        case .terminalStealth: return GlobalFontMagnification.monospacedSystemFont(ofSize: 12, weight: .regular)
-        case .proStudio: return GlobalFontMagnification.systemFont(ofSize: 14, weight: .semibold)
-        case .finder: return GlobalFontMagnification.systemFont(ofSize: 13, weight: .regular)
+        case .liquidGlass: return CmuxSidebarFontScaleObserver.systemFont(ofSize: 13, weight: .medium)
+        case .highDensity: return CmuxSidebarFontScaleObserver.systemFont(ofSize: 12.5, weight: .regular)
+        case .terminalStealth: return CmuxSidebarFontScaleObserver.monospacedSystemFont(ofSize: 12.5, weight: .regular)
+        case .proStudio: return CmuxSidebarFontScaleObserver.systemFont(ofSize: 14, weight: .semibold)
+        case .finder: return CmuxSidebarFontScaleObserver.systemFont(ofSize: 13, weight: .regular)
         }
     }
 
@@ -356,6 +356,19 @@ protocol SSHFileExplorerTransport: AnyObject {
         connection: SSHFileExplorerConnection,
         to localURL: URL
     ) async throws
+    nonisolated func statFileSize(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Int64?
+    nonisolated func readFileData(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Data
+    nonisolated func writeFileData(
+        path: String,
+        data: Data,
+        connection: SSHFileExplorerConnection
+    ) async throws
     #if compiler(>=6.2)
     @concurrent
     #else
@@ -406,6 +419,35 @@ protocol SSHFileExplorerTransport: AnyObject {
 }
 
 extension SSHFileExplorerTransport {
+    nonisolated func statFileSize(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Int64? {
+        _ = path
+        _ = connection
+        return nil
+    }
+
+    nonisolated func readFileData(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Data {
+        _ = path
+        _ = connection
+        throw FileExplorerError.providerUnavailable
+    }
+
+    nonisolated func writeFileData(
+        path: String,
+        data: Data,
+        connection: SSHFileExplorerConnection
+    ) async throws {
+        _ = path
+        _ = data
+        _ = connection
+        throw FileExplorerError.providerUnavailable
+    }
+
     nonisolated func createFile(
         path: String,
         connection: SSHFileExplorerConnection
@@ -731,6 +773,27 @@ final class SSHFileExplorerProvider: RemoteFileExplorerProvider, @unchecked Send
         try await transport.downloadFile(path: path, connection: connection, to: localURL)
     }
 
+    func statFileSize(path: String) async throws -> Int64? {
+        guard isAvailable else {
+            throw FileExplorerError.providerUnavailable
+        }
+        return try await transport.statFileSize(path: path, connection: connection)
+    }
+
+    func readFileData(path: String) async throws -> Data {
+        guard isAvailable else {
+            throw FileExplorerError.providerUnavailable
+        }
+        return try await transport.readFileData(path: path, connection: connection)
+    }
+
+    func writeFileData(path: String, data: Data) async throws {
+        guard isAvailable else {
+            throw FileExplorerError.providerUnavailable
+        }
+        try await transport.writeFileData(path: path, data: data, connection: connection)
+    }
+
     func createFile(path: String) async throws {
         guard isAvailable else {
             throw FileExplorerError.providerUnavailable
@@ -810,6 +873,213 @@ final class ProcessSSHFileExplorerTransport: SSHFileExplorerTransport {
         guard result.terminationStatus == 0 else {
             try? FileManager.default.removeItem(at: outputURL)
             throw FileExplorerError.sshCommandFailed(result.stderr)
+        }
+    }
+
+    nonisolated func statFileSize(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Int64? {
+        let escapedPath = Self.remoteShellPathWord(path)
+        let cmd = "test -f \(escapedPath) && (stat -c %s -- \(escapedPath) 2>/dev/null || stat -f %z -- \(escapedPath) 2>/dev/null)"
+        let output = try await Self.runSSHCommand(connection: connection, command: cmd)
+        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return Int64(trimmed)
+    }
+
+    nonisolated func readFileData(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> Data {
+        let escapedPath = Self.remoteShellPathWord(path)
+        let cmd = "test -f \(escapedPath) && cat -- \(escapedPath)"
+        return try await Self.runSSHDataCommand(connection: connection, command: cmd, stdinData: nil)
+    }
+
+    nonisolated func writeFileData(
+        path: String,
+        data: Data,
+        connection: SSHFileExplorerConnection
+    ) async throws {
+        let escapedPath = Self.remoteShellPathWord(path)
+        let cmd = "cat > \(escapedPath)"
+        _ = try await Self.runSSHDataCommand(connection: connection, command: cmd, stdinData: data)
+    }
+
+    private static let ioQueue = DispatchQueue(
+        label: "com.cmux.sshFileExplorer.io",
+        qos: .userInitiated,
+        attributes: .concurrent
+    )
+
+    private final class SSHDataPipeBuffer: @unchecked Sendable {
+        private let lock = NSLock()
+        private var stdout = Data()
+        private var stderr = Data()
+
+        func appendStdout(_ chunk: Data) {
+            lock.lock()
+            stdout.append(chunk)
+            lock.unlock()
+        }
+
+        func appendStderr(_ chunk: Data) {
+            lock.lock()
+            stderr.append(chunk)
+            lock.unlock()
+        }
+
+        func snapshot() -> (Data, Data) {
+            lock.lock()
+            let copy = (stdout, stderr)
+            lock.unlock()
+            return copy
+        }
+    }
+
+    private final class SSHDataContinuationGate: @unchecked Sendable {
+        private let lock = NSLock()
+        private var continuation: CheckedContinuation<Data, Error>?
+
+        init(_ continuation: CheckedContinuation<Data, Error>) {
+            self.continuation = continuation
+        }
+
+        func resume(returning data: Data) {
+            lock.lock()
+            let cont = continuation
+            continuation = nil
+            lock.unlock()
+            cont?.resume(returning: data)
+        }
+
+        func resume(throwing error: Error) {
+            lock.lock()
+            let cont = continuation
+            continuation = nil
+            lock.unlock()
+            cont?.resume(throwing: error)
+        }
+    }
+
+    private final class SSHProcessBox: @unchecked Sendable {
+        private let lock = NSLock()
+        private var process: Process?
+        private var cancelled = false
+
+        func set(_ proc: Process) {
+            lock.lock()
+            process = proc
+            let shouldTerminate = cancelled
+            lock.unlock()
+            if shouldTerminate && proc.isRunning {
+                proc.terminate()
+            }
+        }
+
+        func cancel() {
+            lock.lock()
+            cancelled = true
+            let proc = process
+            lock.unlock()
+            if let proc, proc.isRunning {
+                proc.terminate()
+            }
+        }
+    }
+
+    private nonisolated static func runSSHDataCommand(
+        connection: SSHFileExplorerConnection,
+        command: String,
+        stdinData: Data?
+    ) async throws -> Data {
+        let procBox = SSHProcessBox()
+        return try await withTaskCancellationHandler {
+            try await withCheckedThrowingContinuation { continuation in
+                Self.ioQueue.async {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+                    process.arguments = Self.sshArguments(connection: connection, command: command)
+
+                    let outPipe = Pipe()
+                    let errPipe = Pipe()
+                    let inPipe = stdinData != nil ? Pipe() : nil
+                    process.standardOutput = outPipe
+                    process.standardError = errPipe
+                    process.standardInput = inPipe ?? FileHandle.nullDevice
+
+                    let buffer = SSHDataPipeBuffer()
+                    let gate = SSHDataContinuationGate(continuation)
+                    let outHandle = outPipe.fileHandleForReading
+                    let errHandle = errPipe.fileHandleForReading
+
+                    outHandle.readabilityHandler = { handle in
+                        let chunk = handle.availableData
+                        if chunk.isEmpty {
+                            handle.readabilityHandler = nil
+                        } else {
+                            buffer.appendStdout(chunk)
+                        }
+                    }
+
+                    errHandle.readabilityHandler = { handle in
+                        let chunk = handle.availableData
+                        if chunk.isEmpty {
+                            handle.readabilityHandler = nil
+                        } else {
+                            buffer.appendStderr(chunk)
+                        }
+                    }
+
+                    process.terminationHandler = { terminated in
+                        outHandle.readabilityHandler = nil
+                        errHandle.readabilityHandler = nil
+                        if let remOut = try? outHandle.readToEnd(), !remOut.isEmpty {
+                            buffer.appendStdout(remOut)
+                        }
+                        if let remErr = try? errHandle.readToEnd(), !remErr.isEmpty {
+                            buffer.appendStderr(remErr)
+                        }
+                        try? outHandle.close()
+                        try? errHandle.close()
+
+                        let (outData, errData) = buffer.snapshot()
+                        if terminated.terminationStatus == 0 {
+                            gate.resume(returning: outData)
+                        } else {
+                            let errText = String(data: errData, encoding: .utf8)?
+                                .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                            gate.resume(throwing: FileExplorerError.sshCommandFailed(errText))
+                        }
+                    }
+
+                    do {
+                        try process.run()
+                        try? outPipe.fileHandleForWriting.close()
+                        try? errPipe.fileHandleForWriting.close()
+                        procBox.set(process)
+
+                        if let stdinData, let inPipe {
+                            Self.ioQueue.async {
+                                let writeHandle = inPipe.fileHandleForWriting
+                                try? writeHandle.write(contentsOf: stdinData)
+                                try? writeHandle.close()
+                            }
+                        }
+                    } catch {
+                        outHandle.readabilityHandler = nil
+                        errHandle.readabilityHandler = nil
+                        try? outHandle.close()
+                        try? errHandle.close()
+                        try? outPipe.fileHandleForWriting.close()
+                        try? errPipe.fileHandleForWriting.close()
+                        try? inPipe?.fileHandleForWriting.close()
+                        gate.resume(throwing: error)
+                    }
+                }
+            }
+        } onCancel: {
+            procBox.cancel()
         }
     }
 

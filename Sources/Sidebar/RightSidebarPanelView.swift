@@ -22,7 +22,7 @@ enum FileExplorerRootSyncPolicy {
     static func shouldSyncFileExplorerStore(isRightSidebarVisible: Bool, mode: RightSidebarMode) -> Bool {
         guard isRightSidebarVisible else { return false }
         switch mode {
-        case .files, .find:
+        case .files, .find, .git, .gitGraph:
             return true
         case .sessions, .feed, .dock, .machines, .customSidebar:
             return false
@@ -74,6 +74,10 @@ struct RightSidebarPanelView: View {
     @State private var hasMountedRightSidebarContent = false
     @State private var modeBarDrag = RightSidebarModeBarDragController()
     @State private var modeBarWidthReport = RightSidebarModeBarWidthReport()
+    // Kept as plain @State (not @StateObject) so Git state updates never
+    // invalidate RightSidebarPanelView's modeBar or non-Git tabs.
+    @State private var gitStore = GitSourceControlStore()
+    @State private var gitChangeBadgeCount: Int = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Namespace private var modeBarSelectionNamespace
     @State private var keyboardShortcutSettingsObserver = KeyboardShortcutSettingsObserver.shared
@@ -140,6 +144,57 @@ struct RightSidebarPanelView: View {
         closeShortcutHintMonitor.stop()
     }
 
+    private var activeGitTarget: GitExecutionTarget {
+        // Single source of truth: follow `fileExplorerStore`'s resolved provider & rootPath
+        // (kept live by `FileExplorerWorkspaceObservation` for both local and SSH terminals).
+        let explorerRoot = fileExplorerStore.rootPath.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let sshProvider = fileExplorerStore.provider as? SSHFileExplorerProvider {
+            if sshProvider.isAvailable, !explorerRoot.isEmpty {
+                return .ssh(directory: explorerRoot, connection: sshProvider.connection)
+            }
+            return .local(directory: "")
+        }
+        if fileExplorerStore.provider is LocalFileExplorerProvider, !explorerRoot.isEmpty {
+            return .local(directory: explorerRoot)
+        }
+        if let workspace = tabManager.selectedWorkspace {
+            if workspace.usesRemoteDirectoryProvenance || workspace.cloudVMBinding?.vmID.hasPrefix("ssh:") == true {
+                if let config = workspace.remoteConfiguration,
+                   config.transport == .ssh,
+                   workspace.remoteConnectionState == .connected,
+                   let remoteDir = workspace.trustedRemoteCurrentDirectory,
+                   !remoteDir.isEmpty {
+                    let conn = SSHFileExplorerConnection(
+                        destination: config.destination,
+                        port: config.port,
+                        identityFile: config.identityFile,
+                        sshOptions: config.fileOperationSSHOptions
+                    )
+                    return .ssh(directory: remoteDir, connection: conn)
+                }
+                return .local(directory: "")
+            }
+            if let focusedId = workspace.focusedPanelId,
+               workspace.terminalPanel(for: focusedId) != nil,
+               let panelDir = workspace.reportedPanelDirectory(panelId: focusedId)?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+               !panelDir.isEmpty {
+                return .local(directory: panelDir)
+            }
+            if !workspace.currentDirectory.isEmpty {
+                return .local(directory: workspace.currentDirectory)
+            }
+        }
+        return .local(directory: explorerRoot)
+    }
+
+    private func syncGitStoreIfNeeded() {
+        guard fileExplorerState.isVisible,
+              fileExplorerState.mode == .git || fileExplorerState.mode == .gitGraph else { return }
+        let loadGraph = fileExplorerState.mode == .gitGraph
+        gitStore.updateTarget(activeGitTarget, loadGraph: loadGraph)
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             modeBar
@@ -171,16 +226,37 @@ struct RightSidebarPanelView: View {
         .accessibilityIdentifier("RightSidebar")
         .onAppear {
             modeBarWidthReport.onChange = { [fileExplorerState] in fileExplorerState.modeBarMinimumWidth = $0 }
+            gitStore.onBadgeCountChange = { count in
+                gitChangeBadgeCount = count
+            }
             startShortcutHintMonitorsIfNeeded()
             if fileExplorerState.isVisible { hasMountedRightSidebarContent = true }
             fileExplorerState.refreshModeAvailability()
+            syncGitStoreIfNeeded()
         }
         .onDisappear { stopShortcutHintMonitors() }
         .onChange(of: showModifierHoldHints) { _, _ in
             startShortcutHintMonitorsIfNeeded()
         }
         .onChange(of: fileExplorerState.isVisible) { _, visible in
-            if visible { hasMountedRightSidebarContent = true }
+            if visible {
+                hasMountedRightSidebarContent = true
+                syncGitStoreIfNeeded()
+            }
+        }
+        .onChange(of: fileExplorerState.mode) { _, mode in
+            if mode == .git || mode == .gitGraph {
+                syncGitStoreIfNeeded()
+            }
+        }
+        .onChange(of: workspaceId) { _, _ in
+            syncGitStoreIfNeeded()
+        }
+        .onChange(of: activeGitTarget) { _, _ in
+            syncGitStoreIfNeeded()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .workspaceCurrentDirectoryDidChange)) { _ in
+            syncGitStoreIfNeeded()
         }
         .onChange(of: feedEnabled) { _, _ in refreshModeAvailabilityAndFocusIfNeeded() }
         .onReceive(NotificationCenter.default.publisher(for: RightSidebarTabPreferences.didChangeNotification)) { _ in
@@ -209,7 +285,9 @@ struct RightSidebarPanelView: View {
                                 mode: fileExplorerState.mode
                             ),
                             isDragged: modeBarDrag.isLifted(item.mode),
-                            badgeCount: item.mode == .feed ? feedPendingCount : 0,
+                            badgeCount: item.mode == .git
+                                ? gitChangeBadgeCount
+                                : (item.mode == .feed ? feedPendingCount : 0),
                             shortcutHint: shortcut,
                             showsShortcutHint: ShortcutHintTitlebarPolicy.shouldShow(
                                 shortcut: shortcut,
@@ -245,7 +323,6 @@ struct RightSidebarPanelView: View {
                 .coordinateSpace(.named(RightSidebarModeBarDragController.coordinateSpace))
                 .layoutPriority(1)
                 Spacer(minLength: 0)
-                openAsPaneButton(mode: fileExplorerState.mode)
                 closeButton
             }
         }
@@ -286,46 +363,6 @@ struct RightSidebarPanelView: View {
         Button(String(localized: "rightSidebar.tabs.customize", defaultValue: "Customize Tabs…")) {
             SettingsWindowPresenter.show(navigationTarget: .sidebarAppearance)
         }
-    }
-
-    /// Stays in place in modes that can't open as a pane (Dock, Feed),
-    /// disabled with a tooltip saying why, so the tabs keep the same width
-    /// in every mode and switching doesn't jump their layout.
-    private func openAsPaneButton(mode: RightSidebarMode) -> some View {
-        let canOpen = mode.canOpenAsPane && mode.isAvailable()
-        return Button {
-            onOpenAsPane(mode)
-        } label: {
-            HeaderChromeIconStyle.symbol("rectangle.split.2x1")
-        }
-        .buttonStyle(RightSidebarHeaderIconButtonStyle(iconGeometryKeyPrefix: "rightSidebarHeaderOpenAsPaneIcon"))
-        .frame(
-            width: RightSidebarChromeMetrics.headerControlSize,
-            height: RightSidebarChromeMetrics.headerControlSize
-        )
-        .disabled(!canOpen)
-        .reportRightSidebarChromeNamedGeometryForBonsplitUITest(
-            keyPrefix: "rightSidebarHeaderOpenAsPane",
-            isVisible: true
-        )
-        .rightSidebarHeaderControlAlignment()
-        // Outside `.disabled` so the tooltip still shows on Dock and Feed.
-        .safeHelp(
-            canOpen
-                ? String(localized: "rightSidebar.openAsPane.tooltip", defaultValue: "Open as pane")
-                : String.localizedStringWithFormat(
-                    String(localized: "rightSidebar.openAsPane.unavailableTooltip", defaultValue: "%@ can’t open as a pane"),
-                    mode.label
-                )
-        )
-        .accessibilityLabel(
-            String.localizedStringWithFormat(
-                String(localized: "rightSidebar.openAsPane.accessibilityLabel", defaultValue: "Open %@ as Pane"),
-                mode.label
-            )
-        )
-        .accessibilityIdentifier("RightSidebar.openAsPaneButton")
-        .titlebarInteractiveControl()
     }
 
     private var closeButton: some View {
@@ -434,6 +471,17 @@ struct RightSidebarPanelView: View {
                     onOpenFilePreview: onOpenFilePreview,
                     presentation: .find
                 )
+            case .git:
+                GitSourceControlView(
+                    store: gitStore,
+                    onOpenFilePreview: onOpenFilePreview,
+                    onOpenGitGraph: {
+                        onOpenAsPane(.gitGraph)
+                    },
+                    onOpenDiffTab: openGitDiffTabFromSidebar
+                )
+            case .gitGraph:
+                EmptyView()
             case .sessions, .feed:
                 EmptyView()
             case .dock:
@@ -474,6 +522,35 @@ struct RightSidebarPanelView: View {
         } else {
             Color.clear
         }
+    }
+
+    private func openGitDiffTabFromSidebar(
+        diffKey: String,
+        title: String,
+        openFilePath: String?,
+        loader: @escaping @Sendable () async throws -> GitFileDiff
+    ) {
+        guard let workspace = tabManager.selectedWorkspace,
+              let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
+            return
+        }
+        let isRemote = gitStore.isRemote
+        let openAction: (() -> Void)? = openFilePath.flatMap { path in
+            if !isRemote {
+                guard FileManager.default.fileExists(atPath: path) else { return nil }
+            }
+            return { [onOpenFilePreview] in
+                onOpenFilePreview(path)
+            }
+        }
+        _ = workspace.openOrFocusGitDiffSurface(
+            inPane: paneId,
+            diffKey: diffKey,
+            title: title,
+            onOpenFile: openAction,
+            loader: loader,
+            focus: true
+        )
     }
 
     private func selectMode(_ mode: RightSidebarMode) {

@@ -1,10 +1,17 @@
 import AppKit
 import Bonsplit
 
-/// Both sidebar entrypoints capture the displayed provider before suspending.
+/// Opens local files directly and remote SSH files using a split strategy:
+/// - Text / code / Markdown files: loaded and edited 100% in memory over SSH
+///   (`⌘S` writes back directly to the remote host — zero `/var/folders` temp files).
+/// - Binary / image / PDF / media / QuickLook files: on-demand temp lease via
+///   `CloudFilePreviewCache`, guarded by a pre-download size check.
 @MainActor
 struct FileExplorerPreviewCoordinator {
     let store: FileExplorerStore
+
+    private static let textSizeWarningThresholdBytes: Int64 = 2 * 1024 * 1024   // 2 MB
+    private static let mediaSizeWarningThresholdBytes: Int64 = 20 * 1024 * 1024 // 20 MB
 
     func open(path: String, workspace: Workspace, pane: PaneID, isCurrent: @escaping @MainActor () -> Bool) {
         guard store.workspaceRootIdentity == workspace.id, let provider = store.provider,
@@ -13,7 +20,7 @@ struct FileExplorerPreviewCoordinator {
         if provider is LocalFileExplorerProvider {
             guard !workspace.usesRemoteDirectoryProvenance else { return }
             _ = workspace.openFileSurfaces(inPane: pane, filePaths: [path], focus: true,
-                                          reuseExisting: true, duplicateWhenFocused: true)
+                                          reuseExisting: true, duplicateWhenFocused: false)
             return
         }
         guard let remoteProvider = provider as? any RemoteFileExplorerProvider else { return }
@@ -22,11 +29,95 @@ struct FileExplorerPreviewCoordinator {
             guard let workspace else { return }
             do {
                 guard isCurrent(), store.resourceContextID == context else { return }
+
+                // 1. Reuse already-open in-memory remote text panel first (zero disk I/O).
+                if let existingText = Self.findExistingInMemoryRemoteTextPanel(
+                    path: path,
+                    providerIdentity: providerIdentity,
+                    workspace: workspace
+                ) {
+                    workspace.focusPanel(existingText.id)
+                    if !existingText.isDirty {
+                        _ = existingText.loadTextContent(replacingDirtyContent: false)
+                    }
+                    workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
+                    return
+                }
+
+                // 2. Reuse already-open media/binary remote preview lease if present.
                 if try await Self.refreshExistingRemotePreview(
                     path: path, providerIdentity: providerIdentity, workspace: workspace, pane: pane,
                     store: store, context: context, isCurrent: isCurrent,
                     validate: {}, provider: remoteProvider
                 ) { return }
+
+                // 3. Decide whether this file is a binary media format or a text/code candidate.
+                let initialMode = FilePreviewKindResolver.initialMode(for: URL(fileURLWithPath: path))
+                let isKnownMedia = initialMode == .pdf || initialMode == .image || initialMode == .media
+
+                // 4. Pre-flight remote `stat` size guard before transferring bytes.
+                let remoteSize = try? await remoteProvider.statFileSize(path: path)
+                guard isCurrent(), store.resourceContextID == context else { return }
+                let threshold = isKnownMedia ? Self.mediaSizeWarningThresholdBytes : Self.textSizeWarningThresholdBytes
+                if let remoteSize, remoteSize > threshold {
+                    let window = AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id)
+                    guard Self.confirmLargeFileTransfer(
+                        fileName: (path as NSString).lastPathComponent,
+                        byteCount: remoteSize,
+                        isText: !isKnownMedia,
+                        window: window
+                    ) else { return }
+                }
+
+                // 5. Text / code / unknown-extension files: load 100% into memory (no /var/folders temp file).
+                if !isKnownMedia {
+                    let data = try await remoteProvider.readFileData(path: path)
+                    guard isCurrent(), store.resourceContextID == context else { return }
+
+                    if !Self.looksLikeBinaryData(data),
+                       let decoded = Self.decodeText(from: data) {
+                        let loader: @Sendable (URL) async -> FilePreviewTextLoader.Result = { _ in
+                            do {
+                                let freshData = try await remoteProvider.readFileData(path: path)
+                                guard let freshDecoded = Self.decodeText(from: freshData) else {
+                                    return .unavailable
+                                }
+                                return .loaded(content: freshDecoded.text, encoding: freshDecoded.encoding)
+                            } catch {
+                                return .unavailable
+                            }
+                        }
+                        let saver: @Sendable (String, URL, String.Encoding) async -> FilePreviewTextSaveResult = { content, _, encoding in
+                            guard let encoded = content.data(using: encoding) ?? content.data(using: .utf8) else {
+                                return .failed(fileExists: true)
+                            }
+                            do {
+                                try await remoteProvider.writeFileData(path: path, data: encoded)
+                                return .saved
+                            } catch {
+                                return .failed(fileExists: true)
+                            }
+                        }
+                        if let panel = workspace.newInMemoryRemoteTextPreviewSurface(
+                            inPane: pane,
+                            remotePath: path,
+                            providerIdentity: providerIdentity,
+                            initialTextResult: .loaded(content: decoded.text, encoding: decoded.encoding),
+                            textLoader: loader,
+                            textSaver: saver,
+                            focus: true
+                        ) {
+                            panel.remotePreviewRefresh = { [weak panel] in
+                                _ = panel?.loadTextContent(replacingDirtyContent: true)
+                            }
+                            workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: panel)
+                        }
+                        return
+                    }
+                    // Extensionless/unknown binary file: fall through to temp-cache QuickLook preview.
+                }
+
+                // 6. Media / PDF / image / binary QuickLook files: on-demand temp lease.
                 let lease = try await store.cloudPreviewCache.materialize(path: path, provider: remoteProvider)
                 guard isCurrent(), store.resourceContextID == context else { return }
                 if let panel = workspace.openFilePreviewSurfaces(inPane: pane, filePaths: [lease.url.path],
@@ -45,6 +136,59 @@ struct FileExplorerPreviewCoordinator {
                 Self.present(error, window: AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id))
             }
         }
+    }
+
+    private static func findExistingInMemoryRemoteTextPanel(
+        path: String,
+        providerIdentity: String,
+        workspace: Workspace
+    ) -> FilePreviewPanel? {
+        workspace.panels.values
+            .compactMap { $0 as? FilePreviewPanel }
+            .first {
+                !$0.isClosed &&
+                    $0.isInMemoryRemoteFile &&
+                    $0.cloudPreviewRemotePath == path &&
+                    $0.cloudPreviewProviderIdentity == providerIdentity
+            }
+    }
+
+    private nonisolated static func looksLikeBinaryData(_ data: Data) -> Bool {
+        data.prefix(8192).contains(0)
+    }
+
+    private nonisolated static func decodeText(from data: Data) -> (text: String, encoding: String.Encoding)? {
+        if let utf8 = String(data: data, encoding: .utf8) {
+            return (utf8, .utf8)
+        }
+        if let utf16 = String(data: data, encoding: .utf16) {
+            return (utf16, .utf16)
+        }
+        if let latin1 = String(data: data, encoding: .isoLatin1) {
+            return (latin1, .isoLatin1)
+        }
+        return nil
+    }
+
+    private static func confirmLargeFileTransfer(
+        fileName: String,
+        byteCount: Int64,
+        isText: Bool,
+        window: NSWindow?
+    ) -> Bool {
+        let formattedSize = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+        let alert = NSAlert()
+        alert.alertStyle = .informational
+        alert.messageText = String(
+            localized: "fileExplorer.preview.largeFileTitle",
+            defaultValue: "Open Large Remote File?"
+        )
+        alert.informativeText = isText
+            ? "\"\(fileName)\" is \(formattedSize). Loading large remote text files into memory may take a moment."
+            : "\"\(fileName)\" is \(formattedSize). Downloading this remote file for preview may take a moment."
+        alert.addButton(withTitle: String(localized: "fileExplorer.preview.largeFileConfirm", defaultValue: "Open Anyway"))
+        alert.addButton(withTitle: String(localized: "fileExplorer.preview.largeFileCancel", defaultValue: "Cancel"))
+        return alert.runCmuxModal(presentingWindow: window) == .alertFirstButtonReturn
     }
 
     private static func refreshExistingRemotePreview(

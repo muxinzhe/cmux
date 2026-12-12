@@ -1751,8 +1751,7 @@ extension Workspace {
             return filePreviewPanel.id
         case .rightSidebarTool:
             guard let mode = snapshot.rightSidebarTool?.mode,
-                  mode.canOpenAsPane,
-                  mode.isAvailable(),
+                  mode.isAvailableAsPane,
                   let toolPanel = newRightSidebarToolSurface(
                     inPane: paneId,
                     mode: mode,
@@ -9152,6 +9151,66 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     @discardableResult
+    func newInMemoryRemoteTextPreviewSurface(
+        inPane paneId: PaneID,
+        remotePath: String,
+        providerIdentity: String,
+        initialTextResult: FilePreviewTextLoader.Result,
+        textLoader: @escaping @Sendable (URL) async -> FilePreviewTextLoader.Result,
+        textSaver: @escaping @Sendable (String, URL, String.Encoding) async -> FilePreviewTextSaveResult,
+        focus: Bool = true
+    ) -> FilePreviewPanel? {
+        guard !isRetiredFromOwningTabManager else { return nil }
+        let filePreviewPanel = FilePreviewPanel(
+            workspaceId: id,
+            filePath: remotePath,
+            startFileWatcher: false,
+            isInMemoryRemoteFile: true,
+            initialPreviewModeOverride: .text,
+            initialTextResult: initialTextResult,
+            fileContentChangeCoordinator: fileContentChangeCoordinator,
+            textLoader: textLoader,
+            textSaver: textSaver,
+            modeResolver: { _ in .text }
+        )
+        filePreviewPanel.cloudPreviewRemotePath = remotePath
+        filePreviewPanel.cloudPreviewProviderIdentity = providerIdentity
+        panels[filePreviewPanel.id] = filePreviewPanel
+        panelTitles[filePreviewPanel.id] = filePreviewPanel.displayTitle
+
+        guard let newTabId = bonsplitController.createTab(
+            title: filePreviewPanel.displayTitle,
+            icon: RenderableSystemSymbol.resolvedSurfaceTabIcon(filePreviewPanel.displayIcon),
+            kind: SurfaceKind.filePreview.rawValue,
+            isDirty: filePreviewPanel.isDirty,
+            isLoading: false,
+            isPinned: false,
+            inPane: paneId
+        ) else {
+            filePreviewPanel.close()
+            panels.removeValue(forKey: filePreviewPanel.id)
+            panelTitles.removeValue(forKey: filePreviewPanel.id)
+            return nil
+        }
+
+        bindSurface(newTabId, toPanelId: filePreviewPanel.id)
+        publishCmuxSurfaceCreated(
+            filePreviewPanel.id,
+            paneId: paneId,
+            kind: "file_preview",
+            origin: "file_preview_tab",
+            focused: focus
+        )
+        if focus {
+            bonsplitController.focusPane(paneId)
+            bonsplitController.selectTab(newTabId)
+            filePreviewPanel.focus()
+            applyTabSelection(tabId: newTabId, inPane: paneId)
+        }
+        return filePreviewPanel
+    }
+
+    @discardableResult
     func newFilePreviewSurface(
         inPane paneId: PaneID,
         filePath: String,
@@ -9209,13 +9268,74 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     @discardableResult
+    func openOrFocusGitDiffSurface(
+        inPane paneId: PaneID,
+        diffKey: String,
+        title: String,
+        onOpenFile: (() -> Void)? = nil,
+        loader: @escaping @Sendable () async throws -> GitFileDiff,
+        focus: Bool = true
+    ) -> GitDiffPanel? {
+        guard !isRetiredFromOwningTabManager else { return nil }
+        for (existingId, panel) in panels {
+            guard let existingDiff = panel as? GitDiffPanel,
+                  existingDiff.diffKey == diffKey else { continue }
+            existingDiff.reload(using: loader)
+            if focus {
+                focusPanel(existingId)
+            }
+            return existingDiff
+        }
+
+        let diffPanel = GitDiffPanel(
+            diffKey: diffKey,
+            title: title,
+            onOpenFile: onOpenFile,
+            loader: loader
+        )
+        panels[diffPanel.id] = diffPanel
+        panelTitles[diffPanel.id] = diffPanel.displayTitle
+
+        guard let newTabId = bonsplitController.createTab(
+            title: diffPanel.displayTitle,
+            icon: RenderableSystemSymbol.resolvedSurfaceTabIcon(diffPanel.displayIcon),
+            kind: SurfaceKind.rightSidebarTool.rawValue,
+            isDirty: false,
+            isLoading: false,
+            isPinned: false,
+            inPane: paneId
+        ) else {
+            diffPanel.close()
+            panels.removeValue(forKey: diffPanel.id)
+            panelTitles.removeValue(forKey: diffPanel.id)
+            return nil
+        }
+
+        bindSurface(newTabId, toPanelId: diffPanel.id)
+        publishCmuxSurfaceCreated(
+            diffPanel.id,
+            paneId: paneId,
+            kind: "git_diff",
+            origin: "git_diff_tab",
+            focused: focus
+        )
+        if focus {
+            bonsplitController.focusPane(paneId)
+            bonsplitController.selectTab(newTabId)
+            diffPanel.focus()
+            applyTabSelection(tabId: newTabId, inPane: paneId)
+        }
+        return diffPanel
+    }
+
+    @discardableResult
     func openOrFocusRightSidebarToolSurface(
         inPane paneId: PaneID,
         mode: RightSidebarMode,
         focus: Bool = true
     ) -> RightSidebarToolPanel? {
         guard !isRetiredFromOwningTabManager else { return nil }
-        guard mode.canOpenAsPane, mode.isAvailable() else { return nil }
+        guard mode.isAvailableAsPane else { return nil }
         for (existingId, panel) in panels {
             guard let toolPanel = panel as? RightSidebarToolPanel,
                   toolPanel.mode == mode else {
@@ -9237,7 +9357,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         targetIndex: Int? = nil
     ) -> RightSidebarToolPanel? {
         guard !isRetiredFromOwningTabManager else { return nil }
-        guard mode.canOpenAsPane, mode.isAvailable() else { return nil }
+        guard mode.isAvailableAsPane else { return nil }
         let shouldFocusNewTab = focus ?? (bonsplitController.focusedPaneId == paneId)
         let previousFocusedPanelId = focusedPanelId
         let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView

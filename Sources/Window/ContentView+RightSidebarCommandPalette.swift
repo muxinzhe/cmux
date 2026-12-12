@@ -168,6 +168,10 @@ extension ContentView {
             return "palette.showRightSidebarFiles"
         case .find:
             return "palette.showRightSidebarFind"
+        case .git:
+            return "palette.showRightSidebarGit"
+        case .gitGraph:
+            return "palette.showRightSidebarGitGraph"
         case .sessions:
             return "palette.showRightSidebarSessions"
         case .feed:
@@ -183,7 +187,7 @@ extension ContentView {
 
     static func commandPaletteRightSidebarToolPaneCommandDescriptors() -> [(mode: RightSidebarMode, commandId: String, title: String)] {
         RightSidebarMode.paneModes.compactMap { mode in
-            guard mode.isAvailable(),
+            guard mode.isAvailableAsPane,
                   let commandId = commandPaletteRightSidebarToolPaneCommandID(mode),
                   let title = commandPaletteRightSidebarToolPaneTitle(mode) else {
                 return nil
@@ -198,6 +202,10 @@ extension ContentView {
             return "palette.openFilesPane"
         case .find:
             return "palette.openFindPane"
+        case .git:
+            return "palette.openGitPane"
+        case .gitGraph:
+            return "palette.openGitGraphPane"
         case .sessions:
             return "palette.openVaultPane"
         case .machines:
@@ -213,6 +221,10 @@ extension ContentView {
             return String(localized: "command.openFilesPane.title", defaultValue: "Open Files as Pane")
         case .find:
             return String(localized: "command.openFindPane.title", defaultValue: "Open Find as Pane")
+        case .git:
+            return String(localized: "command.openGitPane.title", defaultValue: "Open Git Source Control as Pane")
+        case .gitGraph:
+            return String(localized: "command.openGitGraphPane.title", defaultValue: "Open Git Graph as Pane")
         case .sessions:
             return String(localized: "command.openVaultPane.title", defaultValue: "Open Vault as Pane")
         case .machines:

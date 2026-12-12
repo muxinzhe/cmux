@@ -130,6 +130,12 @@ struct PanelContentView: View {
                     resolvedChromeBackgroundColor: windowAppearance.resolvedChromeBackgroundColor,
                     onRequestPanelFocus: onRequestPanelFocus
                 )
+            } else if let gitDiffPanel = panel as? GitDiffPanel {
+                GitDiffPanelView(
+                    panel: gitDiffPanel,
+                    resolvedChromeBackgroundColor: windowAppearance.resolvedChromeBackgroundColor,
+                    onRequestPanelFocus: onRequestPanelFocus
+                )
             }
         case .customSidebar:
             EmptyView()

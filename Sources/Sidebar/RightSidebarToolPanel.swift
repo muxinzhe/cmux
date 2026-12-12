@@ -17,6 +17,8 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
     private weak var sessionIndexFocusAnchorView: RightSidebarToolFocusAnchorView?
     private var fileExplorerStoreStorage: FileExplorerStore?
     private var fileExplorerStateStorage: FileExplorerState?
+    private var gitStoreStorage: GitSourceControlStore?
+    private var fileExplorerRootObservation: AnyCancellable?
     private var workspaceObservationCancellable: AnyCancellable?
     private var rootSyncTask: Task<Void, Never>?
     private var rootSyncGeneration: UInt64 = 0
@@ -49,7 +51,34 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
         return state
     }
 
-    var displayTitle: String { mode.label }
+    var gitStore: GitSourceControlStore {
+        if let store = gitStoreStorage { return store }
+        let store = GitSourceControlStore()
+        gitStoreStorage = store
+        // Ensure fileExplorerStore is also initialized & observed so SSH remote
+        // connections and resolved remote `$HOME` / cwd stay synced for Git & Git Graph panes.
+        let explorer = fileExplorerStore
+        fileExplorerRootObservation = explorer.$rootPath
+            .sink { [weak self] _ in
+                Task { @MainActor [weak self] in
+                    guard let self, let workspace = self.workspace else { return }
+                    self.syncGitTarget(from: workspace, store: store)
+                }
+            }
+        if let workspace {
+            syncGitTarget(from: workspace, store: store)
+        }
+        return store
+    }
+
+    var displayTitle: String {
+        switch mode {
+        case .gitGraph:
+            return String(localized: "rightSidebar.pane.gitGraph", defaultValue: "Git Graph")
+        default:
+            return mode.label
+        }
+    }
     var displayIcon: String? { mode.symbolName }
 
     func reattach(to workspace: Workspace) {
@@ -74,9 +103,108 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
         case .files, .find:
             guard let store = fileExplorerStoreStorage else { return }
             syncFileExplorerRoot(from: workspace, store: store)
+        case .git, .gitGraph:
+            if let explorer = fileExplorerStoreStorage {
+                syncFileExplorerRoot(from: workspace, store: explorer)
+            }
+            if let git = gitStoreStorage {
+                syncGitTarget(from: workspace, store: git)
+            }
         case .sessions, .feed, .dock, .machines, .customSidebar:
             break
         }
+    }
+
+    private func syncGitTarget(from workspace: Workspace, store: GitSourceControlStore) {
+        let explorerRoot = fileExplorerStoreStorage?.rootPath.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let target: GitExecutionTarget
+        if let sshProvider = fileExplorerStoreStorage?.provider as? SSHFileExplorerProvider {
+            if sshProvider.isAvailable, !explorerRoot.isEmpty {
+                target = .ssh(directory: explorerRoot, connection: sshProvider.connection)
+            } else {
+                target = .local(directory: "")
+            }
+        } else if fileExplorerStoreStorage?.provider is LocalFileExplorerProvider, !explorerRoot.isEmpty {
+            target = .local(directory: explorerRoot)
+        } else if workspace.usesRemoteDirectoryProvenance || workspace.cloudVMBinding?.vmID.hasPrefix("ssh:") == true {
+            if let config = workspace.remoteConfiguration,
+               config.transport == .ssh,
+               workspace.remoteConnectionState == .connected,
+               let remoteDir = workspace.trustedRemoteCurrentDirectory,
+               !remoteDir.isEmpty {
+                let conn = SSHFileExplorerConnection(
+                    destination: config.destination,
+                    port: config.port,
+                    identityFile: config.identityFile,
+                    sshOptions: config.fileOperationSSHOptions
+                )
+                target = .ssh(directory: remoteDir, connection: conn)
+            } else {
+                target = .local(directory: "")
+            }
+        } else {
+            target = .local(directory: workspace.currentDirectory)
+        }
+        store.updateTarget(target, loadGraph: mode == .gitGraph)
+    }
+
+    func openGitGraphPane() {
+        guard let workspace,
+              let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
+            return
+        }
+        _ = workspace.openOrFocusRightSidebarToolSurface(inPane: paneId, mode: .gitGraph, focus: true)
+    }
+
+    func openGitSourceControlPane() {
+        guard let workspace,
+              let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
+            return
+        }
+        _ = workspace.openOrFocusRightSidebarToolSurface(inPane: paneId, mode: .git, focus: true)
+    }
+
+    func openLocalFilePreview(_ filePath: String) {
+        guard let workspace,
+              let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
+            return
+        }
+        _ = workspace.openFileSurfaces(
+            inPane: paneId,
+            filePaths: [filePath],
+            focus: true,
+            reuseExisting: true,
+            duplicateWhenFocused: false
+        )
+    }
+
+    func openGitDiffTab(
+        diffKey: String,
+        title: String,
+        openFilePath: String?,
+        loader: @escaping @Sendable () async throws -> GitFileDiff
+    ) {
+        guard let workspace,
+              let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
+            return
+        }
+        let isRemote = gitStoreStorage?.isRemote == true
+        let openAction: (() -> Void)? = openFilePath.flatMap { path in
+            if !isRemote {
+                guard FileManager.default.fileExists(atPath: path) else { return nil }
+            }
+            return { [weak self] in
+                self?.openFilePreview(path)
+            }
+        }
+        _ = workspace.openOrFocusGitDiffSurface(
+            inPane: paneId,
+            diffKey: diffKey,
+            title: title,
+            onOpenFile: openAction,
+            loader: loader,
+            focus: true
+        )
     }
 
     func openFilePreview(_ filePath: String) {
@@ -101,6 +229,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
         fileExplorerContainerView = nil
         sessionIndexFocusAnchorView = nil
         fileExplorerStoreStorage?.applyWorkspaceRoot(.none)
+        fileExplorerRootObservation = nil
         workspaceObservationCancellable = nil
     }
 
@@ -114,7 +243,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
             guard let anchor = sessionIndexFocusAnchorView,
                   let window = anchor.window else { return }
             _ = window.makeFirstResponder(anchor)
-        case .feed, .dock, .machines, .customSidebar:
+        case .git, .gitGraph, .feed, .dock, .machines, .customSidebar:
             break
         }
     }
@@ -136,7 +265,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
         case .sessions:
             guard sessionIndexFocusAnchorView?.ownsKeyboardFocus(responder) == true else { return nil }
             return .panel
-        case .feed, .dock, .machines, .customSidebar:
+        case .git, .gitGraph, .feed, .dock, .machines, .customSidebar:
             return nil
         }
     }
@@ -221,6 +350,20 @@ struct RightSidebarToolPanelView: View {
                 placement: .pane,
                 onFocus: requestPanelFocusIfNeeded,
                 onContainerChange: panel.attachFileExplorerContainer
+            )
+        case .git:
+            GitSourceControlView(
+                store: panel.gitStore,
+                onOpenFilePreview: panel.openFilePreview,
+                onOpenGitGraph: panel.openGitGraphPane,
+                onOpenDiffTab: panel.openGitDiffTab
+            )
+        case .gitGraph:
+            GitGraphView(
+                store: panel.gitStore,
+                onOpenFilePreview: panel.openFilePreview,
+                onOpenDiffTab: panel.openGitDiffTab,
+                onSwitchToSourceControl: panel.openGitSourceControlPane
             )
         case .sessions, .machines, .feed, .dock, .customSidebar:
             EmptyView()

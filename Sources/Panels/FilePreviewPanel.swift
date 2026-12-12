@@ -1279,9 +1279,11 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     weak var textView: NSTextView? {
         didSet { if cloudPreviewLease != nil { textView?.isEditable = false } }
     }
-    var cloudPreviewRemotePath: String?
+    @Published var cloudPreviewRemotePath: String?
     var cloudPreviewProviderIdentity: String?
+    var isInMemoryRemoteFile: Bool = false
     var remotePreviewRefresh: (@MainActor () -> Void)?
+    var displayFilePath: String { cloudPreviewRemotePath ?? filePath }
     var cloudPreviewLease: CloudFilePreviewLease? {
         didSet {
             cloudPreviewRemotePath = cloudPreviewLease?.remotePath
@@ -1313,6 +1315,9 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         workspaceId: UUID,
         filePath: String,
         startFileWatcher: Bool = true,
+        isInMemoryRemoteFile: Bool = false,
+        initialPreviewModeOverride: FilePreviewMode? = nil,
+        initialTextResult: FilePreviewTextLoader.Result? = nil,
         fileContentChangeCoordinator: FileContentChangeCoordinator? = nil,
         textLoader: @escaping @Sendable (URL) async -> FilePreviewTextLoader.Result = { url in
             await FilePreviewTextLoader.load(url: url)
@@ -1328,6 +1333,7 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         self.id = UUID()
         self.workspaceId = workspaceId
         self.filePath = filePath
+        self.isInMemoryRemoteFile = isInMemoryRemoteFile
         self.fileContentChangeCoordinator =
             fileContentChangeCoordinator ?? FileContentChangeCoordinator()
         self.displayTitle = URL(fileURLWithPath: filePath).lastPathComponent
@@ -1335,17 +1341,21 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         self.textSaver = textSaver
         self.modeResolver = modeResolver
         let fileURL = URL(fileURLWithPath: filePath)
-        let initialPreviewMode = FilePreviewKindResolver.initialMode(for: fileURL)
+        let initialPreviewMode = initialPreviewModeOverride ?? FilePreviewKindResolver.initialMode(for: fileURL)
         self.previewMode = initialPreviewMode
         self.displayIcon = FilePreviewKindResolver.iconName(for: initialPreviewMode)
         self.focusCoordinator = FilePreviewFocusCoordinator(
             preferredIntent: Self.defaultFocusIntent(for: initialPreviewMode)
         )
-        self.lastObservedFileState = .capture(path: filePath)
+        self.lastObservedFileState = isInMemoryRemoteFile ? nil : .capture(path: filePath)
 
-        prepareContentForPreviewMode()
-        resolvePreviewModeIfNeeded(for: fileURL)
-        if startFileWatcher {
+        if let initialTextResult, initialPreviewMode == .text {
+            self.applyTextLoadResult(initialTextResult, replacingDirtyContent: true)
+        } else {
+            prepareContentForPreviewMode()
+            resolvePreviewModeIfNeeded(for: fileURL)
+        }
+        if startFileWatcher && !isInMemoryRemoteFile {
             startWatchingForFileChanges()
         }
     }
@@ -1687,10 +1697,14 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
                 self.originalTextContent = currentContent
                 self.setTabMetadataDirtyState(self.textContent != currentContent)
                 self.isFileUnavailable = false
-                reconciliationTask = self.reloadFromDisk()
+                reconciliationTask = self.isInMemoryRemoteFile ? nil : self.reloadFromDisk()
             case .failed(let fileExists):
-                self.isFileUnavailable = !fileExists
-                reconciliationTask = self.handleObservedFileChange()
+                if !self.isInMemoryRemoteFile {
+                    self.isFileUnavailable = !fileExists
+                    reconciliationTask = self.handleObservedFileChange()
+                } else {
+                    reconciliationTask = nil
+                }
             }
             await reconciliationTask?.value
         }
@@ -1774,7 +1788,7 @@ struct FilePreviewPanelView: View {
     private var header: some View {
         PanelFilePathHeader(
             iconSystemName: panel.displayIcon ?? "doc.viewfinder",
-            filePath: panel.filePath,
+            filePath: panel.displayFilePath,
             foregroundColor: themeForegroundColor
         ) {
             if panel.previewMode == .text {
@@ -1799,7 +1813,9 @@ struct FilePreviewPanelView: View {
                 action: { panel.refreshRemotePreview() }
             )
 
-            FileExternalOpenMenu(fileURL: panel.fileURL, isDisabled: panel.isFileUnavailable)
+            if !panel.isInMemoryRemoteFile {
+                FileExternalOpenMenu(fileURL: panel.fileURL, isDisabled: panel.isFileUnavailable)
+            }
         }
     }
 

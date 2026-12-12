@@ -8,6 +8,10 @@ extension RightSidebarMode {
             return .files
         case "find":
             return .find
+        case "git", "scm", "source-control":
+            return .git
+        case "graph", "git-graph", "gitgraph":
+            return .gitGraph
         case "vault", "sessions":
             return .sessions
         case "feed":
@@ -96,9 +100,9 @@ extension RightSidebarMode {
         devicesEnabled: Bool = false
     ) -> Bool {
         switch self {
-        case .files, .find:
+        case .files, .find, .git:
             return true
-        case .sessions:
+        case .gitGraph, .sessions:
             return false
         case .feed:
             return feedEnabled

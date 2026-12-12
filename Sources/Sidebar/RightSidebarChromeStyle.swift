@@ -412,44 +412,11 @@ struct ModeBarButton: View {
     var body: some View {
         Button(action: action) {
             HStack(spacing: Self.contentSpacing) {
-                CmuxSystemSymbolImage(
-                    systemName: item.symbolName,
-                    pointSize: RightSidebarChromeControlStyle.modeIconSize,
-                    weight: RightSidebarChromeControlStyle.iconWeight,
-                    tint: RightSidebarChromeControlStyle.pillForegroundColor(isSelected: isSelected, isHovered: isHovered),
-                    appliesGlobalFontMagnification: true
-                )
+                modeIconView
                     .reportRightSidebarChromeNamedGeometryForBonsplitUITest(
                         keyPrefix: "rightSidebarModeIcon_\(item.id)",
                         isVisible: true
                     )
-                    .offset(x: badgeCount > 0 ? 0 : hiddenLabelShift)
-                // The label keeps its natural width and its slot uncovers it:
-                // a slot that narrows clips with a soft edge rather than
-                // re-truncating ("Files", "Fil…", "F…") on every frame of a
-                // width change.
-                Text(item.label)
-                    .cmuxFont(
-                        size: RightSidebarChromeControlStyle.labelSize,
-                        weight: RightSidebarChromeControlStyle.labelWeight
-                    )
-                    .lineLimit(1)
-                    .fixedSize()
-                    .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { naturalLabelWidth = $0 }
-                    .frame(minWidth: 0, alignment: .leading)
-                    .clipped()
-                    .mask { ModeBarLabelEdgeFade(naturalWidth: naturalLabelWidth) }
-                    .opacity(isDragged ? 1 : (labelFits ? 1 : 0))
-                    .animation(
-                        reduceMotion ? nil : (labelFits ? Self.labelInAnimation : Self.labelOutAnimation),
-                        value: labelFits
-                    )
-                    .onGeometryChange(for: CGFloat.self) { proxy in
-                        proxy.size.width
-                    } action: { width in
-                        labelWidth = width
-                        labelFits = width >= GlobalFontMagnification.scaledSize(Self.minimumVisibleLabelWidth)
-                    }
                 if badgeCount > 0 {
                     pendingChip
                 }
@@ -482,11 +449,6 @@ struct ModeBarButton: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        // The icon's glide to or from the middle follows the width on the
-        // same curve. It changes a layout pass after the width, so it carries
-        // its own animation rather than the switch's; the label's fade has
-        // its own, above.
-        .animation(reduceMotion ? nil : Self.switchAnimation, value: labelFits)
         .titlebarInteractiveControl()
         .onHover { isHovered = $0 }
         .help(helpText)
@@ -509,18 +471,41 @@ struct ModeBarButton: View {
         return item.label
     }
 
+    @ViewBuilder
+    private var modeIconView: some View {
+        let tint = RightSidebarChromeControlStyle.pillForegroundColor(isSelected: isSelected, isHovered: isHovered)
+        let iconSize = GlobalFontMagnification.scaledSize(RightSidebarChromeControlStyle.modeIconSize)
+        switch item.mode {
+        case .git:
+            VSCodeSourceControlIcon(size: iconSize + 1, lineWidth: 1.35)
+                .foregroundStyle(tint)
+        case .gitGraph:
+            VSCodeGitGraphIcon(size: iconSize + 1, lineWidth: 1.30)
+                .foregroundStyle(tint)
+        default:
+            CmuxSystemSymbolImage(
+                systemName: item.symbolName,
+                pointSize: RightSidebarChromeControlStyle.modeIconSize,
+                weight: RightSidebarChromeControlStyle.iconWeight,
+                tint: tint,
+                appliesGlobalFontMagnification: true
+            )
+        }
+    }
+
     private var pendingChip: some View {
-        let countText = badgeCount > 9 ? "9+" : String(badgeCount)
+        let isGitBadge = item.mode == .git
+        let countText = isGitBadge ? String(badgeCount) : (badgeCount > 9 ? "9+" : String(badgeCount))
         return Text(countText)
-            .cmuxFont(size: 10, weight: .bold, monospacedDigit: true)
+            .cmuxFont(size: 9.5, weight: .bold, monospacedDigit: true)
             .lineLimit(1)
             .fixedSize(horizontal: true, vertical: true)
-            .foregroundColor(.orange)
+            .foregroundColor(isGitBadge ? .white : .orange)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(
                 Capsule(style: .continuous)
-                    .fill(Color.orange.opacity(0.20))
+                    .fill(isGitBadge ? VSCodeGitPalette.badgeBlue : Color.orange.opacity(0.20))
             )
             .fixedSize(horizontal: true, vertical: true)
             .layoutPriority(2)

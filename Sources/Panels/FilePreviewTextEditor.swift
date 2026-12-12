@@ -441,9 +441,11 @@ final class SavingTextView: NSTextView {
     var onPreviewFontDidChange: (() -> Void)?
     var appliedFilePreviewTabWidth: Int?
     var appliedFilePreviewTabStopInterval: CGFloat?
-    private var previewFontSize: CGFloat = 13
+    private var previewFontSize: CGFloat = CmuxCodeFontResolver.terminalBaseFontSize
+    private var hasUserZoomOverride: Bool = false
     private var pendingEditorShortcutChordPrefix: ShortcutStroke?
     private var fontMagnificationObserver: GlobalFontMagnificationChangeObserver?
+    private var ghosttyFontObservers: [NSObjectProtocol] = []
     /// Creates a default editor backed by the app’s preference domain.
     convenience init() {
         self.init(frame: .zero, textContainer: nil)
@@ -468,12 +470,42 @@ final class SavingTextView: NSTextView {
         installFontMagnificationObserver()
     }
 
-    deinit {}
+    deinit {
+        for observer in ghosttyFontObservers {
+            NotificationCenter.default.removeObserver(observer)
+        }
+    }
 
     private func installFontMagnificationObserver() {
         fontMagnificationObserver = GlobalFontMagnificationChangeObserver { [weak self] in
-            self?.applyCurrentPreviewFont()
+            self?.syncTerminalFontIfUnzoomedAndApply()
         }
+        let center = NotificationCenter.default
+        ghosttyFontObservers.append(center.addObserver(
+            forName: .ghosttyConfigDidReload,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncTerminalFontIfUnzoomedAndApply()
+            }
+        })
+        ghosttyFontObservers.append(center.addObserver(
+            forName: .ghosttyTerminalFontSizeDidChange,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor in
+                self?.syncTerminalFontIfUnzoomedAndApply()
+            }
+        })
+    }
+
+    private func syncTerminalFontIfUnzoomedAndApply() {
+        if !hasUserZoomOverride {
+            previewFontSize = CmuxCodeFontResolver.terminalBaseFontSize
+        }
+        applyCurrentPreviewFont()
     }
 
     override func viewDidMoveToWindow() {
@@ -535,26 +567,30 @@ final class SavingTextView: NSTextView {
 
     @discardableResult
     func resetPreviewFontSize() -> Bool {
-        setPreviewFontSize(Self.defaultPreviewFontSize)
+        hasUserZoomOverride = false
+        return setPreviewFontSize(CmuxCodeFontResolver.terminalBaseFontSize, isUserZoom: false)
     }
 
     @discardableResult
     private func adjustPreviewFontSize(by factor: CGFloat) -> Bool {
-        setPreviewFontSize(previewFontSize * factor)
+        setPreviewFontSize(previewFontSize * factor, isUserZoom: true)
     }
 
     @discardableResult
-    private func setPreviewFontSize(_ nextFontSize: CGFloat) -> Bool {
+    private func setPreviewFontSize(_ nextFontSize: CGFloat, isUserZoom: Bool = true) -> Bool {
         let clamped = min(max(nextFontSize, Self.minimumPreviewFontSize), Self.maximumPreviewFontSize)
         guard clamped.isFinite else { return false }
         guard abs(clamped - previewFontSize) > 0.0001 else { return false }
+        if isUserZoom {
+            hasUserZoomOverride = true
+        }
         previewFontSize = clamped
         applyCurrentPreviewFont()
         return true
     }
 
     func applyCurrentPreviewFont() {
-        let nextFont = GlobalFontMagnification.monospacedSystemFont(ofSize: previewFontSize, weight: .regular)
+        let nextFont = CmuxCodeFontResolver.font(baseSize: previewFontSize, weight: .regular)
         font = nextFont
         typingAttributes[.font] = nextFont
         if let storage = textStorage, storage.length > 0 {

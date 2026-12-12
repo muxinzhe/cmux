@@ -1056,6 +1056,7 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */ = {isa 
 		F05288349F2E48398A0E0252 /* ManagedPolicyEnforcementObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */; };
 		7F0F188D278E44898F9A2E83 /* ManagedPolicySettingsImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46438523E2764A18B697CC4B /* ManagedPolicySettingsImportTests.swift */; };
 		A9D9000000000000000F0017 /* markdown-viewer in Resources */ = {isa = PBXBuildFile; fileRef = A9D9000000000000000F0016 /* markdown-viewer */; };
+		A17000010000000000000010 /* vscode-icons in Resources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000010 /* vscode-icons */; };
 		D9154002D9154002D9154002 /* MarkdownCodespanRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9154001D9154001D9154001 /* MarkdownCodespanRenderingTests.swift */; };
 		A28B087F0000000000000003 /* MarkdownEditableFocusMessageHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28B087F0000000000000004 /* MarkdownEditableFocusMessageHandler.swift */; };
 		A5FD0002 /* MarkdownFindWebViewEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FD0001 /* MarkdownFindWebViewEvaluator.swift */; };
@@ -1354,6 +1355,14 @@ D75280010000000000000001 /* ProfilingSignposts.swift in Sources */ = {isa = PBXB
 		1C0259F302A2495DC4CF701E /* RightSidebarTabPreferences.swift in Sources */ = {isa = PBXBuildFile; fileRef = 477466F318D44362449A491B /* RightSidebarTabPreferences.swift */; };
 		C4CAF70131EA4AB1ABB78678 /* RightSidebarToolDragPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9DC68FE25B9640288A48D4E9 /* RightSidebarToolDragPayload.swift */; };
 		FE0031A3 /* RightSidebarToolPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE0030A3 /* RightSidebarToolPanel.swift */; };
+		A17000010000000000000001 /* GitSourceControlModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000001 /* GitSourceControlModels.swift */; };
+		A17000010000000000000002 /* GitGraphLayoutEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000002 /* GitGraphLayoutEngine.swift */; };
+		A17000010000000000000003 /* GitCommandService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000003 /* GitCommandService.swift */; };
+		A17000010000000000000004 /* GitSourceControlStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000004 /* GitSourceControlStore.swift */; };
+		A17000010000000000000005 /* GitDiffView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000005 /* GitDiffView.swift */; };
+		A17000010000000000000006 /* GitSourceControlView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000006 /* GitSourceControlView.swift */; };
+		A17000010000000000000007 /* GitGraphView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000007 /* GitGraphView.swift */; };
+		A17000010000000000000008 /* GitVSCodeIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000008 /* GitVSCodeIcons.swift */; };
 		C46790000000000000000005 /* RosettaNativeRelaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = C46790000000000000000006 /* RosettaNativeRelaunch.swift */; };
 		C46790000000000000000007 /* RosettaNativeRelaunchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C46790000000000000000008 /* RosettaNativeRelaunchTests.swift */; };
 		F5300000A1B2C3D4E5F60718 /* RovoDevSessionIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5300001A1B2C3D4E5F60718 /* RovoDevSessionIndexTests.swift */; };
@@ -3499,6 +3508,7 @@ D1F0A00500000000000000E2 /* MacPresenceDecisionCache.swift */ = {isa = PBXFileRe
 		CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ManagedPolicyEnforcementObserver.swift; sourceTree = "<group>"; };
 		46438523E2764A18B697CC4B /* ManagedPolicySettingsImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManagedPolicySettingsImportTests.swift"; path = "Settings/ManagedPolicySettingsImportTests.swift"; sourceTree = "<group>"; };
 		A9D9000000000000000F0016 /* markdown-viewer */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = "markdown-viewer"; sourceTree = "<group>"; };
+		A17000020000000000000010 /* vscode-icons */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = "vscode-icons"; sourceTree = "<group>"; };
 		D9154001D9154001D9154001 /* MarkdownCodespanRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownCodespanRenderingTests.swift"; path = "Panels/MarkdownCodespanRenderingTests.swift"; sourceTree = "<group>"; };
 		A28B087F0000000000000004 /* MarkdownEditableFocusMessageHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownEditableFocusMessageHandler.swift; sourceTree = "<group>"; };
 		A5FD0001 /* MarkdownFindWebViewEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Find/MarkdownFindWebViewEvaluator.swift; sourceTree = "<group>"; };
@@ -3790,6 +3800,14 @@ D75280010000000000000002 /* ProfilingSignposts.swift */ = {isa = PBXFileReferenc
 		477466F318D44362449A491B /* RightSidebarTabPreferences.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/RightSidebarTabPreferences.swift; sourceTree = "<group>"; };
 		9DC68FE25B9640288A48D4E9 /* RightSidebarToolDragPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/RightSidebarToolDragPayload.swift; sourceTree = "<group>"; };
 		FE0030A3 /* RightSidebarToolPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/RightSidebarToolPanel.swift; sourceTree = "<group>"; };
+		A17000020000000000000001 /* GitSourceControlModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitSourceControlModels.swift; sourceTree = "<group>"; };
+		A17000020000000000000002 /* GitGraphLayoutEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitGraphLayoutEngine.swift; sourceTree = "<group>"; };
+		A17000020000000000000003 /* GitCommandService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitCommandService.swift; sourceTree = "<group>"; };
+		A17000020000000000000004 /* GitSourceControlStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitSourceControlStore.swift; sourceTree = "<group>"; };
+		A17000020000000000000005 /* GitDiffView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitDiffView.swift; sourceTree = "<group>"; };
+		A17000020000000000000006 /* GitSourceControlView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitSourceControlView.swift; sourceTree = "<group>"; };
+		A17000020000000000000007 /* GitGraphView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitGraphView.swift; sourceTree = "<group>"; };
+		A17000020000000000000008 /* GitVSCodeIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Git/GitVSCodeIcons.swift; sourceTree = "<group>"; };
 		C46790000000000000000006 /* RosettaNativeRelaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/RosettaNativeRelaunch.swift; sourceTree = "<group>"; };
 		C46790000000000000000008 /* RosettaNativeRelaunchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RosettaNativeRelaunchTests.swift"; path = "App/RosettaNativeRelaunchTests.swift"; sourceTree = "<group>"; };
 		F5300001A1B2C3D4E5F60718 /* RovoDevSessionIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RovoDevSessionIndexTests.swift"; path = "Workspace/RovoDevSessionIndexTests.swift"; sourceTree = "<group>"; };
@@ -5026,6 +5044,7 @@ C79470010000000000000005 /* CmuxControlSocket in Frameworks */,
 				FEED0000000000000000F014 /* opencode-tui-plugin.js */,
 				9313CB72497F3EA572B409A8 /* cloud-agent-skill.md */,
 				A9D9000000000000000F0016 /* markdown-viewer */,
+				A17000020000000000000010 /* vscode-icons */,
 				A9E010000000000000000006 /* agent-session-react */,
 				A9E010000000000000000007 /* agent-session-solid */,
 
@@ -6489,6 +6508,14 @@ CFSR00000000000000000007 /* RemoteFileExplorerProvider.swift */,
 				468110000000000000000006 /* RightSidebarModeShortcutMatcher.swift */,
 				477466F318D44362449A491B /* RightSidebarTabPreferences.swift */,
 				FE0030A3 /* RightSidebarToolPanel.swift */,
+				A17000020000000000000001 /* GitSourceControlModels.swift */,
+				A17000020000000000000002 /* GitGraphLayoutEngine.swift */,
+				A17000020000000000000003 /* GitCommandService.swift */,
+				A17000020000000000000004 /* GitSourceControlStore.swift */,
+				A17000020000000000000005 /* GitDiffView.swift */,
+				A17000020000000000000006 /* GitSourceControlView.swift */,
+				A17000020000000000000007 /* GitGraphView.swift */,
+				A17000020000000000000008 /* GitVSCodeIcons.swift */,
 				DCDC1000000000000000B002 /* DockConfigurationLoadResult.swift */,
 				DCDC1000000000000000B004 /* DockConfigFile.swift */,
 				DCDC1000000000000000B006 /* DockConfigIdentity.swift */,
@@ -7711,6 +7738,7 @@ A5FB1A11 /* XCLocalSwiftPackageReference "CmuxTextActions" */,
 				A11CE0060000000000000001 /* LICENSE in Resources */,
 				DA7A10CA710E000000000003 /* Localizable.xcstrings in Resources */,
 				A9D9000000000000000F0017 /* markdown-viewer in Resources */,
+				A17000010000000000000010 /* vscode-icons in Resources */,
 				FEED0000000000000000F007 /* opencode-plugin.js in Resources */,
 				FEED0000000000000000F015 /* opencode-tui-plugin.js in Resources */,
 				A5002000 /* THIRD_PARTY_LICENSES.md in Resources */,
@@ -8688,6 +8716,14 @@ D75280010000000000000001 /* ProfilingSignposts.swift in Sources */,
 				1C0259F302A2495DC4CF701E /* RightSidebarTabPreferences.swift in Sources */,
 				C4CAF70131EA4AB1ABB78678 /* RightSidebarToolDragPayload.swift in Sources */,
 				FE0031A3 /* RightSidebarToolPanel.swift in Sources */,
+				A17000010000000000000001 /* GitSourceControlModels.swift in Sources */,
+				A17000010000000000000002 /* GitGraphLayoutEngine.swift in Sources */,
+				A17000010000000000000003 /* GitCommandService.swift in Sources */,
+				A17000010000000000000004 /* GitSourceControlStore.swift in Sources */,
+				A17000010000000000000005 /* GitDiffView.swift in Sources */,
+				A17000010000000000000006 /* GitSourceControlView.swift in Sources */,
+				A17000010000000000000007 /* GitGraphView.swift in Sources */,
+				A17000010000000000000008 /* GitVSCodeIcons.swift in Sources */,
 				C46790000000000000000005 /* RosettaNativeRelaunch.swift in Sources */,
 				C0DE1A020000000000000001 /* SavedLayoutStore.swift in Sources */,
 				F12748000000000000000003 /* SavingTextView+WordWrapShortcut.swift in Sources */,

@@ -282,7 +282,7 @@ final class FileExplorerCellView: NSTableCellView {
         nameLabel.setContentCompressionResistancePriority(.defaultLow, for: .horizontal)
 
         symlinkBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
-        symlinkBadgeLabel.font = NSFont.systemFont(ofSize: 10, weight: .regular)
+        symlinkBadgeLabel.font = CmuxSidebarFontScaleObserver.systemFont(ofSize: 10, weight: .regular)
         symlinkBadgeLabel.textColor = .tertiaryLabelColor
         symlinkBadgeLabel.alignment = .center
         symlinkBadgeLabel.isHidden = true
@@ -290,7 +290,7 @@ final class FileExplorerCellView: NSTableCellView {
         symlinkBadgeLabel.setContentCompressionResistancePriority(.required, for: .horizontal)
 
         gitBadgeLabel.translatesAutoresizingMaskIntoConstraints = false
-        gitBadgeLabel.font = NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+        gitBadgeLabel.font = CmuxSidebarFontScaleObserver.monospacedSystemFont(ofSize: 10, weight: .semibold)
         gitBadgeLabel.alignment = .center
         gitBadgeLabel.isHidden = true
         gitBadgeLabel.setContentHuggingPriority(.required, for: .horizontal)
@@ -359,23 +359,39 @@ final class FileExplorerCellView: NSTableCellView {
         if lastAppliedStyle != style || nameLabel.font != style.nameFont {
             lastAppliedStyle = style
             nameLabel.font = style.nameFont
-            iconWidthConstraint.constant = style.iconSize
-            iconHeightConstraint.constant = style.iconSize
+            let scaledIcon = max(14, ceil(CmuxSidebarFontScaleObserver.scaledSize(style.iconSize + 2)))
+            iconWidthConstraint.constant = scaledIcon
+            iconHeightConstraint.constant = scaledIcon
             iconToTextConstraint.constant = style.iconToTextSpacing
             lastAppliedIconKey = nil
         }
 
+        let isLightAppearance = effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) != .darkAqua
+        let iconBoxSize = iconWidthConstraint.constant
+
         if style == .finder {
             let ext = node.isDirectory ? "__dir__" : (node.name as NSString).pathExtension.lowercased()
             let resolvedTint = node.isDirectory ? style.folderIconTint : style.fileIconTint
-            let iconKey = "finder:\(ext):\(style.iconSize):\(ObjectIdentifier(resolvedTint))"
+            let iconKey = "finder:\(ext):\(iconBoxSize):\(ObjectIdentifier(resolvedTint))"
             if lastAppliedIconKey != iconKey {
                 lastAppliedIconKey = iconKey
-                // Native Finder icon pixels miss 3:1 in light mode; use their masks with the dynamic palette tint.
                 iconView.apply(CmuxResolvedIconRequest(
                     source: .image(FileExplorerIconResolver.finderIcon(forName: node.name, isDirectory: node.isDirectory)),
-                    size: NSSize(width: style.iconSize, height: style.iconSize),
+                    size: NSSize(width: iconBoxSize, height: iconBoxSize),
                     tintColor: resolvedTint
+                ))
+            }
+        } else if style != .terminalStealth,
+                  let vsIcon = node.isDirectory
+                    ? VSCodeIconsRegistry.shared.icon(forFolderName: node.name, isExpanded: isExpanded, isLight: isLightAppearance)
+                    : VSCodeIconsRegistry.shared.icon(forFileName: node.name, isLight: isLightAppearance) {
+            let iconKey = "vsi:\(node.isDirectory ? "d" : "f"):\(isExpanded ? 1 : 0):\(isLightAppearance ? 1 : 0):\(node.name.lowercased()):\(iconBoxSize)"
+            if lastAppliedIconKey != iconKey {
+                lastAppliedIconKey = iconKey
+                iconView.apply(CmuxResolvedIconRequest(
+                    source: .image(vsIcon.nsImage),
+                    size: NSSize(width: iconBoxSize, height: iconBoxSize),
+                    tintColor: nil
                 ))
             }
         } else {
@@ -386,12 +402,12 @@ final class FileExplorerCellView: NSTableCellView {
                 style: style
             )
             let resolvedTint = spec.tintColor ?? (node.isDirectory ? style.folderIconTint : style.fileIconTint)
-            let iconKey = "\(style.rawValue):\(spec.symbolName):\(ObjectIdentifier(resolvedTint)):\(style.iconSize)"
+            let iconKey = "\(style.rawValue):\(spec.symbolName):\(ObjectIdentifier(resolvedTint)):\(iconBoxSize)"
             if lastAppliedIconKey != iconKey {
                 lastAppliedIconKey = iconKey
                 iconView.apply(CmuxResolvedIconRequest(
                     source: .systemSymbol(name: spec.symbolName, accessibilityDescription: nil),
-                    size: NSSize(width: style.iconSize, height: style.iconSize),
+                    size: NSSize(width: iconBoxSize, height: iconBoxSize),
                     tintColor: resolvedTint,
                     symbolWeight: style.iconWeight
                 ))
@@ -412,6 +428,7 @@ final class FileExplorerCellView: NSTableCellView {
             }
         }
         if symlinkBadgeLabel.isHidden != !showSymlink {
+            symlinkBadgeLabel.font = CmuxSidebarFontScaleObserver.systemFont(ofSize: 10, weight: .regular)
             symlinkBadgeLabel.isHidden = !showSymlink
         }
         if let gitStatus, showGitBadge {
@@ -420,8 +437,8 @@ final class FileExplorerCellView: NSTableCellView {
                 gitBadgeLabel.stringValue = badgeText
             }
             gitBadgeLabel.font = node.isDirectory
-                ? NSFont.systemFont(ofSize: 7.5, weight: .regular)
-                : NSFont.monospacedSystemFont(ofSize: 10, weight: .semibold)
+                ? CmuxSidebarFontScaleObserver.systemFont(ofSize: 7.5, weight: .regular)
+                : CmuxSidebarFontScaleObserver.monospacedSystemFont(ofSize: 10, weight: .semibold)
             gitBadgeLabel.textColor = style.gitColor(for: gitStatus)
             if gitBadgeLabel.isHidden {
                 gitBadgeLabel.isHidden = false

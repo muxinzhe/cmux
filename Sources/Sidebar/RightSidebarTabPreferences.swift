@@ -22,7 +22,7 @@ enum RightSidebarTabPreferences {
     /// their canonical position relative to the stored ones by appending in
     /// declaration order. `customSidebar` is not a bar tab and never appears.
     nonisolated static func orderedModes(defaults: UserDefaults = .standard) -> [RightSidebarMode] {
-        let canonical = RightSidebarMode.allCases.filter { $0 != .customSidebar }
+        let canonical = RightSidebarMode.allCases.filter { $0 != .customSidebar && $0 != .gitGraph }
         let stored = (defaults.stringArray(forKey: orderKey) ?? [])
             .compactMap(RightSidebarMode.init(rawValue:))
         var result: [RightSidebarMode] = []
@@ -47,7 +47,7 @@ enum RightSidebarTabPreferences {
     /// sidebar always has a mode to land on.
     @discardableResult
     static func setHidden(_ hidden: Bool, mode: RightSidebarMode, defaults: UserDefaults = .standard) -> Bool {
-        guard mode != .customSidebar else { return false }
+        guard mode != .customSidebar && mode != .gitGraph else { return false }
         var hiddenSet = hiddenModes(defaults: defaults)
         if hidden {
             guard hiddenSet.insert(mode).inserted else { return true }
@@ -71,7 +71,7 @@ enum RightSidebarTabPreferences {
     /// absent, except a revealed active one), so only that subset's slots are
     /// permuted.
     static func setDisplayedOrder(_ displayed: [RightSidebarMode], defaults: UserDefaults = .standard) {
-        var queue = displayed.filter { $0 != .customSidebar }
+        var queue = displayed.filter { $0 != .customSidebar && $0 != .gitGraph }
         let displayedSet = Set(queue)
         let currentOrder = orderedModes(defaults: defaults)
         var order = currentOrder
