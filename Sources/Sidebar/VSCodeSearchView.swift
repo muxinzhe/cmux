@@ -594,7 +594,7 @@ struct VSCodeSearchView: View {
                 .frame(width: 22, height: 22)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle())
         .disabled(isDisabled)
         .help(help)
     }
@@ -616,7 +616,7 @@ struct VSCodeSearchView: View {
                         .frame(width: 14, height: 26)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3))
                 .help(String(localized: "search.action.toggleReplace", defaultValue: "Toggle Replace"))
 
                 VStack(spacing: 5) {
@@ -708,7 +708,7 @@ struct VSCodeSearchView: View {
                                     .frame(width: 24, height: 24)
                                     .contentShape(Rectangle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(VSCodeIconButtonStyle())
                             .disabled(store.visibleMatchCount == 0)
                             .help(String(localized: "search.action.replaceAll", defaultValue: "Replace All"))
                         }
@@ -740,7 +740,7 @@ struct VSCodeSearchView: View {
                         .frame(width: 20, height: 14)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3))
                 .help(String(localized: "search.action.toggleDetails", defaultValue: "Toggle Search Details"))
             }
 
@@ -787,16 +787,9 @@ struct VSCodeSearchView: View {
                                 .cmuxFont(size: 11, weight: .medium)
                                 .foregroundStyle(store.useIgnoreFiles ? Color.accentColor : .secondary)
                                 .frame(width: 20, height: 18)
-                                .background(
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .fill(store.useIgnoreFiles ? Color.accentColor.opacity(0.18) : Color.clear)
-                                )
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 3)
-                                        .stroke(store.useIgnoreFiles ? Color.accentColor.opacity(0.65) : Color.clear, lineWidth: 1)
-                                )
+                                .contentShape(Rectangle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3, isActive: store.useIgnoreFiles))
                         .help(String(localized: "search.option.useIgnoreFiles", defaultValue: "Use Exclude Settings and Ignore Files"))
                     }
                     .padding(.leading, 7)
@@ -835,16 +828,9 @@ struct VSCodeSearchView: View {
                 .cmuxFont(size: 11, weight: isActive ? .semibold : .regular, design: .monospaced)
                 .foregroundStyle(isActive ? Color.accentColor : .secondary)
                 .frame(width: 21, height: 19)
-                .background(
-                    RoundedRectangle(cornerRadius: 3)
-                        .fill(isActive ? Color.accentColor.opacity(0.18) : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 3)
-                        .stroke(isActive ? Color.accentColor.opacity(0.65) : Color.clear, lineWidth: 1)
-                )
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3, isActive: isActive))
         .help(help)
     }
 
@@ -863,16 +849,9 @@ struct VSCodeSearchView: View {
                     .frame(width: 13, height: 1)
             }
             .frame(width: 21, height: 19)
-            .background(
-                RoundedRectangle(cornerRadius: 3)
-                    .fill(isActive ? Color.accentColor.opacity(0.18) : Color.clear)
-            )
-            .overlay(
-                RoundedRectangle(cornerRadius: 3)
-                    .stroke(isActive ? Color.accentColor.opacity(0.65) : Color.clear, lineWidth: 1)
-            )
+            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3, isActive: isActive))
         .help(help)
     }
 

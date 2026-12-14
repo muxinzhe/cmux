@@ -733,27 +733,34 @@ private final class PopupMenuActionRunner: NSObject {
 /// press feedback, and pointing-hand cursor.
 struct VSCodeIconButtonStyle: ButtonStyle {
     var cornerRadius: CGFloat = 4
+    var isActive: Bool = false
 
     func makeBody(configuration: Configuration) -> some View {
         VSCodeIconButtonBody(
             configuration: configuration,
-            cornerRadius: cornerRadius
+            cornerRadius: cornerRadius,
+            isActive: isActive
         )
     }
 
     private struct VSCodeIconButtonBody: View {
         let configuration: Configuration
         let cornerRadius: CGFloat
+        let isActive: Bool
         @State private var isHovered = false
         @State private var didPushCursor = false
         @Environment(\.isEnabled) private var isEnabled
 
         var body: some View {
             configuration.label
-                .opacity(isEnabled ? (isHovered || configuration.isPressed ? 1.0 : 0.80) : 0.38)
+                .opacity(isEnabled ? (isActive || isHovered || configuration.isPressed ? 1.0 : 0.80) : 0.38)
                 .background(
                     RoundedRectangle(cornerRadius: cornerRadius)
                         .fill(backgroundColor)
+                )
+                .overlay(
+                    RoundedRectangle(cornerRadius: cornerRadius)
+                        .stroke(borderColor, lineWidth: 1)
                 )
                 .scaleEffect(configuration.isPressed ? 0.94 : 1.0)
                 .animation(.easeOut(duration: 0.11), value: isHovered)
@@ -779,9 +786,22 @@ struct VSCodeIconButtonStyle: ButtonStyle {
 
         private var backgroundColor: Color {
             guard isEnabled else { return .clear }
-            if configuration.isPressed { return Color.primary.opacity(0.15) }
-            if isHovered { return Color.primary.opacity(0.09) }
+            if isActive {
+                if configuration.isPressed { return Color.accentColor.opacity(0.32) }
+                if isHovered { return Color.accentColor.opacity(0.24) }
+                return Color.accentColor.opacity(0.16)
+            }
+            if configuration.isPressed { return Color.primary.opacity(0.16) }
+            if isHovered { return Color.primary.opacity(0.10) }
             return .clear
+        }
+
+        private var borderColor: Color {
+            guard isEnabled else { return .clear }
+            if isActive {
+                return Color.accentColor.opacity(isHovered ? 0.78 : 0.50)
+            }
+            return isHovered ? Color.primary.opacity(0.10) : .clear
         }
     }
 }

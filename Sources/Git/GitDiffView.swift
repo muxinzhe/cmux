@@ -515,17 +515,9 @@ struct GitDiffView: View {
                 .cmuxFont(size: 11, weight: isActive ? .semibold : .regular)
                 .foregroundStyle(isActive ? Color.accentColor : .secondary)
                 .frame(width: 22, height: 22)
-                .background(
-                    RoundedRectangle(cornerRadius: 4)
-                        .fill(isActive ? Color.accentColor.opacity(0.16) : Color.clear)
-                )
-                .overlay(
-                    RoundedRectangle(cornerRadius: 4)
-                        .stroke(isActive ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1)
-                )
                 .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: isActive))
         .help(help)
     }
 
@@ -794,7 +786,7 @@ private struct GitDiffCollapsedRegionBanner: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .onHover { isHovering = $0 }
+        .modifier(VSCodePointingHandHoverModifier { isHovering = $0 })
         .help("Click to expand unchanged lines")
     }
 }
