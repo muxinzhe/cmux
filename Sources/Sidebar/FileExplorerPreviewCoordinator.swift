@@ -30,16 +30,14 @@ struct FileExplorerPreviewCoordinator {
             do {
                 guard isCurrent(), store.resourceContextID == context else { return }
 
-                // 1. Reuse already-open in-memory remote text panel first (zero disk I/O).
+                // 1. Reuse already-open in-memory remote text panel immediately (zero SSH latency).
+                // Users can click the Refresh button in the panel header to force a remote reload.
                 if let existingText = Self.findExistingInMemoryRemoteTextPanel(
                     path: path,
                     providerIdentity: providerIdentity,
                     workspace: workspace
                 ) {
                     workspace.focusPanel(existingText.id)
-                    if !existingText.isDirty {
-                        _ = existingText.loadTextContent(replacingDirtyContent: false)
-                    }
                     workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
                     return
                 }
@@ -55,24 +53,30 @@ struct FileExplorerPreviewCoordinator {
                 let initialMode = FilePreviewKindResolver.initialMode(for: URL(fileURLWithPath: path))
                 let isKnownMedia = initialMode == .pdf || initialMode == .image || initialMode == .media
 
-                // 4. Pre-flight remote `stat` size guard before transferring bytes.
-                let remoteSize = try? await remoteProvider.statFileSize(path: path)
-                guard isCurrent(), store.resourceContextID == context else { return }
-                let threshold = isKnownMedia ? Self.mediaSizeWarningThresholdBytes : Self.textSizeWarningThresholdBytes
-                if let remoteSize, remoteSize > threshold {
-                    let window = AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id)
-                    guard Self.confirmLargeFileTransfer(
-                        fileName: (path as NSString).lastPathComponent,
-                        byteCount: remoteSize,
-                        isText: !isKnownMedia,
-                        window: window
-                    ) else { return }
-                }
-
-                // 5. Text / code / unknown-extension files: load 100% into memory (no /var/folders temp file).
+                // 4. Text / code / unknown-extension files: single-round-trip guarded read
+                // (avoids paying two sequential SSH round-trips for stat + cat).
                 if !isKnownMedia {
-                    let data = try await remoteProvider.readFileData(path: path)
+                    let guarded = try await remoteProvider.readFileDataWithSizeGuard(
+                        path: path,
+                        maxBytes: Self.textSizeWarningThresholdBytes
+                    )
                     guard isCurrent(), store.resourceContextID == context else { return }
+
+                    let data: Data
+                    switch guarded {
+                    case .data(let bytes):
+                        data = bytes
+                    case .exceedsLimit(let remoteSize):
+                        let window = AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id)
+                        guard Self.confirmLargeFileTransfer(
+                            fileName: (path as NSString).lastPathComponent,
+                            byteCount: remoteSize,
+                            isText: true,
+                            window: window
+                        ) else { return }
+                        data = try await remoteProvider.readFileData(path: path)
+                        guard isCurrent(), store.resourceContextID == context else { return }
+                    }
 
                     if !Self.looksLikeBinaryData(data),
                        let decoded = Self.decodeText(from: data) {
@@ -117,7 +121,20 @@ struct FileExplorerPreviewCoordinator {
                     // Extensionless/unknown binary file: fall through to temp-cache QuickLook preview.
                 }
 
-                // 6. Media / PDF / image / binary QuickLook files: on-demand temp lease.
+                // 5. Media / PDF / image / binary QuickLook files: pre-flight size check then temp lease.
+                if isKnownMedia {
+                    let remoteSize = try? await remoteProvider.statFileSize(path: path)
+                    guard isCurrent(), store.resourceContextID == context else { return }
+                    if let remoteSize, remoteSize > Self.mediaSizeWarningThresholdBytes {
+                        let window = AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id)
+                        guard Self.confirmLargeFileTransfer(
+                            fileName: (path as NSString).lastPathComponent,
+                            byteCount: remoteSize,
+                            isText: false,
+                            window: window
+                        ) else { return }
+                    }
+                }
                 let lease = try await store.cloudPreviewCache.materialize(path: path, provider: remoteProvider)
                 guard isCurrent(), store.resourceContextID == context else { return }
                 if let panel = workspace.openFilePreviewSurfaces(inPane: pane, filePaths: [lease.url.path],

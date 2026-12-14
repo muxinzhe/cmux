@@ -162,7 +162,7 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
                 for: textView,
                 enabled: syntaxHighlighting,
                 defaultColor: themeForegroundColor,
-                force: contentChanged || becameVisible
+                force: contentChanged
             )
         } else {
             context.coordinator.cancelHighlight()
