@@ -79,11 +79,15 @@ struct GitCommandService: Sendable {
         arguments: [String],
         readOnly: Bool = true
     ) async throws -> GitCommandOutput {
+        // Disable git's octal escaping of non-ASCII (e.g. CJK) paths so every
+        // subcommand (status, show --numstat/--name-status, diff) emits raw UTF-8 paths.
+        let effectiveArguments = ["-c", "core.quotepath=false"] + arguments
+
         if let sshConnection {
             let envPrefix = readOnly
                 ? "env GIT_OPTIONAL_LOCKS=0 GIT_TERMINAL_PROMPT=0 LC_ALL=C"
                 : "env GIT_TERMINAL_PROMPT=0 LC_ALL=C"
-            let quotedArgs = arguments.map(Self.shellSingleQuote).joined(separator: " ")
+            let quotedArgs = effectiveArguments.map(Self.shellSingleQuote).joined(separator: " ")
             let remoteCommand = "cd \(Self.shellSingleQuote(directory)) && \(envPrefix) git \(quotedArgs)"
             return try await runRemoteShell(
                 connection: sshConnection,
@@ -94,7 +98,7 @@ struct GitCommandService: Sendable {
 
         return try await runProcess(
             executableURL: gitExecutableURL,
-            arguments: arguments,
+            arguments: effectiveArguments,
             currentDirectoryURL: URL(fileURLWithPath: directory),
             readOnly: readOnly,
             timeoutSeconds: readOnly ? 20 : 120
@@ -434,7 +438,7 @@ struct GitCommandService: Sendable {
             guard parts.count == 3 else { continue }
             let add = Int(parts[0])
             let del = Int(parts[1])
-            let rawPath = String(parts[2])
+            let rawPath = Self.unquoteGitPath(String(parts[2]))
             statsByPath[rawPath] = (add, del)
         }
 
@@ -447,11 +451,11 @@ struct GitCommandService: Sendable {
             let oldPath: String?
             let path: String
             if (statusChar == "R" || statusChar == "C"), parts.count >= 3 {
-                oldPath = parts[1]
-                path = parts[2]
+                oldPath = Self.unquoteGitPath(parts[1])
+                path = Self.unquoteGitPath(parts[2])
             } else {
                 oldPath = nil
-                path = parts[1]
+                path = Self.unquoteGitPath(parts[1])
             }
             let stat = statsByPath[path]
             files.append(GitCommitFileChange(
@@ -464,6 +468,47 @@ struct GitCommandService: Sendable {
         }
 
         return GitCommitDetail(commit: commit, files: files)
+    }
+
+    /// Defensively decodes C-style octal-escaped quoted git paths (e.g. `"docs/\345\276\256..."`)
+    /// into UTF-8 strings if git ever emits a quoted path.
+    private static func unquoteGitPath(_ raw: String) -> String {
+        guard raw.count >= 2, raw.first == "\"", raw.last == "\"" else { return raw }
+        let inner = Array(raw.dropFirst().dropLast().utf8)
+        var bytes: [UInt8] = []
+        bytes.reserveCapacity(inner.count)
+        var i = 0
+        while i < inner.count {
+            if inner[i] == 0x5C, i + 1 < inner.count { // '\\'
+                let next = inner[i + 1]
+                if next >= 0x30 && next <= 0x37, i + 3 < inner.count {
+                    let b1 = inner[i + 1] - 0x30
+                    let b2 = inner[i + 2] - 0x30
+                    let b3 = inner[i + 3] - 0x30
+                    if b2 <= 7, b3 <= 7 {
+                        let val = Int(b1) * 64 + Int(b2) * 8 + Int(b3)
+                        if val <= 255 {
+                            bytes.append(UInt8(val))
+                            i += 4
+                            continue
+                        }
+                    }
+                }
+                switch next {
+                case 0x6E: bytes.append(0x0A) // \n
+                case 0x72: bytes.append(0x0D) // \r
+                case 0x74: bytes.append(0x09) // \t
+                case 0x5C: bytes.append(0x5C) // \\
+                case 0x22: bytes.append(0x22) // \"
+                default: bytes.append(next)
+                }
+                i += 2
+            } else {
+                bytes.append(inner[i])
+                i += 1
+            }
+        }
+        return String(decoding: bytes, as: UTF8.self)
     }
 
     // MARK: - Diff Loading
