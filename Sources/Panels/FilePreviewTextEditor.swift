@@ -97,6 +97,7 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
                 defaultColor: themeForegroundColor,
                 force: true
             )
+            (panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded()
         }
         return scrollView
     }
@@ -167,6 +168,9 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
             context.coordinator.cancelHighlight()
         }
         Self.refreshChrome(on: scrollView, textView: textView)
+        if isVisibleInUI {
+            (panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded()
+        }
     }
 
     static func applyTheme(
@@ -706,6 +710,103 @@ extension FilePreviewPanel {
     func attachTextView(_ textView: NSTextView) {
         self.textView = textView
         focusCoordinator.register(root: textView, primaryResponder: textView, intent: .textEditor)
+        FilePreviewLineRevealCoordinator.shared.register(self)
+        consumePendingLineRevealIfNeeded()
+    }
+
+    func consumePendingLineRevealIfNeeded() {
+        guard previewMode == .text,
+              let textView,
+              !textView.string.isEmpty else { return }
+        guard let request = FilePreviewLineRevealCoordinator.shared.consume(for: filePath) else {
+            return
+        }
+        revealLineInTextView(
+            textView,
+            line: request.line,
+            column: request.column,
+            matchLength: request.length
+        )
+    }
+
+    private func revealLineInTextView(
+        _ textView: NSTextView,
+        line targetLine: Int,
+        column targetColumn: Int,
+        matchLength: Int
+    ) {
+        let nsText = textView.string as NSString
+        let totalLength = nsText.length
+        guard totalLength > 0 else { return }
+
+        let clampedLine = max(1, targetLine)
+        var currentLine = 1
+        var lineStart = 0
+        while currentLine < clampedLine && lineStart < totalLength {
+            var lineEnd = 0
+            var contentsEnd = 0
+            nsText.getLineStart(&lineStart, end: &lineEnd, contentsEnd: &contentsEnd, for: NSRange(location: lineStart, length: 0))
+            if lineEnd <= lineStart { break }
+            lineStart = lineEnd
+            currentLine += 1
+        }
+
+        var lineStartOut = 0
+        var lineEndOut = 0
+        var contentsEndOut = 0
+        let safeProbe = min(lineStart, totalLength)
+        nsText.getLineStart(
+            &lineStartOut,
+            end: &lineEndOut,
+            contentsEnd: &contentsEndOut,
+            for: NSRange(location: safeProbe, length: 0)
+        )
+
+        let lineContentLen = max(0, contentsEndOut - lineStartOut)
+        let lineString = nsText.substring(with: NSRange(location: lineStartOut, length: lineContentLen))
+        let lineUTF8 = lineString.utf8
+        let byteOffset = min(max(0, targetColumn - 1), lineUTF8.count)
+        let utf8Index = lineUTF8.index(lineUTF8.startIndex, offsetBy: byteOffset)
+        let colOffset = lineString.utf16.distance(from: lineString.utf16.startIndex, to: utf8Index)
+        let selectionLocation = min(lineStartOut + colOffset, totalLength)
+        let selectionLength = min(max(0, matchLength), max(0, contentsEndOut - selectionLocation))
+        let targetRange = NSRange(location: selectionLocation, length: selectionLength)
+
+        textView.setSelectedRange(targetRange)
+
+        // Ensure layout is computed up to the target range, then center vertically in the scroll view.
+        if let layoutManager = textView.layoutManager,
+           let textContainer = textView.textContainer,
+           let scrollView = textView.enclosingScrollView {
+            let glyphRange = layoutManager.glyphRange(forCharacterRange: targetRange, actualCharacterRange: nil)
+            layoutManager.ensureLayout(forGlyphRange: glyphRange)
+            var rect = layoutManager.boundingRect(forGlyphRange: glyphRange, in: textContainer)
+            rect.origin.x += textView.textContainerOrigin.x
+            rect.origin.y += textView.textContainerOrigin.y
+
+            let clipView = scrollView.contentView
+            let visibleHeight = clipView.bounds.height
+            let targetY = max(0, rect.midY - visibleHeight * 0.4)
+            let targetOrigin = NSPoint(x: 0, y: targetY)
+            let constrained = clipView.constrainBoundsRect(NSRect(origin: targetOrigin, size: clipView.bounds.size))
+            clipView.scroll(to: constrained.origin)
+            scrollView.reflectScrolledClipView(clipView)
+        } else {
+            textView.scrollRangeToVisible(targetRange)
+        }
+
+        // Flash macOS native find indicator on the matched range (or the whole line when length == 0)
+        let indicatorRange = targetRange.length > 0
+            ? targetRange
+            : NSRange(location: lineStartOut, length: lineContentLen)
+        if indicatorRange.length > 0 {
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, textView.window != nil else { return }
+                let len = (textView.string as NSString).length
+                guard indicatorRange.location + indicatorRange.length <= len else { return }
+                textView.showFindIndicator(for: indicatorRange)
+            }
+        }
     }
 
     @discardableResult
@@ -810,5 +911,55 @@ extension FilePreviewPanel {
         let sender = NSMenuItem()
         sender.tag = action.rawValue
         textView.performFindPanelAction(sender)
+    }
+}
+
+/// Coordinates pending line/column reveal requests between search results and
+/// live or newly created `FilePreviewPanel` text editors.
+@MainActor
+final class FilePreviewLineRevealCoordinator {
+    static let shared = FilePreviewLineRevealCoordinator()
+
+    struct Request {
+        let line: Int
+        let column: Int
+        let length: Int
+        let requestedAt: Date
+    }
+
+    private var pendingByPath: [String: Request] = [:]
+    private let panels = NSHashTable<FilePreviewPanel>.weakObjects()
+    private let expirationInterval: TimeInterval = 10
+
+    private init() {}
+
+    func register(_ panel: FilePreviewPanel) {
+        panels.add(panel)
+    }
+
+    func requestReveal(filePath: String, line: Int, column: Int = 1, length: Int = 0) {
+        let key = Self.canonicalPath(filePath)
+        pendingByPath[key] = Request(
+            line: max(1, line),
+            column: max(1, column),
+            length: max(0, length),
+            requestedAt: Date()
+        )
+        for panel in panels.allObjects where Self.canonicalPath(panel.filePath) == key {
+            panel.consumePendingLineRevealIfNeeded()
+        }
+    }
+
+    func consume(for filePath: String) -> Request? {
+        let key = Self.canonicalPath(filePath)
+        guard let request = pendingByPath.removeValue(forKey: key) else { return nil }
+        guard Date().timeIntervalSince(request.requestedAt) <= expirationInterval else {
+            return nil
+        }
+        return request
+    }
+
+    private static func canonicalPath(_ path: String) -> String {
+        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
     }
 }

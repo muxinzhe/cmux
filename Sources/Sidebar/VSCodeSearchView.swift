@@ -974,7 +974,16 @@ struct VSCodeSearchView: View {
                             result: result,
                             depth: depth,
                             replacePreview: store.showReplace ? store.replaceText : nil,
-                            onOpen: { onOpenFilePreview(result.path) },
+                            onOpen: {
+                                let matchLength = result.submatches.first.map { max(0, $0.utf16End - $0.utf16Start) } ?? 0
+                                FilePreviewLineRevealCoordinator.shared.requestReveal(
+                                    filePath: result.path,
+                                    line: result.lineNumber,
+                                    column: result.columnNumber,
+                                    length: matchLength
+                                )
+                                onOpenFilePreview(result.path)
+                            },
                             onReplace: { store.replaceSingle(result) },
                             onDismiss: { store.dismissMatch(result) }
                         )
