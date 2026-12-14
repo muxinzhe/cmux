@@ -1,5 +1,4 @@
 import AppKit
-import WebKit
 
 /// The clickable controls hint mode labels (``WindowHintController``): the
 /// window's accessibility tree, walked in process, keeps each shown element
@@ -17,8 +16,6 @@ enum WindowHintTargets {
         var rect: CGRect
         var role: String
         var title: String
-        /// A web page element: clicked inside its page, not with a window mouse event.
-        var page: WindowHintPageElement? = nil
 
         var center: NSPoint { NSPoint(x: rect.midX, y: rect.midY) }
     }
@@ -47,7 +44,7 @@ enum WindowHintTargets {
             guard visited.insert(ObjectIdentifier(next as AnyObject)).inserted else { continue }
             if let view = next as? NSView {
                 guard !view.isHiddenOrHasHiddenAncestor, view.alphaValue > 0.01 else { continue }
-                guard !(view is WKWebView), !(view is GhosttyNSView) else { continue }
+                guard !(view is GhosttyNSView) else { continue }
                 if let marker = view as? WindowHintRegion.MarkerView {
                     let rect = marker.convert(marker.bounds, to: nil).intersection(bounds)
                     let key = [rect.minX, rect.minY, rect.width, rect.height].map { Int($0.rounded()) }

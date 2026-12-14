@@ -82,24 +82,6 @@ enum GlobalSearchDocuments {
         )
     }
 
-    static func markdownDocument(for panel: MarkdownPanel, context: GlobalSearchPanelContext) -> SearchIndexDocument? {
-        let title = panel.displayTitle.trimmingCharacters(in: .whitespacesAndNewlines)
-        let text = cappedText([title, panel.filePath, panel.content].filter { !$0.isEmpty }.joined(separator: "\n"))
-        guard !text.isEmpty else { return nil }
-
-        return SearchIndexDocument(
-            id: SearchIndexDocument.panelStableID(panelID: context.panelID, kind: .markdown),
-            windowID: context.windowID,
-            workspaceID: context.workspaceID,
-            panelID: context.panelID,
-            kind: .markdown,
-            title: title,
-            location: panel.filePath,
-            anchor: panel.filePath,
-            text: text
-        )
-    }
-
     static func terminalDocument(for context: GlobalSearchPanelContext, text: String) -> SearchIndexDocument? {
         let capped = cappedText(text)
         guard !capped.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return nil }

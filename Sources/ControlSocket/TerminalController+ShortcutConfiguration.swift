@@ -1,5 +1,4 @@
 import AppKit
-import CmuxWebPreview
 
 #if DEBUG
 extension TerminalController {

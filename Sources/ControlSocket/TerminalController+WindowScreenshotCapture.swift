@@ -1,7 +1,6 @@
 import AppKit
 import Foundation
 import ScreenCaptureKit
-import WebKit
 
 #if DEBUG
 extension TerminalController {
@@ -279,75 +278,6 @@ extension TerminalController {
             )
         }
 
-        for webView in visibleDescendants(of: captureRoot, as: WKWebView.self) {
-            guard !Task.isCancelled else { return nil }
-            guard let clipRect = WindowAppKitCapture.visibleRect(
-                of: webView,
-                through: captureRoot
-            ) else {
-                continue
-            }
-            let remainingBudget =
-                captureDeadline - ProcessInfo.processInfo.systemUptime
-            guard remainingBudget > 0 else { break }
-            do {
-                let image: NSImage = try await withCheckedThrowingContinuation { continuation in
-                    webView.takeSnapshot(with: nil) { image, error in
-                        if let error {
-                            continuation.resume(throwing: error)
-                        } else if let image {
-                            continuation.resume(returning: image)
-                        } else {
-                            continuation.resume(throwing: NSError(domain: "cmux.screenshot", code: -1))
-                        }
-                    }
-                }
-                guard !Task.isCancelled else { return nil }
-                var proposedRect = NSRect(origin: .zero, size: image.size)
-                guard let cgImage = image.cgImage(
-                    forProposedRect: &proposedRect,
-                    context: nil,
-                    hints: nil
-                ) else {
-                    continue
-                }
-                let rect = webView.convert(webView.bounds, to: captureRoot)
-                guard !rect.isEmpty else { continue }
-                let alpha = effectiveAlpha(of: webView, through: captureRoot)
-                guard alpha > 0 else { continue }
-                guard let zOrder = hierarchyZOrder(of: webView, through: captureRoot) else {
-                    continue
-                }
-                overlays.append(WindowScreenshotOverlay(
-                    image: cgImage,
-                    rect: rect,
-                    clipRect: clipRect,
-                    alpha: alpha,
-                    zOrder: zOrder
-                ))
-                for overlayView in WindowAppKitCapture.ownedNativeOverlayCandidates(
-                    inside: webView
-                ) {
-                    appendNativeOverlay(
-                        overlayView,
-                        through: captureRoot,
-                        capturedViews: &capturedOccludingViews,
-                        to: &overlays
-                    )
-                }
-                appendNativeOccluderOverlays(
-                    above: webView,
-                    through: captureRoot,
-                    overlapping: rect,
-                    capturedViews: &capturedOccludingViews,
-                    to: &overlays
-                )
-            } catch is CancellationError {
-                return nil
-            } catch {
-                continue
-            }
-        }
 
         guard !Task.isCancelled else { return nil }
         guard let graphicsContext = NSGraphicsContext(bitmapImageRep: bitmap) else {

@@ -184,17 +184,10 @@ extension AppDelegate {
 
         if let panelID = hit.panelID, workspace.panels[panelID] != nil {
             tabManager.focusSurface(tabId: workspace.id, surfaceId: panelID)
-            if let markdownPanel = workspace.markdownPanel(for: panelID) {
-                applyMarkdownInlineSearch(query: query, hit: hit, to: markdownPanel)
-            } else if hit.kind == .terminal, let terminalPanel = workspace.terminalPanel(for: panelID) {
+            if hit.kind == .terminal, let terminalPanel = workspace.terminalPanel(for: panelID) {
                 applyTerminalInlineSearch(query: query, hit: hit, to: terminalPanel)
             }
         }
-    }
-
-    private func applyMarkdownInlineSearch(query: String, hit: SearchIndexHit, to panel: MarkdownPanel) {
-        guard let needle = GlobalSearchInlineSearch.needle(for: query, hit: hit) else { return }
-        panel.applySearchNeedle(needle)
     }
 
     /// Opens the surface find bar on the needle, the same entry point Cmd+F

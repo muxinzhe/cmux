@@ -32,20 +32,7 @@ final class GlobalSearchPanelCaptureManager {
     }
 
     func refreshPanelContent(for context: GlobalSearchPanelContext, index: SearchIndex) async {
-        if let markdownPanel = context.panel as? MarkdownPanel {
-            if markdownPanel.isFileUnavailable {
-                cancelMarkdownCapture(forPanelID: context.panelID)
-                await purgeMarkdownDocument(forPanelID: context.panelID, index: index)
-            } else if let document = GlobalSearchDocuments.markdownDocument(for: markdownPanel, context: context) {
-                do {
-                    try await index.upsert(document)
-                } catch {
-#if DEBUG
-                    cmuxDebugLog("globalSearch.markdown.upsert failed panel=\(context.panelID.uuidString.prefix(5)) error=\(error.localizedDescription)")
-#endif
-                }
-            }
-        } else if context.panel.panelType == .terminal {
+        if context.panel.panelType == .terminal {
             await refreshTerminalContent(for: context, index: index)
         }
     }
@@ -83,84 +70,6 @@ final class GlobalSearchPanelCaptureManager {
 
     /// Drops transcript readers for sessions no panel indexes anymore.
     func pruneAgentSessionReaders() async {}
-
-    func captureMarkdownPanel(_ panel: MarkdownPanel) {
-        let panelID = panel.id
-        guard !panel.isFileUnavailable else {
-            cancelMarkdownCapture(forPanelID: panelID)
-            let taskID = UUID()
-            markdownCaptureTaskIDs[panelID] = taskID
-            let task = Task { @MainActor [weak self] in
-                guard let self else { return }
-                defer {
-                    if self.markdownCaptureTaskIDs[panelID] == taskID {
-                        self.markdownCaptureTasks[panelID] = nil
-                        self.markdownCaptureTaskIDs[panelID] = nil
-                    }
-                }
-
-                guard !Task.isCancelled,
-                      self.markdownCaptureTaskIDs[panelID] == taskID,
-                      let index = await self.indexProvider() else {
-                    return
-                }
-
-                await self.purgeMarkdownDocument(forPanelID: panelID, index: index)
-            }
-            markdownCaptureTasks[panelID] = task
-            return
-        }
-
-        cancelPanelPurge(panelID)
-        let taskID = UUID()
-        cancelMarkdownCapture(forPanelID: panelID)
-        markdownCaptureTaskIDs[panelID] = taskID
-
-        let timer = makeDebounceTimer(milliseconds: markdownCaptureDebounceMilliseconds) { [weak self, weak panel] in
-            Task { @MainActor [weak self, weak panel] in
-                guard let self,
-                      self.markdownCaptureTaskIDs[panelID] == taskID else {
-                    return
-                }
-                self.markdownCaptureTimers[panelID]?.cancel()
-                self.markdownCaptureTimers[panelID] = nil
-
-                let task = Task { @MainActor [weak self, weak panel] in
-                    guard let self else { return }
-                    defer {
-                        if self.markdownCaptureTaskIDs[panelID] == taskID {
-                            self.markdownCaptureTasks[panelID] = nil
-                            self.markdownCaptureTaskIDs[panelID] = nil
-                        }
-                    }
-
-                    guard !Task.isCancelled,
-                          self.markdownCaptureTaskIDs[panelID] == taskID,
-                          let panel,
-                          let context = AppDelegate.shared?.globalSearchContext(
-                              forPanelID: panel.id,
-                              preferredWorkspaceID: panel.workspaceId
-                          ),
-                          let document = GlobalSearchDocuments.markdownDocument(for: panel, context: context),
-                          let index = await self.indexProvider() else {
-                        return
-                    }
-
-                    do {
-                        try await index.upsert(document)
-                    } catch {
-                        guard !Task.isCancelled else { return }
-#if DEBUG
-                        cmuxDebugLog("globalSearch.markdown.capture failed panel=\(panelID.uuidString.prefix(5)) error=\(error.localizedDescription)")
-#endif
-                    }
-                }
-                self.markdownCaptureTasks[panelID] = task
-            }
-        }
-        markdownCaptureTimers[panelID] = timer
-        timer.resume()
-    }
 
     func cancelCaptures(forPanelID panelID: UUID) {
         cancelMarkdownCapture(forPanelID: panelID)

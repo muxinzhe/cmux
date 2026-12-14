@@ -4,7 +4,6 @@ import AVKit
 import Foundation
 import PDFKit
 import Quartz
-import WebKit
 
 /// Holds the permission-free AppKit fallback for one window screenshot.
 struct WindowAppKitCapture: Sendable {
@@ -35,7 +34,6 @@ struct WindowAppKitCapture: Sendable {
     @MainActor
     static func containsSystemCompositorContent(in view: NSView) -> Bool {
         if view is GhosttyNSView ||
-            view is WKWebView ||
             view is AVPlayerView ||
             view is QLPreviewView ||
             view is PDFView {

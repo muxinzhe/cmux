@@ -1,5 +1,4 @@
 import AppKit
-import CmuxWebPreview
 import CmuxTerminal
 
 extension NSEvent {
@@ -95,20 +94,15 @@ extension NSWindow {
         guard event.cmuxIsUndoRedoCommandEquivalent else { return false }
 
         let terminalView = firstResponder.cmuxTerminalKeyEquivalentOwningGhosttyView()
-        let webView = firstResponder.flatMap { cmuxOwningUndoableWebView(for: $0) }
         return cmuxRouteUndoRedoCommandEquivalentAwayFromAppKit(
             event,
-            terminalView: terminalView,
-            webView: webView,
-            webKitKeyDownReentry: false
+            terminalView: terminalView
         )
     }
 
     func cmuxRouteUndoRedoCommandEquivalentAwayFromAppKit(
         _ event: NSEvent,
-        terminalView: GhosttyNSView?,
-        webView: CmuxUndoableWebView?,
-        webKitKeyDownReentry: Bool
+        terminalView: GhosttyNSView?
     ) -> Bool {
         guard event.cmuxIsUndoRedoCommandEquivalent,
               !cmuxFirstResponderPreservesLocalUndoRedo else {
@@ -127,30 +121,6 @@ extension NSWindow {
 #endif
                 return true
             }
-            return true
-        }
-        if let webView {
-            if webKitKeyDownReentry {
-#if DEBUG
-                cmuxDebugLog("  -> undo/redo browser reentry suppressed before AppKit menu")
-#endif
-                return true
-            }
-            if webView.performKeyEquivalent(with: event) {
-#if DEBUG
-                cmuxDebugLog("  -> undo/redo routed to browser before AppKit menu")
-#endif
-                return true
-            }
-            if cmuxForceDispatchKeyDownOnce(event, to: webView, reason: "browser undo/redo") {
-#if DEBUG
-                cmuxDebugLog("  -> undo/redo keyDown fallback routed to browser")
-#endif
-                return true
-            }
-            // Do not fall through to AppKit Undo from generic browser focus:
-            // that is the stale NSUndoManager path this router avoids. Focused
-            // editable AppKit responders and Web Inspector are exempted above.
             return true
         }
         // No cmux surface owns an application-level undo operation here. Do

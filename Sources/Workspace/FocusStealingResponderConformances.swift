@@ -1,5 +1,4 @@
 import CmuxFoundation
-import WebKit
 
 // Marker conformances for the terminal-surface and browser view types so the command
 // palette focus-stealing classification (in CmuxCommandPaletteUI) can test
@@ -14,5 +13,3 @@ import WebKit
 extension GhosttyNSView: FocusStealingResponder {}
 
 extension GhosttySurfaceScrollView: FocusStealingResponder {}
-
-extension WKWebView: FocusStealingResponder {}

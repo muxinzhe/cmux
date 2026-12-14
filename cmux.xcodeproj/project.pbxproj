@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D1E2F3A4B5C6D7E8F9A0B1C3 /* SyntheticKeyEventFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* SyntheticKeyEventFactory.swift */; };
 		A11CE0040000000000000001 /* AboutLicenseContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0030000000000000001 /* AboutLicenseContent.swift */; };
 		A11CE0010000000000000001 /* AboutLicensesResourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0020000000000000001 /* AboutLicensesResourceTests.swift */; };
 		D0B102030000000000000001 /* AboutPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B103030000000000000001 /* AboutPanelView.swift */; };
@@ -482,8 +483,6 @@ A117FF000000000000000003 /* CmuxFeatureFlagSource.swift in Sources */ = {isa = P
 		C7A509000000000000000002 /* CmuxTopSnapshotScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A509000000000000000001 /* CmuxTopSnapshotScopeTests.swift */; };
 		EC81A214C9CD0AA8F1D5FDF4 /* CmuxTopTTYCollisionAttributionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DFD38A422E92A103776448E9 /* CmuxTopTTYCollisionAttributionTests.swift */; };
 		A11004000000000000000004 /* CmuxTopTTYOwnership.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11004000000000000000003 /* CmuxTopTTYOwnership.swift */; };
-		D7032A060000000000000001 /* CmuxWebPreview in Frameworks */ = {isa = PBXBuildFile; productRef = D7032A060000000000000002 /* CmuxWebPreview */; };
-		E3B7A30000000000000000C3 /* CmuxWebPreview in Frameworks */ = {isa = PBXBuildFile; productRef = E3B7A30000000000000000C2 /* CmuxWebPreview */; };
 		5E55200000000000000000B3 /* CmuxWindowing in Frameworks */ = {isa = PBXBuildFile; productRef = 5E55200000000000000000B2 /* CmuxWindowing */; };
 		730600040000000000000001 /* CmuxWindowing in Frameworks */ = {isa = PBXBuildFile; productRef = 5E55200000000000000000B2 /* CmuxWindowing */; };
 		C51A73000000000000000013 /* CmuxWorkerEntrypoint.swift in Sources */ = {isa = PBXBuildFile; fileRef = C51A73000000000000000014 /* CmuxWorkerEntrypoint.swift */; };
@@ -1010,29 +1009,8 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */ = {isa 
 		D15AB1ED000000000000A006 /* ManagedCapabilityPolicyGateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D15AB1ED000000000000A005 /* ManagedCapabilityPolicyGateTests.swift */; };
 		F05288349F2E48398A0E0252 /* ManagedPolicyEnforcementObserver.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */; };
 		7F0F188D278E44898F9A2E83 /* ManagedPolicySettingsImportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 46438523E2764A18B697CC4B /* ManagedPolicySettingsImportTests.swift */; };
-		A9D9000000000000000F0017 /* markdown-viewer in Resources */ = {isa = PBXBuildFile; fileRef = A9D9000000000000000F0016 /* markdown-viewer */; };
 		A17000010000000000000010 /* vscode-icons in Resources */ = {isa = PBXBuildFile; fileRef = A17000020000000000000010 /* vscode-icons */; };
-		D9154002D9154002D9154002 /* MarkdownCodespanRenderingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D9154001D9154001D9154001 /* MarkdownCodespanRenderingTests.swift */; };
-		A28B087F0000000000000003 /* MarkdownEditableFocusMessageHandler.swift in Sources */ = {isa = PBXBuildFile; fileRef = A28B087F0000000000000004 /* MarkdownEditableFocusMessageHandler.swift */; };
-		A5FD0002 /* MarkdownFindWebViewEvaluator.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FD0001 /* MarkdownFindWebViewEvaluator.swift */; };
-		76D7A68E97DE49F691614986 /* MarkdownSearchOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F32BF03E6194C89A0F49F42 /* MarkdownSearchOverlay.swift */; };
-		F5168A040000000000000001 /* MarkdownFontFamily.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A040000000000000002 /* MarkdownFontFamily.swift */; };
-		F5168A070000000000000001 /* MarkdownFontFamilyCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A070000000000000002 /* MarkdownFontFamilyCache.swift */; };
-		F5168A030000000000000001 /* MarkdownFontSizeSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A030000000000000002 /* MarkdownFontSizeSettings.swift */; };
-		D7470002D7470002D7470002 /* MarkdownLinkBoundaryRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7470001D7470001D7470001 /* MarkdownLinkBoundaryRegressionTests.swift */; };
-		F5168A050000000000000001 /* MarkdownMaxWidthSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A050000000000000002 /* MarkdownMaxWidthSettings.swift */; };
-		D6069002D6069002D6069002 /* MarkdownMermaidZoomTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D6069001D6069001D6069001 /* MarkdownMermaidZoomTests.swift */; };
-		FFC108C8FD07CF3A1C2470E7 /* MarkdownPanel+Focus.swift in Sources */ = {isa = PBXBuildFile; fileRef = 95528F9C36831CC37BC6C483 /* MarkdownPanel+Focus.swift */; };
-		A5001420 /* MarkdownPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001418 /* MarkdownPanel.swift */; };
-		A50014F2 /* MarkdownPanelFileLinkResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50014F0 /* MarkdownPanelFileLinkResolver.swift */; };
-		D3664002D3664002D3664002 /* MarkdownPanelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D3664001D3664001D3664001 /* MarkdownPanelTests.swift */; };
-		A5001421 /* MarkdownPanelView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001419 /* MarkdownPanelView.swift */; };
-		F5168A020000000000000001 /* MarkdownTypographyControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A020000000000000002 /* MarkdownTypographyControl.swift */; };
-		F5168A060000000000000001 /* MarkdownTypographyDefaults.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5168A060000000000000002 /* MarkdownTypographyDefaults.swift */; };
 		A5001290 /* MarkdownUI in Frameworks */ = {isa = PBXBuildFile; productRef = A5001291 /* MarkdownUI */; };
-		A50014F3 /* MarkdownViewerAssets.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50014F1 /* MarkdownViewerAssets.swift */; };
-		A50014F5 /* MarkdownWebRenderer.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50014F4 /* MarkdownWebRenderer.swift */; };
-		A50014F9 /* MarkdownWebSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = A50014F8 /* MarkdownWebSupport.swift */; };
 		A3D90D57F3307F93436E5048 /* MemoryPressureAggregateProcessSnapshotAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 86802D90B714FD7E0AA823E4 /* MemoryPressureAggregateProcessSnapshotAdapter.swift */; };
 		7490C0027490C0027490C002 /* MemoryPressureFootprintSampling.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7490D0027490D0027490D002 /* MemoryPressureFootprintSampling.swift */; };
 		7490C0037490C0037490C003 /* MemoryPressureFootprintThresholds.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7490D0037490D0037490D003 /* MemoryPressureFootprintThresholds.swift */; };
@@ -2113,8 +2091,6 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */ = {
 		A3340002A3340002A3340002 /* ViewerNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A3340001A3340001A3340001 /* ViewerNavigationTests.swift */; };
 C37800000000000000000001 /* VMSSHCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C37800000000000000000002 /* VMSSHCommandTests.swift */; };
 		249A593EF9615DF0C071986D /* VMSSHTransportFallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5C553AF2050E7E6D7CD62EC /* VMSSHTransportFallbackTests.swift */; };
-		A10020000000000000000019 /* WebSurfaceSelectionEvaluationOwner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1002000000000000000001A /* WebSurfaceSelectionEvaluationOwner.swift */; };
-		A10020000000000000000011 /* WebSurfaceSelectionReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10020000000000000000012 /* WebSurfaceSelectionReader.swift */; };
 		A500120C /* WindowAccessor.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001222 /* WindowAccessor.swift */; };
 		063BC42CEE257D6213A2E30C /* WindowAndDragTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BEE83F8394D90ACACD8E19DD /* WindowAndDragTests.swift */; };
 		A59170000000000000000001 /* WindowAppearanceSnapshotPaneBackgroundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A59170000000000000000002 /* WindowAppearanceSnapshotPaneBackgroundTests.swift */; };
@@ -2131,7 +2107,6 @@ C37800000000000000000001 /* VMSSHCommandTests.swift in Sources */ = {isa = PBXBu
 		B9000018A1B2C3D4E5F60719 /* WindowDragHandleView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B9000017A1B2C3D4E5F60719 /* WindowDragHandleView.swift */; };
 		AF370492BBFF7918B738E9E1 /* WindowHintController.swift in Sources */ = {isa = PBXBuildFile; fileRef = AEB222987FA07F7ED0BE8433 /* WindowHintController.swift */; };
 		B88277A91D09787DA45E8846 /* WindowHintKeys.swift in Sources */ = {isa = PBXBuildFile; fileRef = 18C089E5A67BF748266767AE /* WindowHintKeys.swift */; };
-		97576509DCEBA5D66B3285FF /* WindowHintPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7EC85F920AF6955D4B6E9FAB /* WindowHintPages.swift */; };
 		12F40B5A1553067C00C32CA2 /* WindowHintRegion.swift in Sources */ = {isa = PBXBuildFile; fileRef = F161E76F05A8BF5727D1CE9F /* WindowHintRegion.swift */; };
 		D03040B1DC5FDDA2068354D8 /* WindowHintTargets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7054279ABC4C344AC587B89D /* WindowHintTargets.swift */; };
 		D0B10024A1B2C3D4E5F60001 /* WindowInputRoutingContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0B10025A1B2C3D4E5F60001 /* WindowInputRoutingContext.swift */; };
@@ -2469,6 +2444,7 @@ A5FB120D /* Workspace+CustomLayout.swift in Sources */ = {isa = PBXBuildFile; fi
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D1E2F3A4B5C6D7E8F9A0B1C2 /* SyntheticKeyEventFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/SyntheticKeyEventFactory.swift; sourceTree = "<group>"; };
 		A11CE0030000000000000001 /* AboutLicenseContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AboutLicenseContent.swift; sourceTree = "<group>"; };
 		A11CE0020000000000000001 /* AboutLicensesResourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AboutLicensesResourceTests.swift"; path = "App/AboutLicensesResourceTests.swift"; sourceTree = "<group>"; };
 		D0B103030000000000000001 /* AboutPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/About/AboutPanelView.swift; sourceTree = "<group>"; };
@@ -3408,28 +3384,7 @@ D1F0A00500000000000000E2 /* MacPresenceDecisionCache.swift */ = {isa = PBXFileRe
 		D15AB1ED000000000000A005 /* ManagedCapabilityPolicyGateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManagedCapabilityPolicyGateTests.swift"; path = "App/ManagedCapabilityPolicyGateTests.swift"; sourceTree = "<group>"; };
 		CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ManagedPolicyEnforcementObserver.swift; sourceTree = "<group>"; };
 		46438523E2764A18B697CC4B /* ManagedPolicySettingsImportTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ManagedPolicySettingsImportTests.swift"; path = "Settings/ManagedPolicySettingsImportTests.swift"; sourceTree = "<group>"; };
-		A9D9000000000000000F0016 /* markdown-viewer */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = "markdown-viewer"; sourceTree = "<group>"; };
 		A17000020000000000000010 /* vscode-icons */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = folder; path = "vscode-icons"; sourceTree = "<group>"; };
-		D9154001D9154001D9154001 /* MarkdownCodespanRenderingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownCodespanRenderingTests.swift"; path = "Panels/MarkdownCodespanRenderingTests.swift"; sourceTree = "<group>"; };
-		A28B087F0000000000000004 /* MarkdownEditableFocusMessageHandler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownEditableFocusMessageHandler.swift; sourceTree = "<group>"; };
-		A5FD0001 /* MarkdownFindWebViewEvaluator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Find/MarkdownFindWebViewEvaluator.swift; sourceTree = "<group>"; };
-		9F32BF03E6194C89A0F49F42 /* MarkdownSearchOverlay.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Find/MarkdownSearchOverlay.swift; sourceTree = "<group>"; };
-		F5168A040000000000000002 /* MarkdownFontFamily.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownFontFamily.swift; sourceTree = "<group>"; };
-		F5168A070000000000000002 /* MarkdownFontFamilyCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownFontFamilyCache.swift; sourceTree = "<group>"; };
-		F5168A030000000000000002 /* MarkdownFontSizeSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownFontSizeSettings.swift; sourceTree = "<group>"; };
-		D7470001D7470001D7470001 /* MarkdownLinkBoundaryRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownLinkBoundaryRegressionTests.swift"; path = "Panels/MarkdownLinkBoundaryRegressionTests.swift"; sourceTree = "<group>"; };
-		F5168A050000000000000002 /* MarkdownMaxWidthSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownMaxWidthSettings.swift; sourceTree = "<group>"; };
-		D6069001D6069001D6069001 /* MarkdownMermaidZoomTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownMermaidZoomTests.swift"; path = "Panels/MarkdownMermaidZoomTests.swift"; sourceTree = "<group>"; };
-		95528F9C36831CC37BC6C483 /* MarkdownPanel+Focus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Panels/MarkdownPanel+Focus.swift"; sourceTree = "<group>"; };
-		A5001418 /* MarkdownPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownPanel.swift; sourceTree = "<group>"; };
-		A50014F0 /* MarkdownPanelFileLinkResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownPanelFileLinkResolver.swift; sourceTree = "<group>"; };
-		D3664001D3664001D3664001 /* MarkdownPanelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "MarkdownPanelTests.swift"; path = "Panels/MarkdownPanelTests.swift"; sourceTree = "<group>"; };
-		A5001419 /* MarkdownPanelView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownPanelView.swift; sourceTree = "<group>"; };
-		F5168A020000000000000002 /* MarkdownTypographyControl.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownTypographyControl.swift; sourceTree = "<group>"; };
-		F5168A060000000000000002 /* MarkdownTypographyDefaults.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownTypographyDefaults.swift; sourceTree = "<group>"; };
-		A50014F1 /* MarkdownViewerAssets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownViewerAssets.swift; sourceTree = "<group>"; };
-		A50014F4 /* MarkdownWebRenderer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownWebRenderer.swift; sourceTree = "<group>"; };
-		A50014F8 /* MarkdownWebSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/MarkdownWebSupport.swift; sourceTree = "<group>"; };
 		86802D90B714FD7E0AA823E4 /* MemoryPressureAggregateProcessSnapshotAdapter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MemoryPressureAggregateProcessSnapshotAdapter.swift; sourceTree = "<group>"; };
 		7490D0027490D0027490D002 /* MemoryPressureFootprintSampling.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MemoryPressureFootprintSampling.swift; sourceTree = "<group>"; };
 		7490D0037490D0037490D003 /* MemoryPressureFootprintThresholds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/MemoryPressureFootprintThresholds.swift; sourceTree = "<group>"; };
@@ -4498,8 +4453,6 @@ D7AB00000000000000000014 /* TabManager+DetachedWorkspace.swift */ = {isa = PBXFi
 		A3340001A3340001A3340001 /* ViewerNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ViewerNavigationTests.swift"; path = "App/ViewerNavigationTests.swift"; sourceTree = "<group>"; };
 C37800000000000000000002 /* VMSSHCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VMSSHCommandTests.swift"; path = "App/VMSSHCommandTests.swift"; sourceTree = "<group>"; };
 		F5C553AF2050E7E6D7CD62EC /* VMSSHTransportFallbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "VMSSHTransportFallbackTests.swift"; path = "App/VMSSHTransportFallbackTests.swift"; sourceTree = "<group>"; };
-		A1002000000000000000001A /* WebSurfaceSelectionEvaluationOwner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/WebSurfaceSelectionEvaluationOwner.swift; sourceTree = "<group>"; };
-		A10020000000000000000012 /* WebSurfaceSelectionReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/WebSurfaceSelectionReader.swift; sourceTree = "<group>"; };
 		A5001222 /* WindowAccessor.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Window/WindowAccessor.swift; sourceTree = "<group>"; };
 		BEE83F8394D90ACACD8E19DD /* WindowAndDragTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindowAndDragTests.swift"; path = "Window/WindowAndDragTests.swift"; sourceTree = "<group>"; };
 		A59170000000000000000002 /* WindowAppearanceSnapshotPaneBackgroundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WindowAppearanceSnapshotPaneBackgroundTests.swift"; path = "Settings/WindowAppearanceSnapshotPaneBackgroundTests.swift"; sourceTree = "<group>"; };
@@ -4516,7 +4469,6 @@ C37800000000000000000002 /* VMSSHCommandTests.swift */ = {isa = PBXFileReference
 		B9000017A1B2C3D4E5F60719 /* WindowDragHandleView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Window/WindowDragHandleView.swift; sourceTree = "<group>"; };
 		AEB222987FA07F7ED0BE8433 /* WindowHintController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHints/WindowHintController.swift; sourceTree = "<group>"; };
 		18C089E5A67BF748266767AE /* WindowHintKeys.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHints/WindowHintKeys.swift; sourceTree = "<group>"; };
-		7EC85F920AF6955D4B6E9FAB /* WindowHintPages.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHints/WindowHintPages.swift; sourceTree = "<group>"; };
 		F161E76F05A8BF5727D1CE9F /* WindowHintRegion.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHints/WindowHintRegion.swift; sourceTree = "<group>"; };
 		7054279ABC4C344AC587B89D /* WindowHintTargets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WindowHints/WindowHintTargets.swift; sourceTree = "<group>"; };
 		D0B10025A1B2C3D4E5F60001 /* WindowInputRoutingContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Window/WindowInputRoutingContext.swift; sourceTree = "<group>"; };
@@ -4778,7 +4730,6 @@ A5FB120E /* Workspace+CustomLayout.swift */ = {isa = PBXFileReference; lastKnown
 			buildActionMask = 2147483647;
 			files = (
 				C9A2B00000000000000000B3 /* CmuxAppKitSupportUI in Frameworks */,
-				E3B7A30000000000000000C3 /* CmuxWebPreview in Frameworks */,
 				5E55500000000000000000E3 /* CmuxCommandPalette in Frameworks */,
 				C750100000000000000000A3 /* CmuxControlSocket in Frameworks */,
 				CC0DE00000000000000000A3 /* CmuxCore in Frameworks */,
@@ -4846,7 +4797,6 @@ C79470010000000000000005 /* CmuxControlSocket in Frameworks */,
 			files = (
 				B057B0017E57B0017E57B001 /* Bonsplit in Frameworks */,
 				C9A2B00000000000000000C3 /* CmuxAppKitSupportUI in Frameworks */,
-				D7032A060000000000000001 /* CmuxWebPreview in Frameworks */,
 5E55500000000000000000E4 /* CmuxCommandPalette in Frameworks */,
 				A79840010000000000000003 /* CmuxControlSocket in Frameworks */,
 				CC0DE00000000000000000A4 /* CmuxCore in Frameworks */,
@@ -4935,7 +4885,6 @@ C79470010000000000000005 /* CmuxControlSocket in Frameworks */,
 				FEED0000000000000000F006 /* opencode-plugin.js */,
 				FEED0000000000000000F014 /* opencode-tui-plugin.js */,
 				9313CB72497F3EA572B409A8 /* cloud-agent-skill.md */,
-				A9D9000000000000000F0016 /* markdown-viewer */,
 				A17000020000000000000010 /* vscode-icons */,
 				A9E010000000000000000006 /* agent-session-react */,
 				A9E010000000000000000007 /* agent-session-solid */,
@@ -5987,6 +5936,7 @@ CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */,
 				F4350A130000000000000001 /* AppBundleIconPersistencePolicy.swift */,
 				D1320AA0D1320AA0D1320AA4 /* AppIconDockTilePlugin.swift */,
 A5001090 /* AppDelegate.swift */,
+D1E2F3A4B5C6D7E8F9A0B1C2 /* SyntheticKeyEventFactory.swift */,
 				2830130F95FE58F35F5220A8 /* AppDelegate+DisplayPlacement.swift */,
 D9E700000000000000000002 /* SessionSnapshotPersistenceWriter.swift */,
 				E7E300000000000000000002 /* SessionAutosaveCoordinator.swift */,
@@ -6122,8 +6072,6 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				A5001301 /* SurfaceSearchOverlay.swift */,
 				E62F3D413D19EEA3E96B1271 /* TerminalSearchNavigation.swift */,
 				C0DE53350000000000000002 /* TerminalSearchOverlayHostingView.swift */,
-				A5FD0001 /* MarkdownFindWebViewEvaluator.swift */,
-				9F32BF03E6194C89A0F49F42 /* MarkdownSearchOverlay.swift */,
 				3865B0013865B0013865B001 /* SearchIndex.swift */,
 				3865B0073865B0073865B007 /* GlobalSearchDocuments.swift */,
 				3865B0083865B0083865B008 /* GlobalSearchPanelCaptureManager.swift */,
@@ -6137,8 +6085,6 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				A10020000000000000000002 /* SurfaceSelectionLineRange.swift */,
 				A1002000000000000000000E /* SurfaceSelectionReadResult.swift */,
 				A1002000000000000000000C /* SurfaceSelectionSnapshot.swift */,
-				A10020000000000000000012 /* WebSurfaceSelectionReader.swift */,
-				A1002000000000000000001A /* WebSurfaceSelectionEvaluationOwner.swift */,
 				A85630010000000000000001 /* WorkspaceAttentionColor.swift */,
 				C54860060000000000000002 /* PanelStableSurfaceIdentity.swift */,
 				A5F0C0010000000000000001 /* WorkspaceAttentionFlashRingView.swift */,
@@ -6162,36 +6108,22 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				A9F100000000000000000006 /* CmuxRuntimeDebugCaptureConfiguration.swift */,
 				A9F10000000000000000001A /* CmuxRuntimeDebugCaptureSender.swift */,
 				A9F100000000000000000007 /* CmuxRuntimeDebugCaptureSequence.swift */,
-				A28B087F0000000000000004 /* MarkdownEditableFocusMessageHandler.swift */,
 				A28B087F0000000000000006 /* ViewerNavigationKeyRouter.swift */,
 				A9F100000000000000000017 /* OpenCodeEventStreamParser.swift */,
 				A9F100000000000000000018 /* OpenCodeEventTextAccumulator.swift */,
 				A9F100000000000000000019 /* OpenCodeProcessOutputDisposition.swift */,
 
-				A5001418 /* MarkdownPanel.swift */,
-				95528F9C36831CC37BC6C483 /* MarkdownPanel+Focus.swift */,
 				10200F1E0000000000000002 /* FileContentChangeCoordinator.swift */,
 				10200F1E0000000000000008 /* FileContentChangeCoordinator+Entry.swift */,
 				10200F1E000000000000000A /* FileContentObservationLifetime.swift */,
 				10200F1E0000000000000006 /* FileContentChangeObservingPanel.swift */,
 				CB29060C585943CD96C77929 /* NotificationsPanel.swift */,
-				A50014F0 /* MarkdownPanelFileLinkResolver.swift */,
-				F5168A030000000000000002 /* MarkdownFontSizeSettings.swift */,
-				F5168A040000000000000002 /* MarkdownFontFamily.swift */,
-				F5168A070000000000000002 /* MarkdownFontFamilyCache.swift */,
-				F5168A050000000000000002 /* MarkdownMaxWidthSettings.swift */,
 				F11E52270000000000005228 /* FilePreviewWordWrapSettings.swift */,
 				C01E00010000000000000002 /* FilePreviewEditorSettings.swift */,
 				C01E00020000000000000002 /* TokenTheme+AppKit.swift */,
 				C01E00040000000000000002 /* FilePreviewSyntaxStyler.swift */,
 				C01E00050000000000000002 /* FilePreviewLineNumberGutterView.swift */,
 				C01E00060000000000000002 /* FilePreviewEditorChromeOverlay.swift */,
-				F5168A060000000000000002 /* MarkdownTypographyDefaults.swift */,
-				F5168A020000000000000002 /* MarkdownTypographyControl.swift */,
-				A5001419 /* MarkdownPanelView.swift */,
-				A50014F4 /* MarkdownWebRenderer.swift */,
-				A50014F8 /* MarkdownWebSupport.swift */,
-				A50014F1 /* MarkdownViewerAssets.swift */,
 				C0DE86520000000000000010 /* FilePreviewFileState.swift */,
 				C0DE8652000000000000000C /* FilePreviewLatestLoadCoordinator.swift */,
 				C0DE8652000000000000000E /* FilePreviewLatestRequestState.swift */,
@@ -6484,7 +6416,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				8B0234EEA8094B05787B6141 /* TerminalFolderOpener.swift */,
 				A9BA974EDF5E16A75B25C387 /* TerminalLinkHoverFilter.swift */,
 				F161E76F05A8BF5727D1CE9F /* WindowHintRegion.swift */,
-				7EC85F920AF6955D4B6E9FAB /* WindowHintPages.swift */,
 				32EE1C28EF7A7BF6ADD44E45 /* ClickByHintPreview.swift */,
 				306581A539D0F3790629C8B0 /* WorkspaceMergeIntoMenu.swift */,
 				352D4A0BA53BF9B5B3480BE8 /* MainWindowHitTestMutationMonitor.swift */,
@@ -6945,10 +6876,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				4931A11B0000000000000001 /* HiddenRightSidebarContentMountingTests.swift */,
 				C0DEFB300000000000000002 /* FocusSurfaceBroadcasterTests.swift */,
 				A5001435A5001435A5001435 /* FilePreviewPDFThumbnailSidebarTests.swift */,
-				D9154001D9154001D9154001 /* MarkdownCodespanRenderingTests.swift */,
-				D7470001D7470001D7470001 /* MarkdownLinkBoundaryRegressionTests.swift */,
-				D6069001D6069001D6069001 /* MarkdownMermaidZoomTests.swift */,
-				D3664001D3664001D3664001 /* MarkdownPanelTests.swift */,
 				A3340001A3340001A3340001 /* ViewerNavigationTests.swift */,
 				8175A0010000000000000002 /* SidebarGitProcessCompositionTests.swift */,
 				C0DEFC100000000000000002 /* FilePreviewTextEditorTextKitTests.swift */,
@@ -7314,7 +7241,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				A5001051 /* Sources */,
 				A5001030 /* Frameworks */,
 				A5001102 /* Resources */,
-				D3664003D3664003D3664003 /* Compress Markdown Viewer Assets */,
 				C0DE47000000000000000003 /* Write Extension Point */,
 				D1320AA0D1320AA0D1320AA6 /* Copy Dock Tile Plugin */,
 				A5001020 /* Embed Frameworks */,
@@ -7344,7 +7270,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C617000000000000000000A2 /* CmuxGit */,
 				C5B6A10000000000000000A2 /* CmuxSidebarGit */,
 				E3B7A30000000000000000B2 /* CmuxSidebar */,
-				E3B7A30000000000000000C2 /* CmuxWebPreview */,
 				E3B7A30000000000000000D2 /* CmuxNotifications */,
 				E3B7A30000000000000000F2 /* CmuxPanes */,
 				E3B7A3000000000000000102 /* CmuxWorkspaces */,
@@ -7451,7 +7376,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				5E27010400000000000000A3 /* CmuxSettings */,
 				5E27010400000000000000A4 /* CmuxWorkspaces */,
 				C9A2B00000000000000000C2 /* CmuxAppKitSupportUI */,
-				D7032A060000000000000002 /* CmuxWebPreview */,
 				5E55500000000000000000E2 /* CmuxCommandPalette */,
 				5E55200000000000000000B2 /* CmuxWindowing */,
 				CC0DE00000000000000000A2 /* CmuxCore */,
@@ -7516,7 +7440,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C617000000000000000000A1 /* XCLocalSwiftPackageReference "CmuxGit" */,
 				C5B6A10000000000000000A1 /* XCLocalSwiftPackageReference "CmuxSidebarGit" */,
 				E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */,
-				E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */,
 				E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */,
 				E3B7A30000000000000000F1 /* XCLocalSwiftPackageReference "CmuxPanes" */,
 				E3B7A3000000000000000101 /* XCLocalSwiftPackageReference "CmuxWorkspaces" */,
@@ -7573,7 +7496,6 @@ A5FB1A11 /* XCLocalSwiftPackageReference "CmuxTextActions" */,
 				DA7A10CA710E000000000004 /* InfoPlist.xcstrings in Resources */,
 				A11CE0060000000000000001 /* LICENSE in Resources */,
 				DA7A10CA710E000000000003 /* Localizable.xcstrings in Resources */,
-				A9D9000000000000000F0017 /* markdown-viewer in Resources */,
 				A17000010000000000000010 /* vscode-icons in Resources */,
 				FEED0000000000000000F007 /* opencode-plugin.js in Resources */,
 				FEED0000000000000000F015 /* opencode-tui-plugin.js in Resources */,
@@ -7717,27 +7639,6 @@ A5FB1A11 /* XCLocalSwiftPackageReference "CmuxTextActions" */,
 			shellPath = /bin/sh;
 			shellScript = "set -euo pipefail\nBIN_DIR=\"${TARGET_BUILD_DIR}/${UNLOCALIZED_RESOURCES_FOLDER_PATH}/bin\"\nPROVIDERS=\"codex claude opencode pi\"\nfor provider in $PROVIDERS; do\n  if [ -e \"${SRCROOT}/Resources/bin/${provider}\" ]; then\n    echo \"error: provider executable must not be checked in at Resources/bin/${provider}\" >&2\n    exit 1\n  fi\n  if [ -e \"${BIN_DIR}/${provider}\" ]; then\n    rm -rf \"${BIN_DIR:?}/${provider}\"\n  fi\n  if [ -e \"${BIN_DIR}/${provider}\" ]; then\n    echo \"error: provider executable must not be bundled at ${BIN_DIR}/${provider}\" >&2\n    exit 1\n  fi\ndone\n";
 		};
-		D3664003D3664003D3664003 /* Compress Markdown Viewer Assets */ = {
-			isa = PBXShellScriptBuildPhase;
-			alwaysOutOfDate = 1;
-			buildActionMask = 2147483647;
-			files = (
-			);
-			inputFileListPaths = (
-			);
-			inputPaths = (
-				"$(SRCROOT)/scripts/compress-markdown-viewer-assets.sh",
-				"$(TARGET_BUILD_DIR)/$(UNLOCALIZED_RESOURCES_FOLDER_PATH)/markdown-viewer",
-			);
-			name = "Compress Markdown Viewer Assets";
-			outputFileListPaths = (
-			);
-			outputPaths = (
-			);
-			runOnlyForDeploymentPostprocessing = 0;
-			shellPath = /bin/sh;
-			shellScript = "\"${SRCROOT}/scripts/compress-markdown-viewer-assets.sh\"\n";
-		};
 		C12758000000000000000005 /* Build Plain Text Paste Worker */ = {
 			isa = PBXShellScriptBuildPhase;
 			alwaysOutOfDate = 1;
@@ -7877,6 +7778,7 @@ A10557010000000000000001 /* AppDelegate+TerminalConfigurationApply.swift in Sour
 				3A580AC7451A36A026508BE6 /* AppDelegate+WorkspaceMerge.swift in Sources */,
 				F87910180000000000000001 /* AppDelegate+WorkspaceTerminalFontSizeDebug.swift in Sources */,
 				A5001093 /* AppDelegate.swift in Sources */,
+				D1E2F3A4B5C6D7E8F9A0B1C3 /* SyntheticKeyEventFactory.swift in Sources */,
 				D37777040000000000000001 /* AppDelegateSettingsPresentation.swift in Sources */,
 				A11EAB000000000000000000 /* AppearanceSettings.swift in Sources */,
 				C97160000000000000000001 /* AppHostProcessReceipt.swift in Sources */,
@@ -8315,22 +8217,6 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */,
 				2F0C06000000000000000002 /* MainWindowVisibilityController.swift in Sources */,
 				730600030000000000000002 /* MainWindowZoomIntent.swift in Sources */,
 				F05288349F2E48398A0E0252 /* ManagedPolicyEnforcementObserver.swift in Sources */,
-				A28B087F0000000000000003 /* MarkdownEditableFocusMessageHandler.swift in Sources */,
-				A5FD0002 /* MarkdownFindWebViewEvaluator.swift in Sources */,
-				76D7A68E97DE49F691614986 /* MarkdownSearchOverlay.swift in Sources */,
-				F5168A040000000000000001 /* MarkdownFontFamily.swift in Sources */,
-				F5168A070000000000000001 /* MarkdownFontFamilyCache.swift in Sources */,
-				F5168A030000000000000001 /* MarkdownFontSizeSettings.swift in Sources */,
-				F5168A050000000000000001 /* MarkdownMaxWidthSettings.swift in Sources */,
-				FFC108C8FD07CF3A1C2470E7 /* MarkdownPanel+Focus.swift in Sources */,
-				A5001420 /* MarkdownPanel.swift in Sources */,
-				A50014F2 /* MarkdownPanelFileLinkResolver.swift in Sources */,
-				A5001421 /* MarkdownPanelView.swift in Sources */,
-				F5168A020000000000000001 /* MarkdownTypographyControl.swift in Sources */,
-				F5168A060000000000000001 /* MarkdownTypographyDefaults.swift in Sources */,
-				A50014F3 /* MarkdownViewerAssets.swift in Sources */,
-				A50014F5 /* MarkdownWebRenderer.swift in Sources */,
-					A50014F9 /* MarkdownWebSupport.swift in Sources */,
 				A3D90D57F3307F93436E5048 /* MemoryPressureAggregateProcessSnapshotAdapter.swift in Sources */,
 				7490C0027490C0027490C002 /* MemoryPressureFootprintSampling.swift in Sources */,
 				7490C0037490C0037490C003 /* MemoryPressureFootprintThresholds.swift in Sources */,
@@ -9074,8 +8960,6 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */,
 				F7216001000000000000001 /* VerticalTabsSidebar+EmptyAreasAndFooter.swift in Sources */,
 				C9A57209C9A57209C9A57209 /* VerticalTabsSidebar+WorkspaceGroups.swift in Sources */,
 				A28B087F0000000000000005 /* ViewerNavigationKeyRouter.swift in Sources */,
-A10020000000000000000019 /* WebSurfaceSelectionEvaluationOwner.swift in Sources */,
-				A10020000000000000000011 /* WebSurfaceSelectionReader.swift in Sources */,
 				A500120C /* WindowAccessor.swift in Sources */,
 				9065A0020000000000000001 /* WindowAppKitCapture.swift in Sources */,
 				A5001900A1B2C3D4E5F60718 /* WindowBackgroundComposition.swift in Sources */,
@@ -9086,7 +8970,6 @@ A10020000000000000000019 /* WebSurfaceSelectionEvaluationOwner.swift in Sources 
 				B9000018A1B2C3D4E5F60719 /* WindowDragHandleView.swift in Sources */,
 				AF370492BBFF7918B738E9E1 /* WindowHintController.swift in Sources */,
 				B88277A91D09787DA45E8846 /* WindowHintKeys.swift in Sources */,
-				97576509DCEBA5D66B3285FF /* WindowHintPages.swift in Sources */,
 				12F40B5A1553067C00C32CA2 /* WindowHintRegion.swift in Sources */,
 				D03040B1DC5FDDA2068354D8 /* WindowHintTargets.swift in Sources */,
 				D0B10024A1B2C3D4E5F60001 /* WindowInputRoutingContext.swift in Sources */,
@@ -9725,10 +9608,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				730600000000000000000001 /* MainWindowVisibleFrameFitCoreTests.swift in Sources */,
 				D15AB1ED000000000000A006 /* ManagedCapabilityPolicyGateTests.swift in Sources */,
 				7F0F188D278E44898F9A2E83 /* ManagedPolicySettingsImportTests.swift in Sources */,
-				D9154002D9154002D9154002 /* MarkdownCodespanRenderingTests.swift in Sources */,
-				D7470002D7470002D7470002 /* MarkdownLinkBoundaryRegressionTests.swift in Sources */,
-				D6069002D6069002D6069002 /* MarkdownMermaidZoomTests.swift in Sources */,
-				D3664002D3664002D3664002 /* MarkdownPanelTests.swift in Sources */,
 					7490A0017490A0017490A001 /* MemoryPressureMonitorTests.swift in Sources */,
 				606500010000000000000001 /* MenuBarOnlyActivationPolicyTests.swift in Sources */,
 					C0DE70520000000000000002 /* MenuBarProfilingLauncherTests.swift in Sources */,
@@ -10577,10 +10456,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/macOS/CmuxSidebar;
 		};
-		E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxWebPreview;
-		};
 		E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/macOS/CmuxNotifications;
@@ -10728,16 +10603,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 			isa = XCSwiftPackageProductDependency;
 			package = E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */;
 			productName = CmuxSidebar;
-		};
-		E3B7A30000000000000000C2 /* CmuxWebPreview */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */;
-			productName = CmuxWebPreview;
-		};
-		D7032A060000000000000002 /* CmuxWebPreview */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = E3B7A30000000000000000C1 /* XCLocalSwiftPackageReference "CmuxWebPreview" */;
-			productName = CmuxWebPreview;
 		};
 		E3B7A30000000000000000D2 /* CmuxNotifications */ = {
 			isa = XCSwiftPackageProductDependency;

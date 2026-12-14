@@ -49,19 +49,7 @@ final class WindowHintController {
         }
         guard let content = window.contentView else { return false }
         let targets = WindowHintTargets.collect(in: content)
-        let root = content.superview ?? content
-        let pages = WindowHintPages.webViews(in: root)
-        guard !pages.isEmpty else { return show(targets, in: window) }
-        let clip = root.convert(root.bounds, to: nil)
-        let task = Task { [weak self, weak window] in
-            let found = await WindowHintPages.targets(of: pages, clip: clip)
-            guard !Task.isCancelled, let self, let window, let waiting = self.pending else { return }
-            self.pending = nil
-            guard self.show(Array((targets + found).prefix(WindowHintTargets.limit)), in: window) else { return }
-            for event in waiting.keys where self.session != nil { _ = self.interceptKeyDown(event, in: waiting.window) }
-        }
-        pending = Pending(task: task, window: window)
-        return true
+        return show(targets, in: window)
     }
 
     private func show(_ targets: [WindowHintTargets.Target], in window: NSWindow) -> Bool {
@@ -120,11 +108,7 @@ final class WindowHintController {
             let hint = current.hints[index]
             cancel()
             let menu = event.modifierFlags.contains(.shift)
-            if let page = hint.target.page {
-                page.click(menu: menu)
-            } else {
-                Self.click(at: hint.target.center, in: home, menu: menu)
-            }
+            Self.click(at: hint.target.center, in: home, menu: menu)
         }
         return true
     }

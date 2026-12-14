@@ -65,19 +65,8 @@ struct PanelContentView: View {
             } else {
                 TerminalPanelUnavailableView(appearance: appearance)
             }
-        case .browser:
+        case .browser, .markdown:
             EmptyView()
-        case .markdown:
-            if let markdownPanel = panel as? MarkdownPanel {
-                MarkdownPanelView(
-                    panel: markdownPanel,
-                    isFocused: isFocused,
-                    isVisibleInUI: isVisibleInUI,
-                    portalPriority: portalPriority,
-                    appearance: appearance,
-                    onRequestPanelFocus: onRequestPanelFocus
-                )
-            }
         case .filePreview:
             if let filePreviewPanel = panel as? FilePreviewPanel {
                 FilePreviewPanelView(

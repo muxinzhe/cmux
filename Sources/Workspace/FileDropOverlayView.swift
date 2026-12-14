@@ -1,7 +1,6 @@
 import AppKit
 import Bonsplit
 import Foundation
-import WebKit
 
 /// Transparent NSView installed on the window's theme frame (above the NSHostingView) to
 /// handle file/URL drags from Finder. Nested NSHostingController layers (created by bonsplit's
@@ -20,18 +19,11 @@ final class FileDropOverlayView: NSView {
     private var isForwardingMouseEvent = false
     private var forwardedMouseDragTargets:
         [ForwardedMouseDragButton: ForwardedMouseDragTarget] = [:]
-    /// The WKWebView currently receiving forwarded drag events, so we can
-    /// synthesize draggingExited/draggingEntered as the cursor moves.
-    weak var activeDragWebView: WKWebView?
-    /// The WKWebView that accepted prepareForDragOperation so conclude can be
-    /// delivered to the same browser target after the drop completes.
-    weak var preparedDragWebView: WKWebView?
     /// Pane drop target currently receiving delegated file drag events.
     weak var activePaneDropTarget: (any FileDropPaneTarget)?
     /// Pane drop target that accepted prepareForDragOperation.
     weak var preparedPaneDropTarget: (any FileDropPaneTarget)?
     var didPerformDragAsText = false
-    weak var performedTextDragWebView: WKWebView?
     weak var performedTextPaneDropTarget: (any FileDropPaneTarget)?
     let hintPresentation = FileDropHintPresentation()
     var hintBadgeView: FileDropHintBadgeView { hintPresentation.badge }
@@ -290,10 +282,8 @@ final class FileDropOverlayView: NSView {
 
     override func draggingExited(_ sender: (any NSDraggingInfo)?) {
         hintPresentation.dismiss()
-        preparedDragWebView = nil
         preparedPaneDropTarget = nil
         didPerformDragAsText = false
-        performedTextDragWebView = nil
         performedTextPaneDropTarget = nil
         exitActiveDragTargets(sender)
     }
@@ -303,10 +293,6 @@ final class FileDropOverlayView: NSView {
     }
 
     private func exitActiveDragTargets(_ sender: (any NSDraggingInfo)?) {
-        if let prev = activeDragWebView {
-            prev.draggingExited(sender)
-            activeDragWebView = nil
-        }
         if let prev = activePaneDropTarget {
             prev.fileDropDraggingExited(sender)
             activePaneDropTarget = nil
@@ -315,13 +301,8 @@ final class FileDropOverlayView: NSView {
 
     private func exitActiveDragTargets(
         _ sender: (any NSDraggingInfo)?,
-        exceptPaneDropTarget paneDropTarget: (any FileDropPaneTarget)?,
-        webView: WKWebView?
+        exceptPaneDropTarget paneDropTarget: (any FileDropPaneTarget)?
     ) {
-        if let prev = activeDragWebView, prev !== webView {
-            prev.draggingExited(sender)
-            activeDragWebView = nil
-        }
         if let prev = activePaneDropTarget,
            !samePaneDropTarget(prev, paneDropTarget) {
             prev.fileDropDraggingExited(sender)
@@ -347,28 +328,20 @@ final class FileDropOverlayView: NSView {
         )
         if shouldRouteFileDropToTextDestination(sender) {
             let paneDropTarget = activePaneDropTarget ?? paneDropTargetForTextDrop(at: sender.draggingLocation)
-            let webView = paneDropTarget == nil ? (activeDragWebView ?? webViewUnderPoint(sender.draggingLocation)) : nil
-            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: webView)
+            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
             if let paneDropTarget {
-                preparedDragWebView = nil
                 let accepted = paneDropTarget.fileDropPrepareForDragOperation(sender)
                 preparedPaneDropTarget = accepted ? paneDropTarget : nil
                 return accepted
             }
             preparedPaneDropTarget = nil
-            if let webView {
-                let accepted = webView.prepareForDragOperation(sender)
-                preparedDragWebView = accepted ? webView : nil
-                return accepted
-            }
             return textDropDestinationKindUnderPoint(sender.draggingLocation) != nil
         }
         let paneDropTarget = shouldCapture
             ? (activePaneDropTarget ?? paneDropTargetUnderPoint(sender.draggingLocation))
             : nil
         let terminal = paneDropTarget == nil ? terminalUnderPoint(sender.draggingLocation) : nil
-        let webView = paneDropTarget == nil && terminal == nil ? webViewUnderPoint(sender.draggingLocation) : nil
-        let hasPaneTarget = paneDropTarget != nil || terminal != nil || webView != nil
+        let hasPaneTarget = paneDropTarget != nil || terminal != nil
 #if DEBUG
         logDragRouteDecision(
             phase: "prepare",
@@ -379,24 +352,17 @@ final class FileDropOverlayView: NSView {
         )
 #endif
         guard shouldCapture else {
-            preparedDragWebView = nil
             preparedPaneDropTarget = nil
             exitActiveDragTargets(sender)
             return false
         }
-        exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: webView)
+        exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
         if let paneDropTarget {
-            preparedDragWebView = nil
             let accepted = paneDropTarget.fileDropPrepareForDragOperation(sender)
             preparedPaneDropTarget = accepted ? paneDropTarget : nil
             return accepted
         }
         preparedPaneDropTarget = nil
-        if let webView {
-            let accepted = webView.prepareForDragOperation(sender)
-            preparedDragWebView = accepted ? webView : nil
-            return accepted
-        }
         return hasPaneTarget
     }
 
@@ -410,15 +376,10 @@ final class FileDropOverlayView: NSView {
         )
         if shouldRouteFileDropToTextDestination(sender) {
             didPerformDragAsText = false
-            performedTextDragWebView = nil
             performedTextPaneDropTarget = nil
             let paneDropTarget = preparedPaneDropTarget ?? activePaneDropTarget ?? paneDropTargetForTextDrop(at: sender.draggingLocation)
-            let webView = paneDropTarget == nil
-                ? (preparedDragWebView ?? activeDragWebView ?? webViewUnderPoint(sender.draggingLocation))
-                : nil
-            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: webView)
+            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
             if let paneDropTarget {
-                preparedDragWebView = nil
                 let handled = paneDropTarget.fileDropPerformDragOperation(sender)
                 if handled {
                     didPerformDragAsText = true
@@ -429,33 +390,17 @@ final class FileDropOverlayView: NSView {
                 }
                 return handled
             }
-            if let webView {
-                let handled = webView.performDragOperation(sender)
-                if !handled {
-                    preparedDragWebView = nil
-                    performedTextDragWebView = nil
-                    activeDragWebView = nil
-                } else {
-                    didPerformDragAsText = true
-                    performedTextDragWebView = webView
-                }
-                return handled
-            }
             let handled = performFileDropAsText(sender)
             didPerformDragAsText = handled
             return handled
         }
         didPerformDragAsText = false
-        performedTextDragWebView = nil
         performedTextPaneDropTarget = nil
         let paneDropTarget = shouldCapture
             ? (preparedPaneDropTarget ?? activePaneDropTarget ?? paneDropTargetUnderPoint(sender.draggingLocation))
             : nil
         let terminal = paneDropTarget == nil ? terminalUnderPoint(sender.draggingLocation) : nil
-        let webView = paneDropTarget == nil && terminal == nil
-            ? (preparedDragWebView ?? activeDragWebView ?? webViewUnderPoint(sender.draggingLocation))
-            : nil
-        let hasPaneTarget = paneDropTarget != nil || terminal != nil || webView != nil
+        let hasPaneTarget = paneDropTarget != nil || terminal != nil
 #if DEBUG
         logDragRouteDecision(
             phase: "perform",
@@ -466,14 +411,12 @@ final class FileDropOverlayView: NSView {
         )
 #endif
         guard shouldCapture else {
-            preparedDragWebView = nil
             preparedPaneDropTarget = nil
             exitActiveDragTargets(sender)
             return false
         }
-        exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: webView)
+        exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
         if let paneDropTarget {
-            preparedDragWebView = nil
             let handled = paneDropTarget.fileDropPerformDragOperation(sender)
             if !handled {
                 preparedPaneDropTarget = nil
@@ -482,15 +425,6 @@ final class FileDropOverlayView: NSView {
             return handled
         }
         preparedPaneDropTarget = nil
-        if let webView {
-            let handled = webView.performDragOperation(sender)
-            if !handled {
-                preparedDragWebView = nil
-                activeDragWebView = nil
-            }
-            return handled
-        }
-        activeDragWebView = nil
         guard let terminal else { return false }
         return terminal.performDragOperation(sender)
     }
@@ -498,22 +432,16 @@ final class FileDropOverlayView: NSView {
     override func concludeDragOperation(_ sender: (any NSDraggingInfo)?) {
         defer {
             hintPresentation.dismiss()
-            preparedDragWebView = nil
-            activeDragWebView = nil
             preparedPaneDropTarget = nil
             activePaneDropTarget = nil
             didPerformDragAsText = false
-            performedTextDragWebView = nil
             performedTextPaneDropTarget = nil
         }
         guard let sender else { return }
         if didPerformDragAsText {
             if let paneDropTarget = performedTextPaneDropTarget ?? preparedPaneDropTarget ?? activePaneDropTarget {
                 paneDropTarget.fileDropConcludeDragOperation(sender)
-                exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: nil)
-            } else if let webView = performedTextDragWebView {
-                webView.concludeDragOperation(sender)
-                exitActiveDragTargets(sender, exceptPaneDropTarget: nil, webView: webView)
+                exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
             } else {
                 exitActiveDragTargets(sender)
             }
@@ -527,12 +455,8 @@ final class FileDropOverlayView: NSView {
         }
         if let paneDropTarget = preparedPaneDropTarget ?? activePaneDropTarget {
             paneDropTarget.fileDropConcludeDragOperation(sender)
-            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget, webView: nil)
+            exitActiveDragTargets(sender, exceptPaneDropTarget: paneDropTarget)
             return
-        }
-        if let webView = preparedDragWebView ?? activeDragWebView {
-            webView.concludeDragOperation(sender)
-            exitActiveDragTargets(sender, exceptPaneDropTarget: nil, webView: webView)
         }
     }
 

@@ -2,7 +2,6 @@ import CmuxSettingsUI
 import AppKit
 import CmuxRemoteSession
 import CmuxCore
-import CmuxWebPreview
 import CmuxControlSocket
 import CmuxFoundation
 import CmuxPanes
@@ -15,7 +14,6 @@ import Carbon.HIToolbox
 import Foundation
 import os
 import Bonsplit
-import WebKit
 import CmuxSidebar
 import CmuxWorkspaces
 import CmuxNotifications

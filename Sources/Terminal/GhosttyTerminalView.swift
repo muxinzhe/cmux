@@ -13717,8 +13717,6 @@ final class GhosttySurfaceScrollView: NSView {
         var current: NSView? = view
         while let v = current {
             if v is NSHostingView<SurfaceSearchOverlayRoot> { return true }
-            let typeName = String(describing: type(of: v))
-            if typeName.contains("MarkdownSearchOverlay") { return true }
             current = v.superview
         }
         return false

@@ -958,9 +958,6 @@ final class FilePreviewLineRevealCoordinator {
         for panel in panels.allObjects where
             Self.canonicalPath(panel.filePath) == key ||
             Self.canonicalPath(panel.displayFilePath) == key {
-            if panel.isMarkdownPreviewMode {
-                panel.setMarkdownPreviewMode(false)
-            }
             panel.consumePendingLineRevealIfNeeded()
         }
     }

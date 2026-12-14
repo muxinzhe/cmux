@@ -1,7 +1,6 @@
 import CmuxSSHClipboardTrust
 import AppKit
 import CmuxAppKitSupportUI
-import CmuxWebPreview
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxControlSocket
@@ -18,7 +17,6 @@ import Bonsplit
 import CoreServices
 import CoreGraphics
 import UserNotifications
-import WebKit
 import Combine
 import ObjectiveC.runtime
 import Darwin
@@ -2764,12 +2762,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                         guard let filePreview = panel as? FilePreviewPanel else { return false }
                         return (filePreview.filePath as NSString).resolvingSymlinksInPath == canonicalOpenedPath
                     }
-                    let openedInMarkdownViewer = workspace.panels.values.contains { panel in
-                        guard let markdown = panel as? MarkdownPanel else { return false }
-                        return (markdown.filePath as NSString).resolvingSymlinksInPath == canonicalOpenedPath
-                    }
                     payload["lastCommandOpenedInFilePreview"] = openedInFilePreview ? "1" : "0"
-                    payload["lastCommandOpenedInMarkdownViewer"] = openedInMarkdownViewer ? "1" : "0"
+                    payload["lastCommandOpenedInMarkdownViewer"] = "0"
                     payload["lastCommandSucceeded"] = "1"
                 } else if let error = result["error"] as? String {
                     payload["lastCommandError"] = error
@@ -2806,8 +2800,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             case "report_state":
                 // What the clicks opened once deferred routing settled: cmux
                 // viewer panels and any URL the open-url path handed out.
-                payload["lastCommandMarkdownPaths"] = workspace.panels.values
-                    .compactMap { ($0 as? MarkdownPanel)?.filePath }
+                payload["lastCommandMarkdownPaths"] = [String]()
                 payload["lastCommandFilePreviewPaths"] = workspace.panels.values
                     .compactMap { ($0 as? FilePreviewPanel)?.filePath }
                 let capturePath = ProcessInfo.processInfo.environment["CMUX_UI_TEST_CAPTURE_OPEN_URL_PATH"]
@@ -13935,17 +13928,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 
         if matchConfiguredShortcut(event: event, action: .browserZoomReset) { return performBrowserOrTextPreviewZoomShortcut(event: event, action: .browserZoomReset) }
         if matchConfiguredShortcut(event: event, action: .toggleFileEditorWordWrap) { return shortcutFocusedSavingTextView(in: resolvedShortcutEventWindow(event))?.toggleFilePreviewWordWrap() ?? false }
-        if matchConfiguredShortcut(event: event, action: .markdownZoomIn) {
-            return shortcutEventMarkdownPanel(event)?.zoomIn() ?? false
-        }
-
-        if matchConfiguredShortcut(event: event, action: .markdownZoomOut) {
-            return shortcutEventMarkdownPanel(event)?.zoomOut() ?? false
-        }
-
-        if matchConfiguredShortcut(event: event, action: .markdownZoomReset) {
-            return shortcutEventMarkdownPanel(event)?.resetZoom() ?? false
-        }
+        if matchConfiguredShortcut(event: event, action: .markdownZoomIn) { return false }
+        if matchConfiguredShortcut(event: event, action: .markdownZoomOut) { return false }
+        if matchConfiguredShortcut(event: event, action: .markdownZoomReset) { return false }
 
         if matchConfiguredShortcut(event: event, action: .findInDirectory) {
             return focusFileSearchInActiveMainWindow(preferredWindow: resolvedShortcutEventWindow(event))
@@ -16514,7 +16499,6 @@ private extension NSWindow {
         // Non-Command keys go to Ghostty; Command keys go to the main menu.
         let firstResponderGhosttyView = self.firstResponder
             .cmuxTerminalKeyEquivalentOwningGhosttyView()
-        let firstResponderWebView: CmuxUndoableWebView? = nil
         let firstResponderIsPageContent = false
         let firstResponderHasMarkedText = shortcutResponderHasMarkedText(self.firstResponder)
         let firstResponderIsCommandPaletteFieldEditor = Self.cmuxCommandPaletteOwnsFieldEditor(
@@ -16550,7 +16534,6 @@ private extension NSWindow {
         if shouldBypassPrintableOptionText {
             if browserWebKitKeyDownReentry { return false }
             let textInputTarget: NSResponder? = firstResponderGhosttyView
-                ?? firstResponderWebView
                 ?? self.firstResponder
             if let textInputTarget, textInputTarget !== self {
                 if cmuxForceDispatchKeyDownOnce(event, to: textInputTarget, reason: "unmatched Option input") {
@@ -16563,7 +16546,7 @@ private extension NSWindow {
             }
             return false
         }
-        if cmuxRouteUndoRedoCommandEquivalentAwayFromAppKit(event, terminalView: firstResponderGhosttyView, webView: firstResponderWebView, webKitKeyDownReentry: browserWebKitKeyDownReentry) { return true }
+        if cmuxRouteUndoRedoCommandEquivalentAwayFromAppKit(event, terminalView: firstResponderGhosttyView) { return true }
         if let mode = AppDelegate.shared?.rightSidebarModeShortcut(for: event),
            AppDelegate.shared?.shouldRouteRightSidebarModeShortcut(in: self) == true {
             _ = AppDelegate.shared?.focusRightSidebarInActiveMainWindow(
@@ -16764,12 +16747,7 @@ private extension NSWindow {
             // Consume only our exact synchronous replay, preventing the alert beep
             // without swallowing a different event or redispatching into WebKit.
             if cmuxIsForceDispatchingKeyDown(event) { return true }
-            if browserWebKitKeyDownReentry { return false }
-            guard let target = firstResponderWebView else { return false }
             return false
-            // Forwarding keyDown can re-enter performKeyEquivalent in WebKit/AppKit internals.
-            // On re-entry, fall back to normal dispatch to avoid an infinite loop.
-            return cmux_performKeyEquivalent(with: event)
         }
 
         if AppDelegate.shared?.handleBrowserSurfaceKeyEquivalent(event) == true {

@@ -100,10 +100,7 @@ func cmuxRememberFindSelectionBeforePanelFocusMove(tabManager: TabManager?, wind
         return
     }
     guard let workspace = tabManager?.selectedWorkspace,
-          let focusedPanelId = workspace.focusedPanelId else { return }
-    let owner = (workspace.focusedTerminalInputTarget()?.panel.searchState as AnyObject?)
-        ?? (workspace.markdownPanel(for: focusedPanelId)?.searchState as AnyObject?)
-    guard let owner else { return }
+          let owner = workspace.focusedTerminalInputTarget()?.panel.searchState as AnyObject? else { return }
     cmuxStoreFindSelection(selection, for: owner)
 }
 

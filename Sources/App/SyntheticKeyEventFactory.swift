@@ -1,6 +1,6 @@
-public import AppKit
+import AppKit
 import CoreGraphics
-public import Foundation
+import Foundation
 
 /// AppKit key code, modifiers, and characters for one synthetic key event.
 public struct SyntheticKeySpecification {

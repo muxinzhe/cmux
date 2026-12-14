@@ -1,15 +1,13 @@
 import AppKit
 import CmuxSettings
 import CmuxTerminal
-import WebKit
 
 struct ShortcutEventFocusContext {
-    let markdownPanel: MarkdownPanel?
     /// The focused text file preview's editor owns the responder. Preview zoom
     /// and Canvas zoom routing use this narrow scope.
     let filePreviewTextEditorFocused: Bool
-    /// Any file editor owns the responder, including editors in the Dock and
-    /// Markdown text mode. File-editor actions such as word wrap use it.
+    /// Any file editor owns the responder, including editors in the Dock.
+    /// File-editor actions such as word wrap use it.
     let fileEditorFocused: Bool
     let simulatorFocused: Bool
     let simulatorTextEditorFocused: Bool
@@ -18,7 +16,6 @@ struct ShortcutEventFocusContext {
     let shortcutContext: ShortcutContext
 
     init(
-        markdownPanel: MarkdownPanel?,
         filePreviewTextEditorFocused: Bool,
         fileEditorFocused: Bool = false,
         simulatorFocused: Bool,
@@ -26,7 +23,6 @@ struct ShortcutEventFocusContext {
         rightSidebarFocused: Bool,
         shortcutContext: ShortcutContext
     ) {
-        self.markdownPanel = markdownPanel
         self.filePreviewTextEditorFocused = filePreviewTextEditorFocused
         self.fileEditorFocused = fileEditorFocused || filePreviewTextEditorFocused
         self.simulatorFocused = simulatorFocused
@@ -44,7 +40,7 @@ struct ShortcutEventFocusContext {
     var focusState: ShortcutFocusState {
         ShortcutFocusState(
             browser: false,
-            markdown: markdownPanel != nil,
+            markdown: false,
             sidebar: rightSidebarFocused,
             filePreviewTextEditor: filePreviewTextEditorFocused,
             simulator: simulatorFocused
@@ -92,10 +88,6 @@ struct ShortcutEventAlternateScreenCache {
 }
 
 extension AppDelegate {
-    func shortcutEventMarkdownPanel(_ event: NSEvent) -> MarkdownPanel? {
-        shortcutEventFocusContext(event).markdownPanel
-    }
-
     func shortcutEventFocusContext(_ event: NSEvent) -> ShortcutEventFocusContext {
         if let cache = shortcutEventFocusContextCache, cache.event === event {
             return cache.context
@@ -104,23 +96,19 @@ extension AppDelegate {
         let shortcutWindow = shortcutResolvedEventWindow(event) ?? NSApp.keyWindow ?? NSApp.mainWindow
         let simulatorFocused = false
         let simulatorTextEditorFocused = false
-        let markdownPanel = shortcutFocusedMarkdownPanel(in: shortcutWindow)
-        let fileEditorFocused = markdownPanel == nil
-            ? shortcutFocusedSavingTextView(in: shortcutWindow) != nil
-            : false
+        let fileEditorFocused = shortcutFocusedSavingTextView(in: shortcutWindow) != nil
         let filePreviewTextEditorFocused = fileEditorFocused
             && shortcutFocusedFilePreviewTextEditor(in: shortcutWindow)
         let rightSidebarFocused = !simulatorFocused
             && (shortcutWindow.map { shouldRouteRightSidebarModeShortcut(in: $0) } ?? false)
         let focusState = ShortcutFocusState(
             browser: false,
-            markdown: markdownPanel != nil,
+            markdown: false,
             sidebar: rightSidebarFocused,
             filePreviewTextEditor: filePreviewTextEditorFocused,
             simulator: simulatorFocused
         )
         let context = ShortcutEventFocusContext(
-            markdownPanel: markdownPanel,
             filePreviewTextEditorFocused: filePreviewTextEditorFocused,
             fileEditorFocused: fileEditorFocused,
             simulatorFocused: simulatorFocused,
@@ -172,19 +160,6 @@ extension AppDelegate {
         guard let window else { return nil }
         return mainWindowContexts[ObjectIdentifier(window)] ??
             mainWindowContexts.values.first(where: { $0.window === window })
-    }
-
-    private func shortcutFocusedMarkdownPanel(in window: NSWindow?) -> MarkdownPanel? {
-        // `focusedMarkdownPanel` is already gated to preview mode, where the
-        // rendered viewer responds to zoom (the raw text editor does not).
-        if let window {
-            guard let context = shortcutMainWindowContext(in: window) else {
-                return nil
-            }
-            return context.tabManager.focusedMarkdownPanel
-        }
-
-        return tabManager?.focusedMarkdownPanel
     }
 
     /// Matches only the focused text file preview's editor, the same scope as the
@@ -389,94 +364,5 @@ extension AppDelegate {
             }
         }
         return event.window
-    }
-
-    private func shortcutOwningWebView(for responder: NSResponder?) -> WKWebView? {
-        guard let responder else { return nil }
-        if let webView = responder as? WKWebView {
-            return webView
-        }
-
-        if let textView = responder as? NSTextView,
-           textView.isFieldEditor,
-           let ownerView = cmuxFieldEditorOwnerView(textView),
-           let webView = shortcutOwningWebView(for: ownerView) {
-            return webView
-        }
-
-        if let view = responder as? NSView,
-           let webView = shortcutOwningWebView(for: view) {
-            return webView
-        }
-
-        var current = responder.nextResponder
-        while let next = current {
-            if let webView = next as? WKWebView {
-                return webView
-            }
-            if let view = next as? NSView,
-               let webView = shortcutOwningWebView(for: view) {
-                return webView
-            }
-            current = next.nextResponder
-        }
-
-        return nil
-    }
-
-    private func shortcutOwningWebView(for view: NSView) -> WKWebView? {
-        if let webView = view as? WKWebView {
-            return webView
-        }
-
-        var current: NSView? = view.superview
-        while let candidate = current {
-            if let webView = candidate as? WKWebView {
-                return webView
-            }
-            if String(describing: type(of: candidate)).contains("WindowBrowserSlotView"),
-               let portalWebView = shortcutUniqueBrowserWebView(in: candidate) {
-                if view === portalWebView || view.isDescendant(of: portalWebView) {
-                    return portalWebView
-                }
-                if shortcutAllowsPortalSlotTextEntryFocus(view) {
-                    return nil
-                }
-                return portalWebView
-            }
-            current = candidate.superview
-        }
-
-        return nil
-    }
-
-    private func shortcutAllowsPortalSlotTextEntryFocus(_ view: NSView) -> Bool {
-        var current: NSView? = view
-        while let candidate = current {
-            if let textField = candidate as? NSTextField {
-                return textField.isEditable || textField.acceptsFirstResponder
-            }
-            if let textView = candidate as? NSTextView {
-                return textView.isEditable || textView.isSelectable || textView.isFieldEditor
-            }
-            current = candidate.superview
-        }
-        return false
-    }
-
-    private func shortcutUniqueBrowserWebView(in root: NSView) -> WKWebView? {
-        var stack: [NSView] = [root]
-        var found: WKWebView?
-        while let current = stack.popLast() {
-            if let webView = current as? WKWebView {
-                if found == nil {
-                    found = webView
-                } else if found !== webView {
-                    return nil
-                }
-            }
-            stack.append(contentsOf: current.subviews)
-        }
-        return found
     }
 }

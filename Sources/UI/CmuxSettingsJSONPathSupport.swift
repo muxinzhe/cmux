@@ -1,4 +1,3 @@
-import CmuxWebPreview
 import CmuxSettings
 import CmuxSidebar
 import CmuxSidebarGit

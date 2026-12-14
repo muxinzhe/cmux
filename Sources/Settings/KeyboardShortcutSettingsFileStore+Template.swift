@@ -1,4 +1,3 @@
-import CmuxWebPreview
 import CmuxFoundation
 import CmuxSettings
 import Foundation
@@ -244,9 +243,9 @@ extension CmuxSettingsFileStore {
             ],
             [
                 "markdown": [
-                    "fontSize": Int(MarkdownFontSizeSettings.defaultPointSize),
+                    "fontSize": SettingCatalog().markdown.fontSize.defaultValue,
                     "fontFamily": "",
-                    "maxWidth": Int(MarkdownMaxWidthSettings.defaultCSSPixels),
+                    "maxWidth": SettingCatalog().markdown.maxWidth.defaultValue,
                 ],
             ],
             [

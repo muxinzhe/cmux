@@ -138,8 +138,6 @@ extension TerminalController: ControlSystemContext {
     /// tell same-named files in different folders apart. Other panels have none.
     static func controlSurfaceFilePath(_ panel: any Panel) -> String? {
         switch panel {
-        case let markdown as MarkdownPanel:
-            return markdown.filePath
         case let preview as FilePreviewPanel:
             return preview.filePath
         default:

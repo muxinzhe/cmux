@@ -130,20 +130,18 @@ extension TerminalController: ControlProjectContext {
         if fontSizeInvalid {
             return .invalidFontSize
         }
-        let clampedFontSize = fontSize.map { MarkdownFontSizeSettings.clamp($0) }
 
-        let createdPanel = ws.newMarkdownSplit(
-            from: sourceSurfaceId,
-            orientation: orientation,
-            insertFirst: insertFirst,
-            filePath: filePath,
-            focus: v2FocusAllowed(requested: requestedFocus),
-            fontSize: clampedFontSize
-        )
-
-        guard let markdownPanelId = createdPanel?.id else {
+        guard let sourcePaneId = ws.paneId(forPanelId: sourceSurfaceId),
+              let createdPanel = ws.splitPaneWithFilePreview(
+                targetPane: sourcePaneId,
+                orientation: orientation,
+                insertFirst: insertFirst,
+                filePath: filePath
+              ) else {
             return .createFailed
         }
+
+        let markdownPanelId = createdPanel.id
 
         let targetPaneUUID = ws.paneId(forPanelId: markdownPanelId)?.id
         return .opened(ControlMarkdownOpenResolution.Created(

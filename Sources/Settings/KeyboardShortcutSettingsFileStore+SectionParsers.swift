@@ -497,12 +497,10 @@ extension CmuxSettingsFileStore {
         sourcePath: String,
         snapshot: inout ResolvedSettingsSnapshot
     ) {
-        // Accept numeric doubles (e.g. 15 or 15.0) and round to integer points,
-        // matching the integer `markdown.fontSize` catalog/UI representation.
+        let md = SettingCatalog().markdown
         if let value = jsonDouble(section["fontSize"]) {
-            if value >= MarkdownFontSizeSettings.minimumPointSize,
-               value <= MarkdownFontSizeSettings.maximumPointSize {
-                snapshot.managedUserDefaults[MarkdownFontSizeSettings.key] = .int(Int(value.rounded()))
+            if value >= 10, value <= 48 {
+                snapshot.managedUserDefaults[md.fontSize.userDefaultsKey] = .int(Int(value.rounded()))
             } else {
                 logInvalid("markdown.fontSize", sourcePath: sourcePath)
             }
@@ -511,15 +509,14 @@ extension CmuxSettingsFileStore {
         }
 
         if let value = jsonString(section["fontFamily"]) {
-            snapshot.managedUserDefaults[MarkdownFontFamily.key] = .string(MarkdownFontFamily.normalized(value))
+            snapshot.managedUserDefaults[md.fontFamily.userDefaultsKey] = .string(value.trimmingCharacters(in: .whitespacesAndNewlines))
         } else if section.keys.contains("fontFamily") {
             logInvalid("markdown.fontFamily", sourcePath: sourcePath)
         }
 
         if let value = jsonDouble(section["maxWidth"]) {
-            if value >= MarkdownMaxWidthSettings.minimumCSSPixels,
-               value <= MarkdownMaxWidthSettings.maximumCSSPixels {
-                snapshot.managedUserDefaults[MarkdownMaxWidthSettings.key] = .int(Int(value.rounded()))
+            if value >= 480, value <= 1600 {
+                snapshot.managedUserDefaults[md.maxWidth.userDefaultsKey] = .int(Int(value.rounded()))
             } else {
                 logInvalid("markdown.maxWidth", sourcePath: sourcePath)
             }

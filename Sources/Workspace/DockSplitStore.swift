@@ -2,7 +2,6 @@ import AppKit
 import Bonsplit
 import Combine
 import CmuxAppKitSupportUI
-import CmuxWebPreview
 import CmuxCore
 import CmuxFoundation
 import CmuxNotifications
@@ -12,7 +11,6 @@ import CmuxTerminalCore
 import CmuxWorkspaces
 import Observation
 import SwiftUI
-import WebKit
 
 @MainActor
 @Observable
@@ -584,8 +582,7 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         preloadInitialNavigationInBackground: Bool = false,
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
-        allowsExternalBrowserFallback: Bool = true,
-        websiteDataStore: WKWebsiteDataStore? = nil
+        allowsExternalBrowserFallback: Bool = true
     ) -> UUID? {
         guard !isRetired, kind != .browser else { return nil }
         ensureLoaded()
@@ -651,7 +648,6 @@ final class DockSplitStore: BonsplitDelegate, FilePreviewTabMetadataHost {
         transparentBackground: Bool = false,
         bypassRemoteProxy: Bool? = nil,
         allowsExternalBrowserFallback: Bool = true,
-        websiteDataStore: WKWebsiteDataStore? = nil,
         focus: Bool = true
     ) -> UUID? {
         guard !isRetired, kind != .browser else { return nil }

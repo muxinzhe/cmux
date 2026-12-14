@@ -5,7 +5,6 @@ import CmuxTerminalCore
 import SwiftUI
 import Foundation
 import Bonsplit
-import CmuxWebPreview
 import CmuxGit
 import CmuxNotifications
 import CmuxPanes
@@ -921,17 +920,8 @@ class TabManager: ObservableObject {
         return panel
     }
 
-    var focusedMarkdownPanel: MarkdownPanel? {
-        guard let tab = selectedWorkspace,
-              let panelId = tab.focusedPanelId,
-              let panel = tab.panels[panelId] as? MarkdownPanel,
-              panel.displayMode == .preview else { return nil }
-        return panel
-    }
-
     var isFindVisible: Bool {
         selectedTerminalPanel?.searchState != nil ||
-            focusedMarkdownPanel?.searchState != nil ||
             focusedTextFilePreviewPanel?.isTextFindBarVisible == true
     }
 
@@ -963,10 +953,6 @@ class TabManager: ObservableObject {
 #endif
             return handled
         }
-        if let markdownPanel = focusedMarkdownPanel {
-            markdownPanel.startFind()
-            return markdownPanel.searchState != nil
-        }
         guard let filePreviewPanel = focusedTextFilePreviewPanel else { return false }
         return filePreviewPanel.startFind()
     }
@@ -995,10 +981,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let markdownPanel = focusedMarkdownPanel {
-            markdownPanel.findNext()
-            return
-        }
         focusedTextFilePreviewPanel?.findNext()
     }
 
@@ -1008,10 +990,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let markdownPanel = focusedMarkdownPanel {
-            markdownPanel.findPrevious()
-            return
-        }
         focusedTextFilePreviewPanel?.findPrevious()
     }
 
@@ -1118,10 +1096,6 @@ class TabManager: ObservableObject {
             return
         }
 
-        if let markdownPanel = focusedMarkdownPanel {
-            markdownPanel.hideFind()
-            return
-        }
         focusedTextFilePreviewPanel?.hideFind()
     }
 
@@ -3758,19 +3732,13 @@ class TabManager: ObservableObject {
     func setFocusedBrowserFocusModeActive(_ active: Bool, reason: String) -> Bool { false }
 
     @discardableResult
-    func zoomInFocusedMarkdown() -> Bool {
-        focusedMarkdownPanel?.zoomIn() ?? false
-    }
+    func zoomInFocusedMarkdown() -> Bool { false }
 
     @discardableResult
-    func zoomOutFocusedMarkdown() -> Bool {
-        focusedMarkdownPanel?.zoomOut() ?? false
-    }
+    func zoomOutFocusedMarkdown() -> Bool { false }
 
     @discardableResult
-    func resetZoomFocusedMarkdown() -> Bool {
-        focusedMarkdownPanel?.resetZoom() ?? false
-    }
+    func resetZoomFocusedMarkdown() -> Bool { false }
 
     @discardableResult
     func toggleDeveloperToolsFocusedBrowser() -> Bool { false }

@@ -1,6 +1,5 @@
 import CmuxSurfaceCatalogModel
 import CoreGraphics
-import CmuxWebPreview
 import CmuxCore
 import CmuxFoundation
 import Foundation

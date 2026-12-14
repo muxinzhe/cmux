@@ -18,7 +18,6 @@ import Observation
 import SwiftUI
 import ObjectiveC
 import UniformTypeIdentifiers
-import WebKit
 
 var fileDropOverlayKey: UInt8 = 0
 private var commandPaletteWindowOverlayKey: UInt8 = 0
@@ -3595,8 +3594,7 @@ struct ContentView: View {
         if let terminalTarget = workspace.focusedTerminalInputTarget() {
             workspaceSwitchPortalSignalRouter.observe(
                 terminalHostedView: terminalTarget.panel.hostedView,
-                terminalSurface: terminalTarget.panel.surface,
-                browserWebView: nil
+                terminalSurface: terminalTarget.panel.surface
             )
             return
         }
@@ -3632,7 +3630,6 @@ struct ContentView: View {
                 terminalRendererPresented: surface.isRendererPresented,
                 terminalRenderedFrameSequence:
                     hostedView.surfaceView.renderedFrameSequence,
-                browserWebView: nil,
                 portalPresented: portalPresented,
                 interactionReady: interactionReady,
                 requiresInteraction:
@@ -3658,7 +3655,6 @@ struct ContentView: View {
             terminalView: nil,
             terminalRendererPresented: false,
             terminalRenderedFrameSequence: 0,
-            browserWebView: nil,
             portalPresented: true,
             interactionReady: true,
             requiresInteraction: false
@@ -6179,11 +6175,9 @@ struct ContentView: View {
             snapshot.setString(CommandPaletteContextKeys.panelName, panelDisplayName(workspace: workspace, panelId: panelId, fallback: panelContext.panel.displayTitle))
             snapshot.setBool(CommandPaletteContextKeys.panelIsBrowser, panelContext.panel.panelType == .browser)
             snapshot.setBool(CommandPaletteContextKeys.panelIsSimulator, panelContext.panel.panelType == .simulator)
-            // Markdown zoom only affects the rendered preview, so don't surface
-            // the zoom commands when the panel is in raw text-edit mode.
             snapshot.setBool(
                 CommandPaletteContextKeys.panelIsMarkdown,
-                (panelContext.panel as? MarkdownPanel)?.displayMode == .preview
+                false
             )
             snapshot.setBool(
                 CommandPaletteContextKeys.panelIsFilePreviewTextEditor,

@@ -12,11 +12,9 @@ import CmuxTerminal
 import CmuxTerminalCore
 import SwiftUI
 import AppKit
-import WebKit
 import CmuxFoundation
 import Bonsplit
 import CmuxSettings
-import CmuxWebPreview
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxSidebar
@@ -616,15 +614,8 @@ extension Workspace {
             filePreviewSnapshot = nil
             rightSidebarToolSnapshot = nil
             projectSnapshot = nil
-        case .browser:
+        case .browser, .markdown:
             return nil
-        case .markdown:
-            guard let markdownPanel = panel as? MarkdownPanel else { return nil }
-            terminalSnapshot = nil
-            markdownSnapshot = SessionMarkdownPanelSnapshot(filePath: markdownPanel.filePath)
-            filePreviewSnapshot = nil
-            rightSidebarToolSnapshot = nil
-            projectSnapshot = nil
         case .filePreview:
             guard let filePreviewPanel = panel as? FilePreviewPanel, filePreviewPanel.cloudPreviewLease == nil, filePreviewPanel.cloudPreviewRemotePath == nil else { return nil }
             terminalSnapshot = nil
@@ -1642,15 +1633,15 @@ extension Workspace {
             return nil
         case .markdown:
             guard let filePath = snapshot.markdown?.filePath,
-                  let markdownPanel = newMarkdownSurface(
+                  let filePreviewPanel = newFilePreviewSurface(
                     inPane: paneId,
                     filePath: filePath,
                     focus: false
                   ) else {
                 return nil
             }
-            applySessionPanelMetadata(snapshot, toPanelId: markdownPanel.id)
-            return markdownPanel.id
+            applySessionPanelMetadata(snapshot, toPanelId: filePreviewPanel.id)
+            return filePreviewPanel.id
         case .filePreview:
             guard let filePath = snapshot.filePreview?.filePath,
                   let filePreviewPanel = newFilePreviewSurface(
@@ -4089,35 +4080,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
     }
 
-    private func installMarkdownPanelSubscription(_ markdownPanel: MarkdownPanel) {
-        let subscription = Publishers.CombineLatest(
-            markdownPanel.$displayTitle.removeDuplicates(),
-            markdownPanel.$isDirty.removeDuplicates()
-        )
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak markdownPanel] newTitle, isDirty in
-                guard let self,
-                      let markdownPanel,
-                      let tabId = self.surfaceIdFromPanelId(markdownPanel.id) else { return }
-                guard let existing = self.bonsplitController.tab(tabId) else { return }
-
-                if self.panelTitles[markdownPanel.id] != newTitle {
-                    self.panelTitles[markdownPanel.id] = newTitle
-                }
-                let resolvedTitle = self.resolvedPanelTitle(panelId: markdownPanel.id, fallback: newTitle)
-                let titleUpdate: String? = existing.title == resolvedTitle ? nil : resolvedTitle
-                let dirtyUpdate: Bool? = existing.isDirty == isDirty ? nil : isDirty
-                guard titleUpdate != nil || dirtyUpdate != nil else { return }
-                self.bonsplitController.updateTab(
-                    tabId,
-                    title: titleUpdate,
-                    hasCustomTitle: self.panelCustomTitles[markdownPanel.id] != nil,
-                    isDirty: dirtyUpdate
-                )
-            }
-        panelSubscriptions[markdownPanel.id] = subscription
-    }
-
     func filePreviewTabId(forPanelId panelId: UUID) -> TabID? {
         surfaceIdFromPanelId(panelId)
     }
@@ -4143,10 +4105,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
 
     func terminalPanel(for panelId: UUID) -> TerminalPanel? {
         panels[panelId] as? TerminalPanel
-    }
-
-    func markdownPanel(for panelId: UUID) -> MarkdownPanel? {
-        panels[panelId] as? MarkdownPanel
     }
 
     func filePreviewPanel(for panelId: UUID) -> FilePreviewPanel? {
@@ -7982,168 +7940,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         return nil
     }
 
-    /// Open the markdown viewer for `filePath`, reusing an existing
-    /// `MarkdownPanel` in this workspace that already shows the same file.
-    /// Paths are compared after symlink resolution so `./README.md` and a
-    /// symlink pointing at the same file focus the same viewer.
-    /// Returns `nil` when no existing viewer matches and split creation
-    /// fails, so callers can fall back to the preferred editor / system opener.
-    @discardableResult
-    func openOrFocusMarkdownSplit(
-        from panelId: UUID,
-        filePath: String
-    ) -> MarkdownPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-        let canonical = (filePath as NSString).resolvingSymlinksInPath
-        for (existingId, panel) in panels {
-            guard let md = panel as? MarkdownPanel else { continue }
-            if (md.filePath as NSString).resolvingSymlinksInPath == canonical {
-                focusPanel(existingId)
-                return md
-            }
-        }
-
-        if let targetPane = preferredRightSideTargetPane(fromPanelId: panelId) {
-            return newMarkdownSurface(inPane: targetPane, filePath: filePath, focus: true)
-        }
-
-        return newMarkdownSplit(
-            from: panelId,
-            orientation: .horizontal,
-            insertFirst: false,
-            filePath: filePath,
-            focus: true
-        )
-    }
-
-    func newMarkdownSplit(
-        from panelId: UUID,
-        orientation: SplitOrientation,
-        insertFirst: Bool = false,
-        filePath: String,
-        focus: Bool = true,
-        fontSize: Double? = nil
-    ) -> MarkdownPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-        guard let sourceTabId = surfaceIdFromPanelId(panelId) else { return nil }
-        var sourcePaneId: PaneID?
-        for paneId in bonsplitController.allPaneIds {
-            let tabs = bonsplitController.tabs(inPane: paneId)
-            if tabs.contains(where: { $0.id == sourceTabId }) {
-                sourcePaneId = paneId
-                break
-            }
-        }
-
-        guard let paneId = sourcePaneId,
-              admitsSplitSpacePreflight(splitting: paneId, orientation: orientation) else { return nil }
-
-        let markdownPanel = MarkdownPanel(
-            workspaceId: id,
-            filePath: filePath,
-            fontSize: fontSize,
-            fileContentChangeCoordinator: fileContentChangeCoordinator
-        )
-        panels[markdownPanel.id] = markdownPanel
-        panelTitles[markdownPanel.id] = markdownPanel.displayTitle
-
-        let newTab = Bonsplit.Tab(
-            title: markdownPanel.displayTitle,
-            icon: markdownPanel.displayIcon,
-            kind: SurfaceKind.markdown.rawValue,
-            isDirty: markdownPanel.isDirty,
-            isLoading: false,
-            isPinned: false
-        )
-        bindSurface(newTab.id, toPanelId: markdownPanel.id)
-        let previousFocusedPanelId = focusedPanelId
-
-        isProgrammaticSplit = true
-        defer { isProgrammaticSplit = false }
-        guard let newPaneId = bonsplitController.splitPane(paneId, orientation: orientation, withTab: newTab, insertFirst: insertFirst) else {
-            markdownPanel.close()
-            removeSurfaceMapping(forSurfaceId: newTab.id)
-            panels.removeValue(forKey: markdownPanel.id)
-            panelTitles.removeValue(forKey: markdownPanel.id)
-            return nil
-        }
-        publishCmuxSplitCreated(newPaneId, sourcePaneId: paneId, orientation: orientation, surfaceId: markdownPanel.id, kind: "markdown", origin: "markdown_split", focused: focus)
-
-        let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView
-        if focus {
-            suppressReparentFocusUntilLayoutFollowUp(
-                previousHostedView,
-                reason: "workspace.markdownSplitReparent"
-            )
-            focusPanel(markdownPanel.id)
-        } else {
-            preserveFocusAfterNonFocusSplit(
-                preferredPanelId: previousFocusedPanelId,
-                splitPanelId: markdownPanel.id,
-                previousHostedView: previousHostedView
-            )
-        }
-
-        installMarkdownPanelSubscription(markdownPanel)
-        return markdownPanel
-    }
-
-    @discardableResult
-    func newMarkdownSurface(
-        inPane paneId: PaneID,
-        filePath: String,
-        focus: Bool? = nil,
-        targetIndex: Int? = nil
-    ) -> MarkdownPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-        let shouldFocusNewTab = focus ?? (bonsplitController.focusedPaneId == paneId)
-        let previousFocusedPanelId = focusedPanelId
-        let previousHostedView = focusedTerminalInputTarget()?.panel.hostedView
-
-        let markdownPanel = MarkdownPanel(
-            workspaceId: id,
-            filePath: filePath,
-            fileContentChangeCoordinator: fileContentChangeCoordinator
-        )
-        panels[markdownPanel.id] = markdownPanel
-        panelTitles[markdownPanel.id] = markdownPanel.displayTitle
-
-        guard let newTabId = bonsplitController.createTab(
-            title: markdownPanel.displayTitle,
-            icon: markdownPanel.displayIcon,
-            kind: SurfaceKind.markdown.rawValue,
-            isDirty: markdownPanel.isDirty,
-            isLoading: false,
-            isPinned: false,
-            inPane: paneId
-        ) else {
-            markdownPanel.close()
-            panels.removeValue(forKey: markdownPanel.id)
-            panelTitles.removeValue(forKey: markdownPanel.id)
-            return nil
-        }
-
-        bindSurface(newTabId, toPanelId: markdownPanel.id)
-        if let targetIndex {
-            _ = bonsplitController.reorderTab(newTabId, toIndex: targetIndex)
-        }
-        publishCmuxSurfaceCreated(markdownPanel.id, paneId: paneId, kind: "markdown", origin: "markdown_tab", focused: shouldFocusNewTab)
-        if shouldFocusNewTab {
-            bonsplitController.focusPane(paneId)
-            bonsplitController.selectTab(newTabId)
-            applyTabSelection(tabId: newTabId, inPane: paneId)
-        } else {
-            preserveFocusAfterNonFocusSplit(
-                preferredPanelId: previousFocusedPanelId,
-                splitPanelId: markdownPanel.id,
-                previousHostedView: previousHostedView
-            )
-        }
-
-        installMarkdownPanelSubscription(markdownPanel)
-        return markdownPanel
-    }
-
     @discardableResult
     func newProjectSurface(
         inPane paneId: PaneID,
@@ -8153,91 +7949,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     ) -> (any Panel)? {
         _ = (paneId, projectPath, focus, targetIndex)
         return nil
-    }
-
-    @discardableResult
-    func openOrFocusMarkdownSurface(
-        inPane paneId: PaneID,
-        filePath: String,
-        focus: Bool = true,
-        duplicateWhenFocused: Bool = false
-    ) -> MarkdownPanel? {
-        guard !isRetiredFromOwningTabManager else { return nil }
-        let canonical = (filePath as NSString).resolvingSymlinksInPath
-        let matches = panels.compactMap { existingId, panel -> (UUID, MarkdownPanel)? in
-            guard let markdownPanel = panel as? MarkdownPanel,
-                  (markdownPanel.filePath as NSString).resolvingSymlinksInPath == canonical else {
-                return nil
-            }
-            return (existingId, markdownPanel)
-        }
-        if let (focusedId, focusedMatch) = matches.first(where: { $0.0 == focusedPanelId }) {
-            // Reveal on the first activation; an activation while the panel is
-            // already front-most asks for another occurrence (editor + preview
-            // pairs of one file), so interactive entrypoints opt in via
-            // `duplicateWhenFocused` while socket/CLI opens stay idempotent.
-            guard duplicateWhenFocused, focus else {
-                if focus {
-                    focusPanel(focusedId)
-                }
-                return focusedMatch
-            }
-        } else if let (existingId, existingMatch) = matches.first {
-            if focus {
-                focusPanel(existingId)
-            }
-            return existingMatch
-        }
-
-        return newMarkdownSurface(inPane: paneId, filePath: filePath, focus: focus)
-    }
-
-    @discardableResult
-    func splitPaneWithMarkdown(
-        targetPane paneId: PaneID,
-        orientation: SplitOrientation,
-        insertFirst: Bool,
-        filePath: String
-    ) -> MarkdownPanel? {
-        guard !isRetiredFromOwningTabManager,
-              admitsSplitSpacePreflight(splitting: paneId, orientation: orientation) else { return nil }
-        let markdownPanel = MarkdownPanel(
-            workspaceId: id,
-            filePath: filePath,
-            fileContentChangeCoordinator: fileContentChangeCoordinator
-        )
-        panels[markdownPanel.id] = markdownPanel
-        panelTitles[markdownPanel.id] = markdownPanel.displayTitle
-
-        let newTab = Bonsplit.Tab(
-            title: markdownPanel.displayTitle,
-            icon: markdownPanel.displayIcon,
-            kind: SurfaceKind.markdown.rawValue,
-            isDirty: markdownPanel.isDirty,
-            isLoading: false,
-            isPinned: false
-        )
-        bindSurface(newTab.id, toPanelId: markdownPanel.id)
-
-        isProgrammaticSplit = true
-        defer { isProgrammaticSplit = false }
-        guard bonsplitController.splitPane(
-            paneId,
-            orientation: orientation,
-            withTab: newTab,
-            insertFirst: insertFirst
-        ) != nil else {
-            markdownPanel.close()
-            panels.removeValue(forKey: markdownPanel.id)
-            panelTitles.removeValue(forKey: markdownPanel.id)
-            removeSurfaceMapping(forSurfaceId: newTab.id)
-            return nil
-        }
-
-        bonsplitController.selectTab(newTab.id)
-        focusPanel(markdownPanel.id)
-        installMarkdownPanelSubscription(markdownPanel)
-        return markdownPanel
     }
 
     @discardableResult
@@ -9197,15 +8908,6 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             }
         }
         adoptDetachedAgentRuntimeState(detached.agentRuntime)
-        if let markdownPanel = detached.panel as? MarkdownPanel {
-            markdownPanel.updateWorkspaceId(
-                id,
-                fileContentChangeCoordinator: fileContentChangeCoordinator
-            )
-            if panelSubscriptions[markdownPanel.id] == nil {
-                installMarkdownPanelSubscription(markdownPanel)
-            }
-        }
         if let filePreviewPanel = detached.panel as? FilePreviewPanel {
             filePreviewPanel.bindTabMetadata(to: self)
         }

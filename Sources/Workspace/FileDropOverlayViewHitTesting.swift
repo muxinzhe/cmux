@@ -1,7 +1,6 @@
 import AppKit
 import Bonsplit
 import Foundation
-import WebKit
 
 extension FileDropOverlayView {
     func updateDragTarget(_ sender: any NSDraggingInfo, phase: String) -> NSDragOperation {
@@ -27,26 +26,8 @@ extension FileDropOverlayView {
                 activePaneDropTarget = nil
             }
             if let paneDropTarget {
-                if let prev = activeDragWebView {
-                    prev.draggingExited(sender)
-                    activeDragWebView = nil
-                }
                 activePaneDropTarget = paneDropTarget
                 return paneDropTarget.fileDropDraggingEntered(sender)
-            }
-            if let webView = webViewUnderPoint(loc) {
-                if activeDragWebView !== webView {
-                    if let prev = activeDragWebView {
-                        prev.draggingExited(sender)
-                    }
-                    activeDragWebView = webView
-                    return webView.draggingEntered(sender)
-                }
-                return webView.draggingUpdated(sender)
-            }
-            if let prev = activeDragWebView {
-                prev.draggingExited(sender)
-                activeDragWebView = nil
             }
             return textDropDestinationKindUnderPoint(loc) == nil
                 ? []
@@ -54,14 +35,7 @@ extension FileDropOverlayView {
         }
 
         let paneDropTarget = shouldCapture ? paneDropTargetUnderPoint(loc) : nil
-        let webView = shouldCapture && paneDropTarget == nil ? webViewUnderPoint(loc) : nil
 
-        if let prev = activeDragWebView {
-            if prev !== webView {
-                prev.draggingExited(sender)
-                activeDragWebView = nil
-            }
-        }
         if let prev = activePaneDropTarget,
            !fileDropPaneTargetsAreIdentical(prev, paneDropTarget) {
             prev.fileDropDraggingExited(sender)
@@ -74,14 +48,6 @@ extension FileDropOverlayView {
                 return paneDropTarget.fileDropDraggingEntered(sender)
             }
             return paneDropTarget.fileDropDraggingUpdated(sender)
-        }
-
-        if let webView {
-            if activeDragWebView !== webView {
-                activeDragWebView = webView
-                return webView.draggingEntered(sender)
-            }
-            return webView.draggingUpdated(sender)
         }
 
         let hasPaneTarget = terminalUnderPoint(loc) != nil
@@ -140,24 +106,6 @@ extension FileDropOverlayView {
             return
         }
         let windowPoint = sender.draggingLocation
-        if editableTextViewUnderPoint(windowPoint) == nil,
-           webViewUnderPoint(windowPoint) != nil {
-            guard DragOverlayRoutingPolicy.hasFileURL(pasteboardTypes),
-                  !DragOverlayRoutingPolicy.currentModifierFlags.contains(.shift),
-                  let hintText = FileDropTextDestinationKind.editor.hintText(for: .preview),
-                  let targetBounds = hintBadgeTargetBoundsUnderPoint(windowPoint) else {
-                hintPresentation.hideBadge()
-                return
-            }
-            hintPresentation.show(
-                sequenceNumber: sender.draggingSequenceNumber,
-                text: hintText,
-                centeredIn: targetBounds,
-                clippedTo: bounds
-            )
-            return
-        }
-
         let kind = textDropDestinationKindUnderPoint(windowPoint)
         guard let alternateBehavior = DragOverlayRoutingPolicy.alternateFileDropBehaviorForShiftHint(
             pasteboardTypes: pasteboardTypes,
@@ -181,9 +129,6 @@ extension FileDropOverlayView {
         if editableTextViewUnderPoint(windowPoint) != nil {
             return .editor
         }
-        if webViewUnderPoint(windowPoint) != nil {
-            return .editor
-        }
         if terminalUnderPoint(windowPoint) != nil {
             return .terminal
         }
@@ -197,9 +142,6 @@ extension FileDropOverlayView {
         }
         if let terminal = terminalUnderPoint(windowPoint) {
             return convert(terminal.bounds, from: terminal)
-        }
-        if let webView = webViewUnderPoint(windowPoint) {
-            return convert(webView.bounds, from: webView)
         }
         if let textView = editableTextViewUnderPoint(windowPoint) {
             return convert(textView.visibleRect, from: textView)
@@ -286,20 +228,6 @@ extension FileDropOverlayView {
             urls: urls,
             pasteboard: pasteboard
         )
-    }
-
-    /// Hit-tests the window to find a WKWebView (browser panel) under the cursor.
-    func webViewUnderPoint(_ windowPoint: NSPoint) -> WKWebView? {
-        moveLookup(\.webView, at: windowPoint) { uncachedWebViewUnderPoint(windowPoint) }
-    }
-
-    private func uncachedWebViewUnderPoint(_ windowPoint: NSPoint) -> WKWebView? {
-        var current = viewUnderPoint(windowPoint)
-        while let view = current {
-            if let webView = view as? WKWebView { return webView }
-            current = view.superview
-        }
-        return nil
     }
 
     private func debugTopHitViewForCurrentEvent() -> String {
@@ -505,7 +433,6 @@ extension FileDropOverlayView {
 struct FileDropMoveLookups {
     let location: NSPoint
     let view: NSView?
-    var webView: WKWebView??
     var terminal: GhosttyNSView??
     var editableTextView: NSTextView??
     var paneDropTarget: (any FileDropPaneTarget)??

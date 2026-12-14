@@ -1,6 +1,5 @@
 import AppKit
 import Carbon.HIToolbox
-import CmuxWebPreview
 import Bonsplit
 import CmuxCommandPalette
 import Foundation
