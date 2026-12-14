@@ -2528,7 +2528,7 @@ final class FileExplorerStore: ObservableObject {
             .appendingPathComponent("cmux-remote-file-previews", isDirectory: true)
         let target = sanitizedCacheComponent(displayTarget)
         let remote = sanitizedCacheComponent(remotePath)
-        let basename = URL(fileURLWithPath: remotePath).lastPathComponent
+        let basename = (remotePath as NSString).lastPathComponent
         let filename = basename.isEmpty ? remote : "\(remote)-\(basename)"
         return cacheRoot
             .appendingPathComponent(target, isDirectory: true)

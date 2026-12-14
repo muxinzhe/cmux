@@ -1300,7 +1300,7 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     private let modeLoadCoordinator = FilePreviewLatestLoadCoordinator<FilePreviewMode>()
 
     var fileURL: URL {
-        URL(fileURLWithPath: filePath)
+        URL(fileURLWithPath: filePath, isDirectory: false)
     }
 
     var previewRevision: Int {
@@ -1336,11 +1336,11 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         self.isInMemoryRemoteFile = isInMemoryRemoteFile
         self.fileContentChangeCoordinator =
             fileContentChangeCoordinator ?? FileContentChangeCoordinator()
-        self.displayTitle = URL(fileURLWithPath: filePath).lastPathComponent
+        self.displayTitle = (filePath as NSString).lastPathComponent
         self.textLoader = textLoader
         self.textSaver = textSaver
         self.modeResolver = modeResolver
-        let fileURL = URL(fileURLWithPath: filePath)
+        let fileURL = URL(fileURLWithPath: filePath, isDirectory: false)
         let initialPreviewMode = initialPreviewModeOverride ?? FilePreviewKindResolver.initialMode(for: fileURL)
         self.previewMode = initialPreviewMode
         self.displayIcon = FilePreviewKindResolver.iconName(for: initialPreviewMode)

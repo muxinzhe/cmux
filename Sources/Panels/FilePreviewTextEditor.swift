@@ -938,6 +938,7 @@ final class FilePreviewLineRevealCoordinator {
     }
 
     func hasPendingReveal(for filePath: String) -> Bool {
+        guard !pendingByPath.isEmpty else { return false }
         let key = Self.canonicalPath(filePath)
         guard let request = pendingByPath[key] else { return false }
         if Date().timeIntervalSince(request.requestedAt) > expirationInterval {
@@ -963,6 +964,7 @@ final class FilePreviewLineRevealCoordinator {
     }
 
     func consume(for filePath: String) -> Request? {
+        guard !pendingByPath.isEmpty else { return nil }
         let key = Self.canonicalPath(filePath)
         guard let request = pendingByPath.removeValue(forKey: key) else { return nil }
         guard Date().timeIntervalSince(request.requestedAt) <= expirationInterval else {
@@ -971,7 +973,9 @@ final class FilePreviewLineRevealCoordinator {
         return request
     }
 
+    /// Pure string normalization — never touches the filesystem (`stat`/`getattrlist`),
+    /// which would otherwise trigger macOS autofs stalls on remote `/home/...` paths.
     private static func canonicalPath(_ path: String) -> String {
-        URL(fileURLWithPath: path).standardizedFileURL.resolvingSymlinksInPath().path
+        (path as NSString).standardizingPath
     }
 }

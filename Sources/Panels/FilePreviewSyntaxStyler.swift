@@ -48,7 +48,7 @@ final class FilePreviewSyntaxStyler {
         theme: TokenTheme,
         force: Bool
     ) {
-        let language = catalog.language(for: URL(fileURLWithPath: filePath))
+        let language = catalog.language(for: URL(fileURLWithPath: filePath, isDirectory: false))
         let fontPointSize = (textView.font
             ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)).pointSize
         let stylingParametersMatch = lastHighlightedLanguage == language

@@ -51,7 +51,7 @@ struct FileExplorerPreviewCoordinator {
                 ) { return }
 
                 // 3. Decide whether this file is a binary media format or a text/code candidate.
-                let initialMode = FilePreviewKindResolver.initialMode(for: URL(fileURLWithPath: path))
+                let initialMode = FilePreviewKindResolver.initialMode(for: URL(fileURLWithPath: path, isDirectory: false))
                 let isKnownMedia = initialMode == .pdf || initialMode == .image || initialMode == .media
 
                 // 4. Text / code / unknown-extension files: single-round-trip guarded read
