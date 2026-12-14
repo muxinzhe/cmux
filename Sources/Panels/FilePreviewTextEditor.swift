@@ -840,16 +840,23 @@ extension FilePreviewPanel {
     /// visibility (the Find menu's "Hide Find Bar" enablement) tracks real UI
     /// state, including the bar being dismissed with Escape or its Done
     /// button rather than through `hideFind()`.
+    private var activeFindTextView: NSTextView? {
+        if isMarkdownFile && isMarkdownPreviewMode {
+            return markdownTextView
+        }
+        return textView
+    }
+
     var isTextFindBarVisible: Bool {
         guard previewMode == .text else { return false }
-        return textView?.enclosingScrollView?.isFindBarVisible ?? false
+        return activeFindTextView?.enclosingScrollView?.isFindBarVisible ?? false
     }
 
     /// Whether the text preview has a selection that "Use Selection for Find"
     /// can adopt as the search string.
     var canUseSelectionForFind: Bool {
-        guard previewMode == .text, let textView else { return false }
-        return textView.selectedRange().length > 0
+        guard previewMode == .text, let tv = activeFindTextView else { return false }
+        return tv.selectedRange().length > 0
     }
 
     /// Shows the native find bar and focuses its search field. A freshly
@@ -857,30 +864,30 @@ extension FilePreviewPanel {
     /// bar keeps its in-progress query and only retakes focus.
     @discardableResult
     func startFind() -> Bool {
-        guard previewMode == .text, let textView else { return false }
-        let barAlreadyVisible = textView.enclosingScrollView?.isFindBarVisible ?? false
-        if !barAlreadyVisible, textView.selectedRange().length > 0 {
-            Self.performTextFindAction(.setSearchString, on: textView)
+        guard previewMode == .text, let tv = activeFindTextView else { return false }
+        let barAlreadyVisible = tv.enclosingScrollView?.isFindBarVisible ?? false
+        if !barAlreadyVisible, tv.selectedRange().length > 0 {
+            Self.performTextFindAction(.setSearchString, on: tv)
         }
-        Self.performTextFindAction(.showFindInterface, on: textView)
+        Self.performTextFindAction(.showFindInterface, on: tv)
         return true
     }
 
     func findNext() {
-        guard previewMode == .text, let textView else { return }
-        Self.performTextFindAction(.nextMatch, on: textView)
+        guard previewMode == .text, let tv = activeFindTextView else { return }
+        Self.performTextFindAction(.nextMatch, on: tv)
     }
 
     func findPrevious() {
-        guard previewMode == .text, let textView else { return }
-        Self.performTextFindAction(.previousMatch, on: textView)
+        guard previewMode == .text, let tv = activeFindTextView else { return }
+        Self.performTextFindAction(.previousMatch, on: tv)
     }
 
     /// Adopts the current selection as the find string without opening the bar.
     @discardableResult
     func useSelectionForFind() -> Bool {
-        guard canUseSelectionForFind, let textView else { return false }
-        Self.performTextFindAction(.setSearchString, on: textView)
+        guard canUseSelectionForFind, let tv = activeFindTextView else { return false }
+        Self.performTextFindAction(.setSearchString, on: tv)
         return true
     }
 
@@ -889,19 +896,19 @@ extension FilePreviewPanel {
     /// stranded in a hidden control.
     func hideFind() {
         guard previewMode == .text,
-              let textView,
-              let scrollView = textView.enclosingScrollView,
+              let tv = activeFindTextView,
+              let scrollView = tv.enclosingScrollView,
               scrollView.isFindBarVisible else { return }
-        let window = textView.window
+        let window = tv.window
         let findBarOwnedFocus: Bool = {
             guard let window,
                   let barView = scrollView.findBarView,
                   let responder = window.firstResponder as? NSView else { return false }
             return responder === barView || responder.isDescendant(of: barView)
         }()
-        Self.performTextFindAction(.hideFindInterface, on: textView)
+        Self.performTextFindAction(.hideFindInterface, on: tv)
         if findBarOwnedFocus {
-            window?.makeFirstResponder(textView)
+            window?.makeFirstResponder(tv)
         }
     }
 
@@ -959,6 +966,9 @@ final class FilePreviewLineRevealCoordinator {
         for panel in panels.allObjects where
             Self.canonicalPath(panel.filePath) == key ||
             Self.canonicalPath(panel.displayFilePath) == key {
+            if panel.isMarkdownPreviewMode {
+                panel.setMarkdownPreviewMode(false)
+            }
             panel.consumePendingLineRevealIfNeeded()
         }
     }

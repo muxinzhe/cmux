@@ -1,0 +1,602 @@
+import AppKit
+import SwiftUI
+
+/// Pure-native TextKit 1 Markdown preview view.
+/// Zero WebKit; supports full-document selection, native Cmd+F find bar,
+/// GFM tables, syntax-highlighted code blocks with hover Copy button,
+/// async local/SSH/HTTP image loading, heading outline navigation, and
+/// 0ms tab-switch caching.
+struct NativeMarkdownPreviewView: NSViewRepresentable {
+    @ObservedObject var panel: FilePreviewPanel
+    let isVisibleInUI: Bool
+    let isDark: Bool
+    let backgroundColor: NSColor
+    let drawsBackground: Bool
+    let onRequestPanelFocus: () -> Void
+    let onOpenRelativePath: (String) -> Void
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(
+            panel: panel,
+            onRequestPanelFocus: onRequestPanelFocus,
+            onOpenRelativePath: onOpenRelativePath
+        )
+    }
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSScrollView()
+        scrollView.isHidden = !isVisibleInUI
+        scrollView.hasVerticalScroller = true
+        scrollView.hasHorizontalScroller = false
+        scrollView.autohidesScrollers = true
+        scrollView.borderType = .noBorder
+        scrollView.drawsBackground = drawsBackground
+        scrollView.backgroundColor = drawsBackground ? backgroundColor : .clear
+
+        // Explicit TextKit 1 stack (never TextKit 2) for O(1) selection and NSTextTable support.
+        let storage = NSTextStorage()
+        let layoutManager = NativeMarkdownLayoutManager()
+        storage.addLayoutManager(layoutManager)
+        let container = NSTextContainer(size: NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude))
+        container.widthTracksTextView = true
+        container.lineFragmentPadding = 0
+        layoutManager.addTextContainer(container)
+
+        let textView = NativeMarkdownTextView(frame: .zero, textContainer: container)
+        textView.isEditable = false
+        textView.isSelectable = true
+        textView.isRichText = true
+        textView.usesFindBar = true
+        textView.isIncrementalSearchingEnabled = true
+        textView.drawsBackground = drawsBackground
+        textView.backgroundColor = drawsBackground ? backgroundColor : .clear
+        textView.isVerticallyResizable = true
+        textView.isHorizontallyResizable = false
+        textView.autoresizingMask = [.width]
+        textView.delegate = context.coordinator
+        textView.onPointerDown = onRequestPanelFocus
+        textView.onCopyCodeBlock = { code in
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(code, forType: .string)
+        }
+        textView.linkTextAttributes = [
+            .cursor: NSCursor.pointingHand,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+
+        scrollView.documentView = textView
+        context.coordinator.attach(scrollView: scrollView, textView: textView, layoutManager: layoutManager)
+        context.coordinator.updateIfNeeded(
+            panel: panel,
+            isVisibleInUI: isVisibleInUI,
+            isDark: isDark,
+            backgroundColor: backgroundColor,
+            drawsBackground: drawsBackground
+        )
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        context.coordinator.onRequestPanelFocus = onRequestPanelFocus
+        context.coordinator.onOpenRelativePath = onOpenRelativePath
+        context.coordinator.updateIfNeeded(
+            panel: panel,
+            isVisibleInUI: isVisibleInUI,
+            isDark: isDark,
+            backgroundColor: backgroundColor,
+            drawsBackground: drawsBackground
+        )
+    }
+
+    // MARK: - Coordinator
+
+    @MainActor
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        weak var panel: FilePreviewPanel?
+        var onRequestPanelFocus: () -> Void
+        var onOpenRelativePath: (String) -> Void
+
+        private weak var scrollView: NSScrollView?
+        private weak var textView: NativeMarkdownTextView?
+        private weak var layoutManager: NativeMarkdownLayoutManager?
+
+        private var lastRenderedRevision: Int?
+        private var lastRenderedIsDark: Bool?
+        private var lastRenderedPanelID: UUID?
+        private var renderTask: Task<Void, Never>?
+        private var imageTasks: [Task<Void, Never>] = []
+        private var headings: [NativeMarkdownHeading] = []
+        private var resizeObserver: NSObjectProtocol?
+
+        private static let imageCache: NSCache<NSString, NSImage> = {
+            let cache = NSCache<NSString, NSImage>()
+            cache.countLimit = 80
+            return cache
+        }()
+
+        init(
+            panel: FilePreviewPanel,
+            onRequestPanelFocus: @escaping () -> Void,
+            onOpenRelativePath: @escaping (String) -> Void
+        ) {
+            self.panel = panel
+            self.onRequestPanelFocus = onRequestPanelFocus
+            self.onOpenRelativePath = onOpenRelativePath
+        }
+
+        deinit {
+            renderTask?.cancel()
+            imageTasks.forEach { $0.cancel() }
+            if let resizeObserver {
+                NotificationCenter.default.removeObserver(resizeObserver)
+            }
+        }
+
+        fileprivate func attach(
+            scrollView: NSScrollView,
+            textView: NativeMarkdownTextView,
+            layoutManager: NativeMarkdownLayoutManager
+        ) {
+            self.scrollView = scrollView
+            self.textView = textView
+            self.layoutManager = layoutManager
+            scrollView.contentView.postsFrameChangedNotifications = true
+            resizeObserver = NotificationCenter.default.addObserver(
+                forName: NSView.frameDidChangeNotification,
+                object: scrollView.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updateReadableInsets()
+                }
+            }
+            updateReadableInsets()
+        }
+
+        func updateReadableInsets() {
+            guard let scrollView, let textView else { return }
+            let availableWidth = scrollView.contentView.bounds.width
+            let maxReadableWidth: CGFloat = 860
+            let horizontalInset: CGFloat = availableWidth > maxReadableWidth + 64
+                ? floor((availableWidth - maxReadableWidth) / 2)
+                : 28
+            let target = NSSize(width: max(20, horizontalInset), height: 24)
+            if textView.textContainerInset != target {
+                textView.textContainerInset = target
+            }
+        }
+
+        func updateIfNeeded(
+            panel: FilePreviewPanel,
+            isVisibleInUI: Bool,
+            isDark: Bool,
+            backgroundColor: NSColor,
+            drawsBackground: Bool
+        ) {
+            self.panel = panel
+            if let scrollView {
+                scrollView.isHidden = !isVisibleInUI
+                scrollView.drawsBackground = drawsBackground
+                scrollView.backgroundColor = drawsBackground ? backgroundColor : .clear
+            }
+            if let textView {
+                textView.drawsBackground = drawsBackground
+                textView.backgroundColor = drawsBackground ? backgroundColor : .clear
+                panel.markdownTextView = textView
+                panel.markdownScrollToLocation = { [weak self] utf16Location in
+                    self?.scrollTo(utf16Location: utf16Location)
+                }
+            }
+
+            let theme = NativeMarkdownTheme(isDark: isDark, baseFontSize: 14)
+            layoutManager?.theme = theme
+
+            // 0ms fast path: skip re-render when panel, content revision, and theme match.
+            if lastRenderedPanelID == panel.id,
+               lastRenderedRevision == panel.textContentRevision,
+               lastRenderedIsDark == isDark {
+                return
+            }
+
+            lastRenderedPanelID = panel.id
+            lastRenderedRevision = panel.textContentRevision
+            lastRenderedIsDark = isDark
+
+            let markdown = panel.textContent
+            let basePath = panel.displayFilePath
+            let isRemote = panel.isInMemoryRemoteFile
+            let remoteLoader = panel.remoteBinaryDataLoader
+
+            renderTask?.cancel()
+            imageTasks.forEach { $0.cancel() }
+            imageTasks.removeAll()
+
+            renderTask = Task.detached(priority: .userInitiated) { [weak self] in
+                let result = NativeMarkdownDocumentBuilder.build(markdown: markdown, theme: theme)
+                guard !Task.isCancelled else { return }
+                await MainActor.run { [weak self] in
+                    guard let self, !Task.isCancelled else { return }
+                    self.applyRenderResult(
+                        result,
+                        basePath: basePath,
+                        isRemote: isRemote,
+                        remoteLoader: remoteLoader
+                    )
+                }
+            }
+        }
+
+        private func applyRenderResult(
+            _ result: NativeMarkdownRenderResult,
+            basePath: String,
+            isRemote: Bool,
+            remoteLoader: (@Sendable (String) async throws -> Data)?
+        ) {
+            guard let textView, let storage = textView.textStorage else { return }
+            let previousOrigin = scrollView?.contentView.bounds.origin ?? .zero
+
+            storage.beginEditing()
+            storage.setAttributedString(result.attributedString)
+            storage.endEditing()
+
+            self.headings = result.headings
+            panel?.markdownHeadings = result.headings
+            textView.codeBlocks = result.codeBlocks
+
+            updateReadableInsets()
+            if let scrollView {
+                let clipView = scrollView.contentView
+                let constrained = clipView.constrainBoundsRect(
+                    NSRect(origin: previousOrigin, size: clipView.bounds.size)
+                )
+                clipView.scroll(to: constrained.origin)
+                scrollView.reflectScrolledClipView(clipView)
+            }
+
+            // Load images asynchronously without ever blocking initial render.
+            for request in result.imageRequests {
+                guard let attachment = result.imageAttachments[request.id] else { continue }
+                let task = Task.detached(priority: .utility) { [weak self] in
+                    let data = await Self.loadImageData(
+                        source: request.source,
+                        basePath: basePath,
+                        isRemote: isRemote,
+                        remoteLoader: remoteLoader
+                    )
+                    guard !Task.isCancelled, let data else { return }
+                    await MainActor.run { [weak self] in
+                        guard let self,
+                              let rawImage = NSImage(data: data),
+                              let textView = self.textView,
+                              let storage = textView.textStorage else { return }
+                        let maxWidth = max(240, (textView.textContainer?.size.width ?? 760) - 24)
+                        let scaled = Self.scaledImage(rawImage, maxWidth: maxWidth)
+                        attachment.image = scaled
+                        attachment.bounds = NSRect(origin: .zero, size: scaled.size)
+                        if request.utf16Location < storage.length {
+                            let range = NSRange(location: request.utf16Location, length: 1)
+                            textView.layoutManager?.invalidateLayout(forCharacterRange: range, actualCharacterRange: nil)
+                            textView.layoutManager?.invalidateDisplay(forCharacterRange: range)
+                        }
+                    }
+                }
+                imageTasks.append(task)
+            }
+        }
+
+        func scrollTo(utf16Location: Int) {
+            guard let textView, let storage = textView.textStorage, storage.length > 0 else { return }
+            let clamped = min(max(0, utf16Location), storage.length - 1)
+            let range = NSRange(location: clamped, length: 0)
+            textView.scrollRangeToVisible(range)
+            if let lm = textView.layoutManager, let tc = textView.textContainer, let scrollView {
+                let glyphRange = lm.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
+                let rect = lm.boundingRect(forGlyphRange: glyphRange, in: tc)
+                let targetY = max(0, rect.minY + textView.textContainerInset.height - 20)
+                scrollView.contentView.scroll(to: NSPoint(x: 0, y: targetY))
+                scrollView.reflectScrolledClipView(scrollView.contentView)
+            }
+        }
+
+        // MARK: - NSTextViewDelegate (Links)
+
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            let rawString: String
+            if let url = link as? URL {
+                rawString = url.absoluteString
+            } else if let str = link as? String {
+                rawString = str
+            } else {
+                return false
+            }
+
+            // 1. In-document heading anchor
+            if rawString.hasPrefix("#") {
+                let targetSlug = String(rawString.dropFirst()).lowercased()
+                if let match = headings.first(where: { $0.slug == targetSlug }) {
+                    scrollTo(utf16Location: match.utf16Location)
+                    return true
+                }
+                return true
+            }
+
+            // 2. External web / mailto link
+            if let url = URL(string: rawString),
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" || scheme == "mailto" {
+                NSWorkspace.shared.open(url)
+                return true
+            }
+
+            // 3. Relative or absolute file path -> open in cmux (works for both local & SSH)
+            let basePath = panel?.displayFilePath ?? ""
+            let resolved = Self.resolveRelativePath(rawString, relativeTo: basePath)
+            onOpenRelativePath(resolved)
+            return true
+        }
+
+        private static func resolveRelativePath(_ raw: String, relativeTo baseFilePath: String) -> String {
+            let cleaned = raw.split(separator: "#", maxSplits: 1).first.map(String.init) ?? raw
+            let decoded = cleaned.removingPercentEncoding ?? cleaned
+            if decoded.hasPrefix("/") {
+                return (decoded as NSString).standardizingPath
+            }
+            let baseDir = (baseFilePath as NSString).deletingLastPathComponent
+            return ((baseDir as NSString).appendingPathComponent(decoded) as NSString).standardizingPath
+        }
+
+        private static func loadImageData(
+            source: String,
+            basePath: String,
+            isRemote: Bool,
+            remoteLoader: (@Sendable (String) async throws -> Data)?
+        ) async -> Data? {
+            if let url = URL(string: source),
+               let scheme = url.scheme?.lowercased(),
+               scheme == "http" || scheme == "https" {
+                if let cached = imageCache.object(forKey: source as NSString),
+                   let tiff = cached.tiffRepresentation {
+                    return tiff
+                }
+                if let (data, _) = try? await URLSession.shared.data(from: url) {
+                    if let img = NSImage(data: data) {
+                        imageCache.setObject(img, forKey: source as NSString)
+                    }
+                    return data
+                }
+                return nil
+            }
+
+            let resolvedPath = resolveRelativePath(source, relativeTo: basePath)
+            if isRemote {
+                return try? await remoteLoader?(resolvedPath)
+            } else {
+                let url = URL(fileURLWithPath: resolvedPath, isDirectory: false)
+                return try? Data(contentsOf: url)
+            }
+        }
+
+        private static func scaledImage(_ image: NSImage, maxWidth: CGFloat) -> NSImage {
+            let original = image.size
+            guard original.width > 0, original.height > 0 else { return image }
+            let targetWidth = min(original.width, maxWidth)
+            let scale = targetWidth / original.width
+            let targetSize = NSSize(width: floor(original.width * scale), height: floor(original.height * scale))
+            if abs(targetSize.width - original.width) < 1 {
+                return image
+            }
+            let copy = image.copy() as? NSImage ?? image
+            copy.size = targetSize
+            return copy
+        }
+    }
+}
+
+// MARK: - Custom TextKit 1 LayoutManager (Code Cards, Inline Code Bubbles, Blockquote Bars, Rules)
+
+private final class NativeMarkdownLayoutManager: NSLayoutManager {
+    var theme = NativeMarkdownTheme(isDark: true, baseFontSize: 14)
+
+    override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
+        super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
+        guard let storage = textStorage, let container = textContainers.first else { return }
+
+        let charRange = characterRange(forGlyphRange: glyphsToShow, actualGlyphRange: nil)
+        let containerWidth = container.size.width
+
+        // 1. Code block rounded cards
+        storage.enumerateAttribute(.cmuxMarkdownCodeBlock, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
+            rect.origin.x = origin.x
+            rect.origin.y += origin.y - 4
+            rect.size.width = containerWidth
+            rect.size.height += 8
+            let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+            self.theme.codeBlockBackground.setFill()
+            path.fill()
+            self.theme.codeBlockBorder.setStroke()
+            path.lineWidth = 1
+            path.stroke()
+        }
+
+        // 2. Display math cards
+        storage.enumerateAttribute(.cmuxMarkdownMathBlock, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            var rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
+            rect.origin.x = origin.x + 12
+            rect.origin.y += origin.y - 4
+            rect.size.width = max(0, containerWidth - 24)
+            rect.size.height += 8
+            let path = NSBezierPath(roundedRect: rect, xRadius: 7, yRadius: 7)
+            self.theme.mathBlockBackground.setFill()
+            path.fill()
+        }
+
+        // 3. Inline code rounded bubbles
+        storage.enumerateAttribute(.cmuxMarkdownInlineCode, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            self.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: container
+            ) { rect, _ in
+                var bubble = rect
+                bubble.origin.x += origin.x
+                bubble.origin.y += origin.y + 1
+                bubble.size.height = max(0, bubble.size.height - 2)
+                let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
+                self.theme.inlineCodeBackground.setFill()
+                path.fill()
+            }
+        }
+
+        // 4. Blockquote vertical accent bars
+        storage.enumerateAttribute(.cmuxMarkdownBlockquoteDepth, in: charRange, options: []) { value, range, _ in
+            guard let depth = value as? Int, depth > 0 else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
+            self.theme.blockquoteBarColor.setFill()
+            for level in 0..<depth {
+                let barRect = NSRect(
+                    x: origin.x + CGFloat(level) * 16 + 2,
+                    y: rect.minY + origin.y + 2,
+                    width: 3,
+                    height: max(0, rect.height - 8)
+                )
+                NSBezierPath(roundedRect: barRect, xRadius: 1.5, yRadius: 1.5).fill()
+            }
+        }
+
+        // 5. H1 / H2 bottom divider line
+        storage.enumerateAttribute(.cmuxMarkdownHeadingUnderline, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
+            let lineRect = NSRect(
+                x: origin.x,
+                y: rect.maxY + origin.y - 3,
+                width: containerWidth,
+                height: 1
+            )
+            self.theme.ruleColor.setFill()
+            lineRect.fill()
+        }
+
+        // 6. Horizontal rule (---)
+        storage.enumerateAttribute(.cmuxMarkdownHorizontalRule, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            let rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
+            let lineRect = NSRect(
+                x: origin.x,
+                y: rect.midY + origin.y,
+                width: containerWidth,
+                height: 1
+            )
+            self.theme.ruleColor.setFill()
+            lineRect.fill()
+        }
+    }
+}
+
+// MARK: - Custom NSTextView with Hover Code-Block Copy Button
+
+private final class NativeMarkdownTextView: NSTextView {
+    var onPointerDown: (() -> Void)?
+    var onCopyCodeBlock: ((String) -> Void)?
+    var codeBlocks: [NativeMarkdownCodeBlock] = []
+
+    private var trackingAreaRef: NSTrackingArea?
+    private var hoveredBlock: NativeMarkdownCodeBlock?
+    private lazy var copyButton: NSButton = {
+        let btn = NSButton(title: "Copy", target: self, action: #selector(handleCopyTapped))
+        btn.bezelStyle = .recessed
+        btn.controlSize = .small
+        btn.font = NSFont.systemFont(ofSize: 11, weight: .medium)
+        btn.isHidden = true
+        btn.wantsLayer = true
+        btn.layer?.cornerRadius = 4
+        addSubview(btn)
+        return btn
+    }()
+    private var resetCopyTitleWork: DispatchWorkItem?
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let existing = trackingAreaRef {
+            removeTrackingArea(existing)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.mouseMoved, .mouseEnteredAndExited, .activeInKeyWindow, .inVisibleRect],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        onPointerDown?()
+        super.mouseDown(with: event)
+    }
+
+    override func mouseMoved(with event: NSEvent) {
+        super.mouseMoved(with: event)
+        let point = convert(event.locationInWindow, from: nil)
+        updateHoveredCodeBlock(at: point)
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        hoveredBlock = nil
+        copyButton.isHidden = true
+    }
+
+    private func updateHoveredCodeBlock(at point: NSPoint) {
+        guard !codeBlocks.isEmpty, let lm = layoutManager, let tc = textContainer else {
+            copyButton.isHidden = true
+            return
+        }
+        let origin = textContainerOrigin
+        for block in codeBlocks {
+            guard block.utf16Range.location + block.utf16Range.length <= (textStorage?.length ?? 0) else { continue }
+            let glyphRange = lm.glyphRange(forCharacterRange: block.utf16Range, actualCharacterRange: nil)
+            var rect = lm.boundingRect(forGlyphRange: glyphRange, in: tc)
+            rect.origin.x = origin.x
+            rect.origin.y += origin.y - 4
+            rect.size.width = tc.size.width
+            rect.size.height += 8
+            if rect.contains(point) {
+                hoveredBlock = block
+                let btnSize = NSSize(width: 56, height: 22)
+                copyButton.frame = NSRect(
+                    x: rect.maxX - btnSize.width - 8,
+                    y: rect.minY + 6,
+                    width: btnSize.width,
+                    height: btnSize.height
+                )
+                copyButton.isHidden = false
+                return
+            }
+        }
+        hoveredBlock = nil
+        copyButton.isHidden = true
+    }
+
+    @objc private func handleCopyTapped() {
+        guard let block = hoveredBlock else { return }
+        onCopyCodeBlock?(block.code)
+        copyButton.title = "Copied"
+        resetCopyTitleWork?.cancel()
+        let work = DispatchWorkItem { [weak self] in
+            self?.copyButton.title = "Copy"
+        }
+        resetCopyTitleWork = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
+    }
+}

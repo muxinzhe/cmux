@@ -1259,8 +1259,29 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     @Published private(set) var isSaving = false
     @Published private(set) var focusFlashToken = 0
     @Published private(set) var previewMode: FilePreviewMode
+    @Published private(set) var isMarkdownPreviewMode: Bool
+    @Published var markdownHeadings: [NativeMarkdownHeading] = []
+    var markdownScrollToLocation: ((Int) -> Void)?
+    weak var markdownTextView: NSTextView?
+    var remoteBinaryDataLoader: (@Sendable (String) async throws -> Data)?
+    var onOpenRelativeMarkdownLink: (@MainActor (String) -> Void)?
     let previewRevisionState = FilePreviewRevision()
     private let textContentRevisionState = FilePreviewRevision()
+
+    static func isMarkdownPath(_ path: String) -> Bool {
+        let ext = ((path as NSString).pathExtension).lowercased()
+        return ext == "md" || ext == "markdown" || ext == "mdx" || ext == "mkd" || ext == "mdown"
+    }
+
+    var isMarkdownFile: Bool {
+        Self.isMarkdownPath(displayFilePath)
+    }
+
+    func setMarkdownPreviewMode(_ preview: Bool) {
+        guard isMarkdownFile else { return }
+        guard isMarkdownPreviewMode != preview else { return }
+        isMarkdownPreviewMode = preview
+    }
 
     let nativeViewSessions = FilePreviewNativeViewSessions()
 
@@ -1342,8 +1363,11 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         self.modeResolver = modeResolver
         let fileURL = URL(fileURLWithPath: filePath, isDirectory: false)
         let initialPreviewMode = initialPreviewModeOverride ?? FilePreviewKindResolver.initialMode(for: fileURL)
+        let isMarkdown = Self.isMarkdownPath(filePath)
+        let hasPendingReveal = FilePreviewLineRevealCoordinator.shared.hasPendingReveal(for: filePath)
         self.previewMode = initialPreviewMode
-        self.displayIcon = FilePreviewKindResolver.iconName(for: initialPreviewMode)
+        self.isMarkdownPreviewMode = isMarkdown && initialPreviewMode == .text && !hasPendingReveal
+        self.displayIcon = isMarkdown ? "doc.richtext" : FilePreviewKindResolver.iconName(for: initialPreviewMode)
         self.focusCoordinator = FilePreviewFocusCoordinator(
             preferredIntent: Self.defaultFocusIntent(for: initialPreviewMode)
         )
@@ -1380,6 +1404,10 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         modeLoadCoordinator.cancel()
         selectionReader.close()
         nativeViewSessions.closeAll()
+        markdownTextView = nil
+        markdownScrollToLocation = nil
+        remoteBinaryDataLoader = nil
+        onOpenRelativeMarkdownLink = nil
         textView = nil
         focusCoordinator.unregisterAll()
     }
@@ -1793,19 +1821,72 @@ struct FilePreviewPanelView: View {
             foregroundColor: themeForegroundColor
         ) {
             if panel.previewMode == .text {
-                PanelHeaderIconButton(
-                    systemName: "arrow.counterclockwise",
-                    label: String(localized: "filePreview.revert", defaultValue: "Revert"),
-                    isDisabled: !panel.isDirty,
-                    action: { panel.loadTextContent() }
-                )
+                if panel.isMarkdownFile {
+                    if panel.isMarkdownPreviewMode && !panel.markdownHeadings.isEmpty {
+                        Menu {
+                            ForEach(panel.markdownHeadings) { heading in
+                                Button {
+                                    panel.markdownScrollToLocation?(heading.utf16Location)
+                                } label: {
+                                    Text(String(repeating: "  ", count: max(0, heading.level - 1)) + heading.title)
+                                }
+                            }
+                        } label: {
+                            Image(systemName: "list.bullet.indent")
+                                .cmuxFont(size: 11, weight: .regular)
+                                .foregroundStyle(.secondary)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .menuStyle(.borderlessButton)
+                        .menuIndicator(.hidden)
+                        .fixedSize()
+                        .help(String(localized: "markdown.outline", defaultValue: "Table of Contents"))
+                    }
 
-                PanelHeaderIconButton(
-                    systemName: "square.and.arrow.down",
-                    label: String(localized: "filePreview.save", defaultValue: "Save"),
-                    isDisabled: !panel.isDirty || panel.isSaving,
-                    action: { panel.saveTextContent() }
-                )
+                    HStack(spacing: 2) {
+                        Button {
+                            panel.setMarkdownPreviewMode(true)
+                        } label: {
+                            Image(systemName: "doc.richtext")
+                                .cmuxFont(size: 11, weight: panel.isMarkdownPreviewMode ? .semibold : .regular)
+                                .foregroundStyle(panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: panel.isMarkdownPreviewMode))
+                        .help(String(localized: "markdown.mode.preview", defaultValue: "Preview Markdown"))
+
+                        Button {
+                            panel.setMarkdownPreviewMode(false)
+                        } label: {
+                            Image(systemName: "chevron.left.forwardslash.chevron.right")
+                                .cmuxFont(size: 11, weight: !panel.isMarkdownPreviewMode ? .semibold : .regular)
+                                .foregroundStyle(!panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
+                                .frame(width: 22, height: 22)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: !panel.isMarkdownPreviewMode))
+                        .help(String(localized: "markdown.mode.source", defaultValue: "Edit Markdown Source"))
+                    }
+                    .padding(.trailing, 4)
+                }
+
+                if !panel.isMarkdownPreviewMode {
+                    PanelHeaderIconButton(
+                        systemName: "arrow.counterclockwise",
+                        label: String(localized: "filePreview.revert", defaultValue: "Revert"),
+                        isDisabled: !panel.isDirty,
+                        action: { panel.loadTextContent() }
+                    )
+
+                    PanelHeaderIconButton(
+                        systemName: "square.and.arrow.down",
+                        label: String(localized: "filePreview.save", defaultValue: "Save"),
+                        isDisabled: !panel.isDirty || panel.isSaving,
+                        action: { panel.saveTextContent() }
+                    )
+                }
             }
 
             PanelHeaderIconButton(
@@ -1827,16 +1908,48 @@ struct FilePreviewPanelView: View {
         } else {
             switch panel.previewMode {
             case .text:
-                FilePreviewTextEditor(
-                    panel: panel,
-                    isVisibleInUI: isVisibleInUI,
-                    themeBackgroundColor: contentBackgroundColor,
-                    themeForegroundColor: themeForegroundColor,
-                    drawsBackground: appearance.drawsContentBackground,
-                    gutterBackgroundColor: appearance.backgroundColor,
-                    wordWrap: fileEditorWordWrap,
-                    filePath: panel.displayFilePath
-                )
+                if panel.isMarkdownFile && panel.isMarkdownPreviewMode {
+                    let isDarkBackground: Bool = {
+                        guard let rgb = appearance.backgroundColor.usingColorSpace(.sRGB) else { return true }
+                        return (rgb.redComponent * 0.299 + rgb.greenComponent * 0.587 + rgb.blueComponent * 0.114) < 0.5
+                    }()
+                    NativeMarkdownPreviewView(
+                        panel: panel,
+                        isVisibleInUI: isVisibleInUI,
+                        isDark: isDarkBackground,
+                        backgroundColor: contentBackgroundColor,
+                        drawsBackground: appearance.drawsContentBackground,
+                        onRequestPanelFocus: onRequestPanelFocus,
+                        onOpenRelativePath: { resolvedPath in
+                            if let customOpen = panel.onOpenRelativeMarkdownLink {
+                                customOpen(resolvedPath)
+                            } else if let workspace = AppDelegate.shared?.workspaceContainingPanel(
+                                panelId: panel.id,
+                                preferredWorkspaceId: panel.workspaceId
+                            )?.workspace,
+                               let paneId = workspace.paneId(forPanelId: panel.id) {
+                                _ = workspace.openFileSurfaces(
+                                    inPane: paneId,
+                                    filePaths: [resolvedPath],
+                                    focus: true,
+                                    reuseExisting: true,
+                                    duplicateWhenFocused: false
+                                )
+                            }
+                        }
+                    )
+                } else {
+                    FilePreviewTextEditor(
+                        panel: panel,
+                        isVisibleInUI: isVisibleInUI,
+                        themeBackgroundColor: contentBackgroundColor,
+                        themeForegroundColor: themeForegroundColor,
+                        drawsBackground: appearance.drawsContentBackground,
+                        gutterBackgroundColor: appearance.backgroundColor,
+                        wordWrap: fileEditorWordWrap,
+                        filePath: panel.displayFilePath
+                    )
+                }
             case .pdf:
                 FilePreviewPDFView(
                     panel: panel,

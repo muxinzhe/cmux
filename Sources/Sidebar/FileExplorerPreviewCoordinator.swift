@@ -125,6 +125,18 @@ struct FileExplorerPreviewCoordinator {
                             panel.remotePreviewRefresh = { [weak panel] in
                                 _ = panel?.loadTextContent(replacingDirtyContent: true)
                             }
+                            panel.remoteBinaryDataLoader = { remotePath in
+                                try await remoteProvider.readFileData(path: remotePath)
+                            }
+                            panel.onOpenRelativeMarkdownLink = { [weak workspace, store] targetPath in
+                                guard let workspace else { return }
+                                FileExplorerPreviewCoordinator(store: store).open(
+                                    path: targetPath,
+                                    workspace: workspace,
+                                    pane: pane,
+                                    isCurrent: isCurrent
+                                )
+                            }
                             workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: panel)
                         }
                         return

@@ -7,6 +7,8 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		D2E3F4A5B6C7D8E9F0A1B2C4 /* NativeMarkdownPreviewView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F4A5B6C7D8E9F0A1B2C3 /* NativeMarkdownPreviewView.swift */; };
+		D2E3F4A5B6C7D8E9F0A1B2C2 /* NativeMarkdownDocumentBuilder.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2E3F4A5B6C7D8E9F0A1B2C1 /* NativeMarkdownDocumentBuilder.swift */; };
 		D1E2F3A4B5C6D7E8F9A0B1C3 /* SyntheticKeyEventFactory.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1E2F3A4B5C6D7E8F9A0B1C2 /* SyntheticKeyEventFactory.swift */; };
 		A11CE0040000000000000001 /* AboutLicenseContent.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0030000000000000001 /* AboutLicenseContent.swift */; };
 		A11CE0010000000000000001 /* AboutLicensesResourceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11CE0020000000000000001 /* AboutLicensesResourceTests.swift */; };
@@ -2444,6 +2446,8 @@ A5FB120D /* Workspace+CustomLayout.swift in Sources */ = {isa = PBXBuildFile; fi
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		D2E3F4A5B6C7D8E9F0A1B2C3 /* NativeMarkdownPreviewView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/NativeMarkdownPreviewView.swift; sourceTree = "<group>"; };
+		D2E3F4A5B6C7D8E9F0A1B2C1 /* NativeMarkdownDocumentBuilder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/NativeMarkdownDocumentBuilder.swift; sourceTree = "<group>"; };
 		D1E2F3A4B5C6D7E8F9A0B1C2 /* SyntheticKeyEventFactory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/SyntheticKeyEventFactory.swift; sourceTree = "<group>"; };
 		A11CE0030000000000000001 /* AboutLicenseContent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/AboutLicenseContent.swift; sourceTree = "<group>"; };
 		A11CE0020000000000000001 /* AboutLicensesResourceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "AboutLicensesResourceTests.swift"; path = "App/AboutLicensesResourceTests.swift"; sourceTree = "<group>"; };
@@ -6158,6 +6162,8 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				C0DE64020000000000001001 /* FilePreviewQuickLookContainerView.swift */,
 				0A02623202562490B3E88372 /* FilePreviewQuickLookSession.swift */,
 				D0B10017A1B2C3D4E5F60001 /* FilePreviewTextEditor.swift */,
+				D2E3F4A5B6C7D8E9F0A1B2C1 /* NativeMarkdownDocumentBuilder.swift */,
+				D2E3F4A5B6C7D8E9F0A1B2C3 /* NativeMarkdownPreviewView.swift */,
 				F12748000000000000000006 /* NSTextView+FilePreviewLayout.swift */,
 				F12748000000000000000008 /* FilePreviewWordWrapMenu.swift */,
 				F12748000000000000000004 /* SavingTextView+WordWrapShortcut.swift */,
@@ -8058,6 +8064,8 @@ C0A716930000000000000002 /* ContentView+CommandPalettePresentation.swift in Sour
 				C0DE97470000000000000001 /* FilePreviewTabMetadata.swift in Sources */,
 				C0DE97470000000000000003 /* FilePreviewTabMetadataHost.swift in Sources */,
 				D0B10016A1B2C3D4E5F60001 /* FilePreviewTextEditor.swift in Sources */,
+				D2E3F4A5B6C7D8E9F0A1B2C2 /* NativeMarkdownDocumentBuilder.swift in Sources */,
+				D2E3F4A5B6C7D8E9F0A1B2C4 /* NativeMarkdownPreviewView.swift in Sources */,
 				0EA7EC478B6600AD4BDDB053 /* FilePreviewTextSaver.swift in Sources */,
 				DDB55536A403FB051DA28DFC /* FilePreviewTextSaveResult.swift in Sources */,
 				C0DE86520000000000000113 /* FilePreviewViewport.swift in Sources */,
