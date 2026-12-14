@@ -53,6 +53,7 @@ final class FileExplorerWorkspaceObservation {
         // SSH connection state transitions so Files & Git follow `cd` and SSH connect immediately.
         workspaceStateCancellable = Publishers.MergeMany(
             workspace.$panelDirectories.map { _ in () }.eraseToAnyPublisher(),
+            workspace.$panelTitles.map { _ in () }.eraseToAnyPublisher(),
             workspace.$currentDirectory.map { _ in () }.eraseToAnyPublisher(),
             workspace.$activeRemoteTerminalSessionCount.map { _ in () }.eraseToAnyPublisher(),
             workspace.$remoteConfiguration.map { _ in () }.eraseToAnyPublisher(),

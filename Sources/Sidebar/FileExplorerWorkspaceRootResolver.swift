@@ -44,7 +44,7 @@ struct FileExplorerWorkspaceRootResolver {
         in workspace: Workspace,
         lastActiveTerminalDirectory: String?
     ) -> String? {
-        // 1. If the currently focused panel is a terminal with a reported directory, trust it first.
+        // 1. If the currently focused panel is a terminal with a live reported directory, trust it first.
         if let focusedId = workspace.focusedPanelId,
            workspace.terminalPanel(for: focusedId) != nil,
            let focusedDir = normalizedNonEmpty(workspace.reportedPanelDirectory(panelId: focusedId)) {
@@ -71,7 +71,76 @@ struct FileExplorerWorkspaceRootResolver {
             }
         }
 
+        // 5. On initial SSH open/restore before the remote shell emits a fresh OSC 7,
+        //    use persisted/observed remote panelDirectories or workspace.currentDirectory
+        //    (excluding local macOS home paths so we never leak /Users/... onto Linux).
+        if let focusedId = workspace.focusedPanelId,
+           workspace.terminalPanel(for: focusedId) != nil,
+           let rawDir = normalizedRemoteCandidate(workspace.panelDirectories[focusedId]) {
+            return rawDir
+        }
+        for panelId in workspace.panels.keys where workspace.terminalPanel(for: panelId) != nil {
+            if let rawDir = normalizedRemoteCandidate(workspace.panelDirectories[panelId]) {
+                return rawDir
+            }
+        }
+        if let rawWorkspaceDir = normalizedRemoteCandidate(workspace.currentDirectory) {
+            return rawWorkspaceDir
+        }
+
+        // 6. Parse remote directory from terminal title (e.g. "user@host: ~/code/attrtl"),
+        //    which many remote shells set via PS1 even without OSC 7 shell integration.
+        if let focusedId = workspace.focusedPanelId,
+           let terminal = workspace.terminalPanel(for: focusedId),
+           let titleDir = Self.extractRemoteDirectoryFromTerminalTitle(
+               workspace.panelTitles[focusedId] ?? terminal.displayTitle
+           ) {
+            return titleDir
+        }
+        for (panelId, panel) in workspace.panels where panel is TerminalPanel {
+            if let titleDir = Self.extractRemoteDirectoryFromTerminalTitle(
+                workspace.panelTitles[panelId] ?? panel.displayTitle
+            ) {
+                return titleDir
+            }
+        }
+
         return normalizedNonEmpty(lastActiveTerminalDirectory)
+    }
+
+    private func normalizedRemoteCandidate(_ path: String?) -> String? {
+        guard let trimmed = normalizedNonEmpty(path) else { return nil }
+        let localHome = FileManager.default.homeDirectoryForCurrentUser.path
+        if trimmed == localHome || trimmed.hasPrefix(localHome + "/") {
+            return nil
+        }
+        return trimmed
+    }
+
+    /// Extracts a remote path (absolute `/...` or tilde `~/...`) from common SSH
+    /// prompt titles such as `"user@host: ~/code/project"` or `"host:/srv/app"`.
+    private static func extractRemoteDirectoryFromTerminalTitle(_ title: String) -> String? {
+        let trimmed = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+
+        let candidate: String
+        if let colonIndex = trimmed.firstIndex(of: ":") {
+            let afterColon = trimmed[trimmed.index(after: colonIndex)...]
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            candidate = afterColon
+        } else {
+            candidate = trimmed
+        }
+
+        guard candidate == "~" || candidate.hasPrefix("~/") || candidate.hasPrefix("/") else {
+            return nil
+        }
+        // Reject obvious local macOS paths.
+        let localHome = FileManager.default.homeDirectoryForCurrentUser.path
+        if candidate == localHome || candidate.hasPrefix(localHome + "/") {
+            return nil
+        }
+        return candidate
     }
 
     private func resolveLocalDirectory(

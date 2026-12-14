@@ -53,15 +53,37 @@ extension FileExplorerStore {
         }
 
         let requestedRootPath = Self.normalizedRootPath(requestedRootPath)
+        let currentHomePath = sshProvider.homePath.trimmingCharacters(in: .whitespacesAndNewlines)
         if let requestedRootPath {
+            if requestedRootPath == "~" || requestedRootPath.hasPrefix("~/") {
+                if !currentHomePath.isEmpty {
+                    let expanded = Self.expandTilde(requestedRootPath, withHome: currentHomePath)
+                    cancelRemoteHomeResolution()
+                    setRootStatusMessage(nil)
+                    setRootPath(expanded)
+                    return
+                }
+                resolveRemoteHome(
+                    workspaceId: workspaceId,
+                    provider: sshProvider,
+                    providerKey: [
+                        connection.destination,
+                        connection.port.map(String.init) ?? "",
+                        connection.identityFile ?? "",
+                        connection.sshOptions.joined(separator: "\u{1f}"),
+                        requestedRootPath
+                    ].joined(separator: "\u{1e}"),
+                    tildeTargetPath: requestedRootPath
+                )
+                return
+            }
             cancelRemoteHomeResolution()
             setRootStatusMessage(nil)
             setRootPath(requestedRootPath)
             return
         }
 
-        let currentHomePath = sshProvider.homePath
-        if !currentHomePath.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+        if !currentHomePath.isEmpty {
             setRootStatusMessage(nil)
             setRootPath(currentHomePath)
             return
@@ -75,14 +97,16 @@ extension FileExplorerStore {
                 connection.port.map(String.init) ?? "",
                 connection.identityFile ?? "",
                 connection.sshOptions.joined(separator: "\u{1f}")
-            ].joined(separator: "\u{1e}")
+            ].joined(separator: "\u{1e}"),
+            tildeTargetPath: nil
         )
     }
 
     func resolveRemoteHome(
         workspaceId: UUID,
         provider: any RemoteFileExplorerProvider,
-        providerKey: String
+        providerKey: String,
+        tildeTargetPath: String? = nil
     ) {
         let resolutionKey = [
             workspaceId.uuidString,
@@ -109,8 +133,9 @@ extension FileExplorerStore {
                     if let sshProvider = provider as? SSHFileExplorerProvider {
                         sshProvider.updateAvailability(true, homePath: homePath)
                     }
+                    let finalRoot = tildeTargetPath.map { Self.expandTilde($0, withHome: homePath) } ?? homePath
                     self.setRootStatusMessage(nil)
-                    self.setRootPath(homePath)
+                    self.setRootPath(finalRoot)
                 }
             } catch {
                 guard !Task.isCancelled else { return }
@@ -153,6 +178,15 @@ extension FileExplorerStore {
             return normalizedCandidate.hasPrefix("/")
         }
         return normalizedCandidate == normalizedRoot || normalizedCandidate.hasPrefix(normalizedRoot + "/")
+    }
+
+    private static func expandTilde(_ path: String, withHome home: String) -> String {
+        let cleanHome = home.hasSuffix("/") && home.count > 1 ? String(home.dropLast()) : home
+        if path == "~" { return cleanHome }
+        if path.hasPrefix("~/") {
+            return cleanHome + String(path.dropFirst(1))
+        }
+        return path
     }
 
     private static func normalizedRootPath(_ path: String?) -> String? {
