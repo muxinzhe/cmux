@@ -25,24 +25,25 @@ struct FileExplorerPreviewCoordinator {
         }
         guard let remoteProvider = provider as? any RemoteFileExplorerProvider else { return }
         let providerIdentity = remoteProvider.remoteIdentity
+
+        // Fast synchronous path on MainActor: if this remote text file is already open,
+        // focus it immediately without even spawning a Task.
+        if let existingText = Self.findExistingInMemoryRemoteTextPanel(
+            path: path,
+            providerIdentity: providerIdentity,
+            workspace: workspace
+        ) {
+            workspace.focusPanel(existingText.id)
+            workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
+            return
+        }
+
         Task { [weak workspace, store] in
             guard let workspace else { return }
             do {
                 guard isCurrent(), store.resourceContextID == context else { return }
 
-                // 1. Reuse already-open in-memory remote text panel immediately (zero SSH latency).
-                // Users can click the Refresh button in the panel header to force a remote reload.
-                if let existingText = Self.findExistingInMemoryRemoteTextPanel(
-                    path: path,
-                    providerIdentity: providerIdentity,
-                    workspace: workspace
-                ) {
-                    workspace.focusPanel(existingText.id)
-                    workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
-                    return
-                }
-
-                // 2. Reuse already-open media/binary remote preview lease if present.
+                // 1. Reuse already-open media/binary remote preview lease if present.
                 if try await Self.refreshExistingRemotePreview(
                     path: path, providerIdentity: providerIdentity, workspace: workspace, pane: pane,
                     store: store, context: context, isCurrent: isCurrent,
@@ -80,6 +81,16 @@ struct FileExplorerPreviewCoordinator {
 
                     if !Self.looksLikeBinaryData(data),
                        let decoded = Self.decodeText(from: data) {
+                        // Re-check after async SSH read so rapid double-clicks never open duplicate tabs.
+                        if let existingText = Self.findExistingInMemoryRemoteTextPanel(
+                            path: path,
+                            providerIdentity: providerIdentity,
+                            workspace: workspace
+                        ) {
+                            workspace.focusPanel(existingText.id)
+                            workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
+                            return
+                        }
                         let loader: @Sendable (URL) async -> FilePreviewTextLoader.Result = { _ in
                             do {
                                 let freshData = try await remoteProvider.readFileData(path: path)

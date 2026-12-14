@@ -1424,39 +1424,81 @@ final class ProcessSSHFileExplorerTransport: SSHFileExplorerTransport {
     // Probes reuse the workspace's master through its ControlPath and must
     // never become one, like cmux's other background ssh runs.
     static func sshArguments(connection: SSHFileExplorerConnection, command: String) -> [String] {
+        let liveControlPath = Self.resolveLiveControlPath(connection.sshOptions)
+        let cleanedSSHOptions: [String]
+        let activeMuxPath: String?
+
+        if liveControlPath != nil {
+            cleanedSSHOptions = connection.sshOptions
+            activeMuxPath = nil
+        } else {
+            // Either no ControlPath was configured or the workspace's ControlPath socket
+            // is not alive (e.g. controlMaster=0). Strip the dead ControlPath and use our
+            // own detached ControlMaster mux socket so subsequent commands complete in ~20ms.
+            cleanedSSHOptions = Self.strippingControlPathOptions(connection.sshOptions)
+            let muxPath = Self.multiplexControlPath(for: connection)
+            if FileManager.default.fileExists(atPath: muxPath) {
+                activeMuxPath = muxPath
+            } else {
+                Self.warmMultiplexMasterIfNeeded(for: connection)
+                activeMuxPath = nil
+            }
+        }
+
         let baseArgs = WorkspaceRemoteConfiguration(
             destination: connection.destination,
             port: connection.port,
             identityFile: connection.identityFile,
-            sshOptions: connection.sshOptions,
+            sshOptions: cleanedSSHOptions,
             localProxyPort: nil,
             relayPort: nil,
             relayID: nil,
             relayToken: nil,
             localSocketPath: nil,
             terminalStartupCommand: nil
-        ).batchSSHCommandArguments(command: command, effectiveSSHOptions: connection.sshOptions)
+        ).batchSSHCommandArguments(command: command, effectiveSSHOptions: cleanedSSHOptions)
 
-        // Reuse a persistent ControlMaster mux socket for file-explorer & git SSH commands
-        // when the connection doesn't already supply an explicit ControlPath. OpenSSH honors
-        // the first occurrence of each -o option, so prepending ControlMaster=auto overrides
-        // the ControlMaster=no emitted by batchSSHCommandArguments and drops per-command
-        // latency from ~500ms (full handshake) to ~15–30ms.
-        guard !Self.hasExplicitControlPath(connection.sshOptions) else {
-            return baseArgs
+        if let activeMuxPath {
+            return ["-o", "ControlPath=\(activeMuxPath)"] + baseArgs
         }
-        let muxSocketPath = Self.multiplexControlPath(for: connection)
-        return [
-            "-o", "ControlMaster=auto",
-            "-o", "ControlPersist=180",
-            "-o", "ControlPath=\(muxSocketPath)",
-        ] + baseArgs
+        return baseArgs
     }
 
-    private static func hasExplicitControlPath(_ options: [String]) -> Bool {
-        options.contains { option in
+    /// Ensures a persistent, detached SSH ControlMaster socket is running for
+    /// `connection` when the connection doesn't already have a live ControlPath.
+    /// Launching the master with stdin/stdout/stderr redirected to `/dev/null`
+    /// prevents the background master from inheriting Pipe file descriptors and
+    /// stalling `readToEnd()` on subsequent multiplexed commands.
+    private static let muxLock = NSLock()
+    private static var muxInFlight: [String: Task<Void, Never>] = [:]
+
+    private static func resolveLiveControlPath(_ options: [String]) -> String? {
+        for option in options {
+            let trimmed = option.trimmingCharacters(in: .whitespacesAndNewlines)
+            let lowered = trimmed.lowercased()
+            let rawValue: String?
+            if lowered.hasPrefix("controlpath=") {
+                rawValue = String(trimmed.dropFirst("controlpath=".count))
+            } else if lowered.hasPrefix("controlpath ") {
+                rawValue = String(trimmed.dropFirst("controlpath ".count))
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+            } else {
+                rawValue = nil
+            }
+            if let rawValue, !rawValue.isEmpty, rawValue.lowercased() != "none" {
+                let expanded = (rawValue as NSString).expandingTildeInPath
+                if FileManager.default.fileExists(atPath: expanded) {
+                    return expanded
+                }
+            }
+        }
+        return nil
+    }
+
+    private static func strippingControlPathOptions(_ options: [String]) -> [String] {
+        options.filter { option in
             let lowered = option.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-            return lowered.hasPrefix("controlpath=") || lowered.hasPrefix("controlpath ")
+            return !lowered.hasPrefix("controlpath=") && !lowered.hasPrefix("controlpath ")
         }
     }
 
@@ -1469,6 +1511,59 @@ final class ProcessSSHFileExplorerTransport: SSHFileExplorerTransport {
         }
         let uid = getuid()
         return String(format: "/tmp/cmux-fx-%u-%016llx.sock", uid, hash)
+    }
+
+    /// Best-effort warm-up of a background ControlMaster socket for this connection.
+    /// Safe to call concurrently; coalesces duplicate launches per mux path.
+    nonisolated static func warmMultiplexMasterIfNeeded(for connection: SSHFileExplorerConnection) {
+        if resolveLiveControlPath(connection.sshOptions) != nil { return }
+        let muxPath = multiplexControlPath(for: connection)
+        if FileManager.default.fileExists(atPath: muxPath) { return }
+
+        muxLock.lock()
+        if muxInFlight[muxPath] != nil {
+            muxLock.unlock()
+            return
+        }
+        let task = Task.detached(priority: .userInitiated) {
+            defer {
+                muxLock.lock()
+                muxInFlight.removeValue(forKey: muxPath)
+                muxLock.unlock()
+            }
+            let cleanedOptions = strippingControlPathOptions(connection.sshOptions)
+            let base = WorkspaceRemoteConfiguration(
+                destination: connection.destination,
+                port: connection.port,
+                identityFile: connection.identityFile,
+                sshOptions: cleanedOptions,
+                localProxyPort: nil,
+                relayPort: nil,
+                relayID: nil,
+                relayToken: nil,
+                localSocketPath: nil,
+                terminalStartupCommand: nil
+            ).batchSSHCommandArguments(command: "true", effectiveSSHOptions: cleanedOptions)
+            // Replace trailing "true" with -f -N -M master flags so ssh backgrounds cleanly
+            // after authenticating, with stdio bound to /dev/null.
+            let masterArgs = [
+                "-f", "-N",
+                "-o", "ControlMaster=yes",
+                "-o", "ControlPersist=300",
+                "-o", "ControlPath=\(muxPath)",
+            ] + base.dropLast()
+
+            let proc = Process()
+            proc.executableURL = URL(fileURLWithPath: "/usr/bin/ssh")
+            proc.arguments = masterArgs
+            proc.standardInput = FileHandle.nullDevice
+            proc.standardOutput = FileHandle.nullDevice
+            proc.standardError = FileHandle.nullDevice
+            try? proc.run()
+            proc.waitUntilExit()
+        }
+        muxInFlight[muxPath] = task
+        muxLock.unlock()
     }
 
     private static func runSSHListCommand(
