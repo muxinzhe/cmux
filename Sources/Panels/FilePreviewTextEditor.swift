@@ -937,6 +937,16 @@ final class FilePreviewLineRevealCoordinator {
         panels.add(panel)
     }
 
+    func hasPendingReveal(for filePath: String) -> Bool {
+        let key = Self.canonicalPath(filePath)
+        guard let request = pendingByPath[key] else { return false }
+        if Date().timeIntervalSince(request.requestedAt) > expirationInterval {
+            pendingByPath.removeValue(forKey: key)
+            return false
+        }
+        return true
+    }
+
     func requestReveal(filePath: String, line: Int, column: Int = 1, length: Int = 0) {
         let key = Self.canonicalPath(filePath)
         pendingByPath[key] = Request(
@@ -945,7 +955,12 @@ final class FilePreviewLineRevealCoordinator {
             length: max(0, length),
             requestedAt: Date()
         )
-        for panel in panels.allObjects where Self.canonicalPath(panel.filePath) == key {
+        for panel in panels.allObjects where
+            Self.canonicalPath(panel.filePath) == key ||
+            Self.canonicalPath(panel.displayFilePath) == key {
+            if panel.isMarkdownPreviewMode {
+                panel.setMarkdownPreviewMode(false)
+            }
             panel.consumePendingLineRevealIfNeeded()
         }
     }

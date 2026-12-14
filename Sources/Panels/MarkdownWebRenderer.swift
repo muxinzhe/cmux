@@ -719,10 +719,12 @@ struct MarkdownWebRenderer: NSViewRepresentable {
                       preferredWorkspaceId: workspaceId
                   ),
                   let paneId = location.workspace.paneId(forPanelId: panelId) else { return }
-            _ = location.workspace.newMarkdownSurface(
+            _ = location.workspace.openFileSurfaces(
                 inPane: paneId,
-                filePath: path,
-                focus: true
+                filePaths: [path],
+                focus: true,
+                reuseExisting: true,
+                duplicateWhenFocused: false
             )
         }
 
