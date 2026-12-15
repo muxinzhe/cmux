@@ -6,7 +6,18 @@ extension NSTextView {
     func applyFilePreviewTabWidth(_ tabWidth: Int) {
         let columns = max(1, tabWidth)
         let font = font ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
-        let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
+        let spaceWidth: CGFloat = {
+            var uniChar: UniChar = 0x0020
+            var glyph: CGGlyph = 0
+            if CTFontGetGlyphsForCharacters(font as CTFont, &uniChar, &glyph, 1) {
+                var advance = CGSize.zero
+                CTFontGetAdvancesForGlyphs(font as CTFont, .horizontal, &glyph, &advance, 1)
+                if advance.width.isFinite, advance.width > 0.5 {
+                    return advance.width
+                }
+            }
+            return ("        " as NSString).size(withAttributes: [.font: font]).width / 8.0
+        }()
         guard spaceWidth.isFinite, spaceWidth > 0 else { return }
         let interval = spaceWidth * CGFloat(columns)
         if let savingTextView = self as? SavingTextView,

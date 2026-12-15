@@ -158,7 +158,7 @@ final class FilePreviewEditorChromeOverlay: NSView {
     ) {
         let font = textView.font
             ?? GlobalFontMagnification.monospacedSystemFont(ofSize: 13, weight: .regular)
-        let spaceWidth = (" " as NSString).size(withAttributes: [.font: font]).width
+        let spaceWidth = Self.exactSpaceAdvance(for: font)
         guard spaceWidth > 0.5 else { return }
 
         let origin = textView.textContainerOrigin
@@ -183,18 +183,36 @@ final class FilePreviewEditorChromeOverlay: NSView {
                 lineStart: characterRange.location,
                 tabWidth: columns
             )
-            guard indentColumns >= columns else { return }
+            // Draw guides strictly for outer indentation levels (`column < indentColumns`)
+            // so a vertical guide never sits on top of or slices through the first glyph of a line.
+            guard indentColumns > columns else { return }
             var column = columns
-            while column <= indentColumns {
-                let guideX = origin.x + CGFloat(column) * spaceWidth
+            while column < indentColumns {
+                let guideX = floor(origin.x + CGFloat(column) * spaceWidth) + 0.5
                 let path = NSBezierPath()
                 path.lineWidth = 1
-                path.move(to: NSPoint(x: guideX + 0.5, y: usedRect.minY + origin.y))
-                path.line(to: NSPoint(x: guideX + 0.5, y: usedRect.maxY + origin.y))
+                path.move(to: NSPoint(x: guideX, y: usedRect.minY + origin.y))
+                path.line(to: NSPoint(x: guideX, y: usedRect.maxY + origin.y))
                 path.stroke()
                 column += columns
             }
         }
+    }
+
+    /// Returns the exact fractional glyph advance of a single ASCII space in `font`,
+    /// avoiding `NSString.size(withAttributes:)`'s integer ceiling rounding that drifts
+    /// rightwards across multiple indentation levels.
+    private static func exactSpaceAdvance(for font: NSFont) -> CGFloat {
+        var uniChar: UniChar = 0x0020
+        var glyph: CGGlyph = 0
+        if CTFontGetGlyphsForCharacters(font as CTFont, &uniChar, &glyph, 1) {
+            var advance = CGSize.zero
+            CTFontGetAdvancesForGlyphs(font as CTFont, .horizontal, &glyph, &advance, 1)
+            if advance.width.isFinite, advance.width > 0.5 {
+                return advance.width
+            }
+        }
+        return ("        " as NSString).size(withAttributes: [.font: font]).width / 8.0
     }
 
     private static func isLineBreak(_ unit: unichar) -> Bool {
