@@ -10914,6 +10914,9 @@ struct VerticalTabsSidebar: View, Equatable {
                 commands.updateSelection(modifiers: [])
                 tab.focusPanel(panelId)
             },
+            onClosePanel: { [tab] panelId in
+                _ = tab.closePanel(panelId)
+            },
             onConsumeChecklistAddFieldActivation: { [tabId = tab.id] in
                 checklistAddFieldActivationTokens[tabId] = nil
             },

@@ -114,6 +114,7 @@ struct SidebarAppKitRowActions {
     let onToggleMarkdownExpansion: () -> Void
     var onTogglePanelsExpansion: () -> Void = {}
     var onSelectPanel: (UUID) -> Void = { _ in }
+    var onClosePanel: (UUID) -> Void = { _ in }
     let onConsumeChecklistAddFieldActivation: () -> Void
     let checklistSetItemState: (UUID, WorkspaceChecklistItem.State) -> Void
     let checklistRemoveItem: (UUID) -> Void

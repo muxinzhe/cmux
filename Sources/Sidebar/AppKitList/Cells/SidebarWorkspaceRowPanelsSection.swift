@@ -28,7 +28,8 @@ final class SidebarWorkspaceRowPanelsSection: NSView {
         isExpanded: Bool,
         model: SidebarWorkspaceRowModel,
         palette: SidebarRowPalette,
-        onSelectPanel: @escaping (UUID) -> Void
+        onSelectPanel: @escaping (UUID) -> Void,
+        onClosePanel: @escaping (UUID) -> Void
     ) {
         guard isExpanded, !panels.isEmpty else {
             isHidden = true
@@ -64,7 +65,8 @@ final class SidebarWorkspaceRowPanelsSection: NSView {
                 isWorkspaceActive: isWorkspaceActive,
                 model: model,
                 palette: palette,
-                onSelect: { onSelectPanel(item.id) }
+                onSelect: { onSelectPanel(item.id) },
+                onClose: { onClosePanel(item.id) }
             )
             nextCardsById[item.id] = card
             nextOrderedCards.append(card)
@@ -129,13 +131,17 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
     private let iconView = NSImageView()
     private let titleField = NSTextField(labelWithString: "")
     private let subtitleField = NSTextField(labelWithString: "")
+    private let closeButton = NSButton()
 
     private var trackingArea: NSTrackingArea?
+    private var closeTrackingArea: NSTrackingArea?
     private var isHovered = false
+    private var isCloseHovered = false
     private var isSelectedCard = false
     private var isDarkScheme = false
     private var accentColor: NSColor = .controlAccentColor
     private var onSelect: (() -> Void)?
+    private var onClose: (() -> Void)?
     private(set) var preferredHeight: CGFloat = 30
 
     override var isFlipped: Bool { true }
@@ -170,6 +176,17 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         subtitleField.isEditable = false
         subtitleField.isSelectable = false
         addSubview(subtitleField)
+
+        closeButton.isBordered = false
+        closeButton.bezelStyle = .inline
+        closeButton.title = ""
+        closeButton.wantsLayer = true
+        closeButton.layer?.cornerRadius = 4
+        closeButton.target = self
+        closeButton.action = #selector(didClickCloseButton)
+        closeButton.toolTip = String(localized: "sidebar.panels.close.tooltip", defaultValue: "Close")
+        closeButton.isHidden = true
+        addSubview(closeButton)
     }
 
     required init?(coder: NSCoder) {
@@ -192,9 +209,11 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         isWorkspaceActive: Bool,
         model: SidebarWorkspaceRowModel,
         palette: SidebarRowPalette,
-        onSelect: @escaping () -> Void
+        onSelect: @escaping () -> Void,
+        onClose: @escaping () -> Void
     ) {
         self.onSelect = onSelect
+        self.onClose = onClose
         self.isSelectedCard = isWorkspaceActive && item.isFocused
         self.isDarkScheme = model.colorSchemeIsDark
         self.accentColor = palette.accentColor
@@ -232,14 +251,27 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         subtitleField.font = .monospacedSystemFont(ofSize: model.scaled(9.5), weight: .regular)
         subtitleField.textColor = secondaryColor
 
+        closeButton.image = RenderableSystemSymbol.configuredAppKitImage(
+            systemName: "xmark",
+            pointSize: model.scaled(9.0),
+            weight: .medium
+        )
+
         updateVisualChrome()
         needsLayout = true
     }
 
     func resetForReuse() {
         isHovered = false
+        isCloseHovered = false
         onSelect = nil
+        onClose = nil
         toolTip = nil
+        closeButton.isHidden = true
+    }
+
+    @objc private func didClickCloseButton() {
+        onClose?()
     }
 
     private func updateVisualChrome() {
@@ -271,6 +303,16 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
             ? accentColor.withAlphaComponent(0.92)
             : (isDarkScheme ? NSColor.white.withAlphaComponent(0.28) : NSColor.black.withAlphaComponent(0.22))
         statusDotView.layer?.backgroundColor = dotColor.cgColor
+
+        let showClose = isHovered || isSelectedCard
+        closeButton.isHidden = !showClose
+        closeButton.contentTintColor = isDarkScheme
+            ? NSColor.white.withAlphaComponent(isCloseHovered ? 0.95 : (isHovered ? 0.65 : 0.42))
+            : NSColor.labelColor.withAlphaComponent(isCloseHovered ? 0.92 : (isHovered ? 0.58 : 0.36))
+        closeButton.layer?.backgroundColor = isCloseHovered
+            ? (isDarkScheme ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.10)).cgColor
+            : NSColor.clear.cgColor
+        needsLayout = true
     }
 
     override func updateTrackingAreas() {
@@ -280,7 +322,7 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         }
         let area = NSTrackingArea(
             rect: bounds,
-            options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited],
+            options: [.activeAlways, .inVisibleRect, .mouseEnteredAndExited, .mouseMoved],
             owner: self,
             userInfo: nil
         )
@@ -290,14 +332,29 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
 
     override func mouseEntered(with event: NSEvent) {
         isHovered = true
+        updateCloseHover(for: event)
         updateVisualChrome()
         NSCursor.pointingHand.set()
     }
 
+    override func mouseMoved(with event: NSEvent) {
+        let prev = isCloseHovered
+        updateCloseHover(for: event)
+        if prev != isCloseHovered {
+            updateVisualChrome()
+        }
+    }
+
     override func mouseExited(with event: NSEvent) {
         isHovered = false
+        isCloseHovered = false
         updateVisualChrome()
         NSCursor.arrow.set()
+    }
+
+    private func updateCloseHover(for event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        isCloseHovered = !closeButton.isHidden && closeButton.frame.contains(point)
     }
 
     override func mouseDown(with event: NSEvent) {
@@ -305,6 +362,11 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         // start a workspace drag or swallow the panel focus action.
         guard event.buttonNumber == 0 else {
             super.mouseDown(with: event)
+            return
+        }
+        let point = convert(event.locationInWindow, from: nil)
+        if !closeButton.isHidden, closeButton.frame.contains(point) {
+            onClose?()
             return
         }
         onSelect?()
@@ -319,6 +381,7 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         let topPad: CGFloat = 6
         let dotSize: CGFloat = 6
         let iconSize: CGFloat = 13
+        let closeSize: CGFloat = 18
 
         let titleHeight = ceil(titleField.fittingSize.height)
         let row1CenterY = topPad + titleHeight / 2
@@ -341,8 +404,16 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         )
         x += iconSize + 5
 
+        closeButton.frame = NSRect(
+            x: max(x, width - horizontalPad - closeSize),
+            y: row1CenterY - closeSize / 2,
+            width: closeSize,
+            height: closeSize
+        )
+
+        let trailingReserved = closeButton.isHidden ? horizontalPad : (horizontalPad + closeSize + 4)
         let titleX = x
-        let titleWidth = max(10, width - horizontalPad - titleX)
+        let titleWidth = max(10, width - trailingReserved - titleX)
         titleField.frame = NSRect(x: titleX, y: topPad, width: titleWidth, height: titleHeight)
 
         if !subtitleField.isHidden {

@@ -1129,6 +1129,9 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
             palette: palette,
             onSelectPanel: { [weak self] panelId in
                 self?.actions?.onSelectPanel(panelId)
+            },
+            onClosePanel: { [weak self] panelId in
+                self?.actions?.onClosePanel(panelId)
             }
         )
     }
