@@ -1,27 +1,28 @@
 import AppKit
 import Bonsplit
 
-/// Tracks whether the next sidebar file open is a VS Code-style ephemeral preview
-/// (single-click) or a permanent pinned open (double-click / explicit open).
+/// Tracks whether the next sidebar file open should be pinned permanently
+/// (e.g. double-click). Defaults to VS Code-style ephemeral preview mode so
+/// single-clicks from the explorer or search panel always reuse the preview tab.
 @MainActor
 final class FilePreviewOpenIntentCoordinator {
     static let shared = FilePreviewOpenIntentCoordinator()
-    private var nextIsPreview = false
+    private var nextIsPinned = false
 
     private init() {}
 
     func markNextOpenPreview() {
-        nextIsPreview = true
+        nextIsPinned = false
     }
 
     func markNextOpenPinned() {
-        nextIsPreview = false
+        nextIsPinned = true
     }
 
     func consumeNextIsPreview() -> Bool {
-        let value = nextIsPreview
-        nextIsPreview = false
-        return value
+        let isPreview = !nextIsPinned
+        nextIsPinned = false
+        return isPreview
     }
 }
 

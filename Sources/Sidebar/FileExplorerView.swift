@@ -917,15 +917,11 @@ struct FileExplorerPanelView: NSViewRepresentable {
             let event = NSApp.currentEvent
             let flags = event?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
             guard flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
+            // Let `handleDoubleClick` handle double-clicks without firing twice.
+            if (event?.clickCount ?? 1) >= 2 { return }
             let row = sender.clickedRow
             guard row >= 0 else { return }
-            // Single-click opens in the reusable VS Code-style preview tab;
-            // double-click (handled below) promotes it to a permanent tab.
-            if (event?.clickCount ?? 1) >= 2 {
-                FilePreviewOpenIntentCoordinator.shared.markNextOpenPinned()
-            } else {
-                FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
-            }
+            FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
             openNode(in: sender, at: row)
         }
 
