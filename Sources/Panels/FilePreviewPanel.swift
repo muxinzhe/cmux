@@ -1398,6 +1398,10 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     }
 
     func close() {
+        // Immediately hide native AppKit scroll views before teardown so they
+        // never ghost or overlap behind a newly revealed Ghostty terminal portal.
+        textView?.enclosingScrollView?.isHidden = true
+        markdownTextView?.enclosingScrollView?.isHidden = true
         cloudPreviewLease = nil
         remotePreviewRefresh = nil
         remoteSignatureChecker = nil
@@ -1880,9 +1884,17 @@ struct FilePreviewPanelView: View {
             triggerFocusFlashAnimation()
         }
         .onChange(of: isVisibleInUI) { _, visible in
-            if visible {
+            if !visible {
+                panel.textView?.enclosingScrollView?.isHidden = true
+                panel.markdownTextView?.enclosingScrollView?.isHidden = true
+            } else {
                 panel.checkRemoteModificationInBackgroundIfNeeded()
             }
+        }
+        .transaction { transaction in
+            // Prevent implicit SwiftUI cross-fade/removal transitions from overlapping
+            // with the instantaneously revealed native Ghostty terminal portal.
+            transaction.animation = nil
         }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             if isVisibleInUI {
