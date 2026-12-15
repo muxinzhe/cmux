@@ -1899,36 +1899,57 @@ struct FilePreviewPanelView: View {
         } else {
             switch panel.previewMode {
             case .text:
-                if panel.isMarkdownFile && panel.isMarkdownPreviewMode {
+                if panel.isMarkdownFile {
                     let isDarkBackground: Bool = {
                         guard let rgb = appearance.backgroundColor.usingColorSpace(.sRGB) else { return true }
                         return (rgb.redComponent * 0.299 + rgb.greenComponent * 0.587 + rgb.blueComponent * 0.114) < 0.5
                     }()
-                    NativeMarkdownPreviewView(
-                        panel: panel,
-                        isVisibleInUI: isVisibleInUI,
-                        isDark: isDarkBackground,
-                        backgroundColor: contentBackgroundColor,
-                        drawsBackground: appearance.drawsContentBackground,
-                        onRequestPanelFocus: onRequestPanelFocus,
-                        onOpenRelativePath: { resolvedPath in
-                            if let customOpen = panel.onOpenRelativeMarkdownLink {
-                                customOpen(resolvedPath)
-                            } else if let workspace = AppDelegate.shared?.workspaceContainingPanel(
-                                panelId: panel.id,
-                                preferredWorkspaceId: panel.workspaceId
-                            )?.workspace,
-                               let paneId = workspace.paneId(forPanelId: panel.id) {
-                                _ = workspace.openFileSurfaces(
-                                    inPane: paneId,
-                                    filePaths: [resolvedPath],
-                                    focus: true,
-                                    reuseExisting: true,
-                                    duplicateWhenFocused: false
-                                )
+                    let showPreview = panel.isMarkdownPreviewMode
+                    // Keep both preview and source views alive inside a ZStack so toggling
+                    // between Preview and Source is an instant 0ms flip without tearing down
+                    // and recreating NSTextView / re-parsing Markdown on every click.
+                    ZStack {
+                        NativeMarkdownPreviewView(
+                            panel: panel,
+                            isVisibleInUI: isVisibleInUI && showPreview,
+                            isDark: isDarkBackground,
+                            backgroundColor: contentBackgroundColor,
+                            drawsBackground: appearance.drawsContentBackground,
+                            onRequestPanelFocus: onRequestPanelFocus,
+                            onOpenRelativePath: { resolvedPath in
+                                if let customOpen = panel.onOpenRelativeMarkdownLink {
+                                    customOpen(resolvedPath)
+                                } else if let workspace = AppDelegate.shared?.workspaceContainingPanel(
+                                    panelId: panel.id,
+                                    preferredWorkspaceId: panel.workspaceId
+                                )?.workspace,
+                                   let paneId = workspace.paneId(forPanelId: panel.id) {
+                                    _ = workspace.openFileSurfaces(
+                                        inPane: paneId,
+                                        filePaths: [resolvedPath],
+                                        focus: true,
+                                        reuseExisting: true,
+                                        duplicateWhenFocused: false
+                                    )
+                                }
                             }
-                        }
-                    )
+                        )
+                        .opacity(showPreview ? 1 : 0)
+                        .allowsHitTesting(showPreview)
+
+                        FilePreviewTextEditor(
+                            panel: panel,
+                            isVisibleInUI: isVisibleInUI && !showPreview,
+                            themeBackgroundColor: contentBackgroundColor,
+                            themeForegroundColor: themeForegroundColor,
+                            drawsBackground: appearance.drawsContentBackground,
+                            gutterBackgroundColor: appearance.backgroundColor,
+                            wordWrap: fileEditorWordWrap,
+                            filePath: panel.displayFilePath
+                        )
+                        .opacity(showPreview ? 0 : 1)
+                        .allowsHitTesting(!showPreview)
+                    }
                 } else {
                     FilePreviewTextEditor(
                         panel: panel,

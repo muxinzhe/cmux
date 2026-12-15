@@ -33,9 +33,11 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         scrollView.drawsBackground = drawsBackground
         scrollView.backgroundColor = drawsBackground ? backgroundColor : .clear
 
-        // Explicit TextKit 1 stack (never TextKit 2) for O(1) selection and NSTextTable support.
+        // Explicit TextKit 1 stack (never TextKit 2) with non-contiguous layout so
+        // large Markdown documents never stall the main thread laying out offscreen pages.
         let storage = NSTextStorage()
         let layoutManager = NativeMarkdownLayoutManager()
+        layoutManager.allowsNonContiguousLayout = true
         storage.addLayoutManager(layoutManager)
         let container = NSTextContainer(size: NSSize(width: 760, height: CGFloat.greatestFiniteMagnitude))
         container.widthTracksTextView = true
@@ -169,14 +171,12 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 textView.textContainerInset = target
             }
             if abs(textView.frame.width - availableWidth) > 0.5 || insetsChanged {
-                textView.setFrameSize(NSSize(width: availableWidth, height: max(textView.frame.height, scrollView.contentView.bounds.height)))
-                if let tc = textView.textContainer, let lm = textView.layoutManager {
+                let minHeight = scrollView.contentView.bounds.height
+                textView.setFrameSize(NSSize(width: availableWidth, height: max(textView.frame.height, minHeight)))
+                if let tc = textView.textContainer {
                     let containerWidth = max(120, availableWidth - target.width * 2)
-                    tc.size = NSSize(width: containerWidth, height: CGFloat.greatestFiniteMagnitude)
-                    lm.ensureLayout(for: tc)
-                    textView.sizeToFit()
-                    if textView.frame.width != availableWidth {
-                        textView.setFrameSize(NSSize(width: availableWidth, height: max(textView.frame.height, scrollView.contentView.bounds.height)))
+                    if abs(tc.size.width - containerWidth) > 0.5 {
+                        tc.size = NSSize(width: containerWidth, height: CGFloat.greatestFiniteMagnitude)
                     }
                 }
             }
@@ -204,9 +204,11 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 }
             }
 
+            // Skip work while hidden (e.g. switched to Source mode or another tab).
+            guard isVisibleInUI else { return }
+
             let terminalFont = CmuxCodeFontResolver.terminalFont(weight: .regular)
-            let configuredFamily = GhosttyConfig.loadForCmux().fontFamily
-                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let configuredFamily = terminalFont.familyName ?? ""
             let theme = NativeMarkdownTheme(
                 isDark: isDark,
                 baseFontSize: terminalFont.pointSize,
@@ -267,16 +269,14 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             textView.codeBlocks = result.codeBlocks
 
             updateReadableInsets()
-            if let tc = textView.textContainer, let lm = textView.layoutManager {
-                lm.ensureLayout(for: tc)
-                textView.sizeToFit()
-                if let scrollView {
-                    let width = max(scrollView.contentView.bounds.width, textView.frame.width)
-                    let minHeight = scrollView.contentView.bounds.height
+            // Defer sizeToFit to the next runloop turn using non-contiguous layout so
+            // switching into preview never stalls the click event on large documents.
+            if let scrollView {
+                let width = max(scrollView.contentView.bounds.width, textView.frame.width)
+                let minHeight = scrollView.contentView.bounds.height
+                if textView.frame.height < minHeight || abs(textView.frame.width - width) > 0.5 {
                     textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, minHeight)))
                 }
-            }
-            if let scrollView {
                 let clipView = scrollView.contentView
                 let constrained = clipView.constrainBoundsRect(
                     NSRect(origin: previousOrigin, size: clipView.bounds.size)
