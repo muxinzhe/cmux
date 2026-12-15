@@ -9,9 +9,11 @@ final class FileExplorerHeaderView: NSView {
         var onNewFile: (() -> Void)?
         var onNewFolder: (() -> Void)?
         var onRefresh: (() -> Void)?
+        var onRevealActiveFile: (() -> Void)?
         var onCollapseAll: (() -> Void)?
         var canMutate: Bool = false
         var canRefresh: Bool = false
+        var canRevealActiveFile: Bool = false
         var canCollapseAll: Bool = false
     }
 
@@ -21,6 +23,7 @@ final class FileExplorerHeaderView: NSView {
     private let newFileButton = FileExplorerHoverIconButton()
     private let newFolderButton = FileExplorerHoverIconButton()
     private let refreshButton = FileExplorerHoverIconButton()
+    private let revealActiveFileButton = FileExplorerHoverIconButton()
     private let collapseAllButton = FileExplorerHoverIconButton()
 
     private var actions = Actions()
@@ -71,6 +74,13 @@ final class FileExplorerHeaderView: NSView {
             action: #selector(handleRefresh)
         )
         configureActionButton(
+            revealActiveFileButton,
+            symbolName: "scope",
+            tooltip: String(localized: "fileExplorer.header.revealActiveFile", defaultValue: "Reveal Active File in Explorer"),
+            accessibilityIdentifier: "FileExplorer.header.revealActiveFileButton",
+            action: #selector(handleRevealActiveFile)
+        )
+        configureActionButton(
             collapseAllButton,
             symbolName: "rectangle.compress.vertical",
             tooltip: String(localized: "fileExplorer.header.collapseAll", defaultValue: "Collapse Folders in Explorer"),
@@ -88,6 +98,7 @@ final class FileExplorerHeaderView: NSView {
         actionsStack.addArrangedSubview(newFileButton)
         actionsStack.addArrangedSubview(newFolderButton)
         actionsStack.addArrangedSubview(refreshButton)
+        actionsStack.addArrangedSubview(revealActiveFileButton)
         actionsStack.addArrangedSubview(collapseAllButton)
 
         addSubview(iconView)
@@ -161,6 +172,7 @@ final class FileExplorerHeaderView: NSView {
     @objc private func handleNewFile() { actions.onNewFile?() }
     @objc private func handleNewFolder() { actions.onNewFolder?() }
     @objc private func handleRefresh() { actions.onRefresh?() }
+    @objc private func handleRevealActiveFile() { actions.onRevealActiveFile?() }
     @objc private func handleCollapseAll() { actions.onCollapseAll?() }
 
     func update(displayPath: String, actions: Actions) {
@@ -192,14 +204,16 @@ final class FileExplorerHeaderView: NSView {
         let hideAllActions = quickSearchQuery != nil
         let showMutate = !hideAllActions && actions.canMutate
         let showRefresh = !hideAllActions && actions.canRefresh
+        let showReveal = !hideAllActions && actions.canRevealActiveFile
         let showCollapseAll = !hideAllActions && actions.canCollapseAll
 
         newFileButton.isHidden = !showMutate
         newFolderButton.isHidden = !showMutate
         refreshButton.isHidden = !showRefresh
+        revealActiveFileButton.isHidden = !showReveal
         collapseAllButton.isHidden = !showCollapseAll
 
-        let showsAnyAction = showMutate || showRefresh || showCollapseAll
+        let showsAnyAction = showMutate || showRefresh || showReveal || showCollapseAll
         actionsStack.isHidden = !showsAnyAction
 
         // Deactivate first so conflicting trailing constraints are never active together.

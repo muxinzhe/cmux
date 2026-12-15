@@ -2292,6 +2292,60 @@ final class FileExplorerStore: ObservableObject {
         objectWillChange.send()
     }
 
+    /// Expands all intermediate directories between `rootPath` and `targetPath`
+    /// (loading local or SSH children on demand) and returns the matching node.
+    func revealNode(at targetPath: String) async -> FileExplorerNode? {
+        let context = resourceContextID
+        let cleanRoot = rootPath.hasSuffix("/") && rootPath.count > 1
+            ? String(rootPath.dropLast())
+            : rootPath
+        guard !cleanRoot.isEmpty, Self.path(targetPath, isContainedIn: cleanRoot) else {
+            return nil
+        }
+
+        if rootNodes.isEmpty {
+            await loadChildren(for: nil, at: cleanRoot, silent: true)
+            guard resourceContextID == context else { return nil }
+        }
+
+        var relative = targetPath
+        if cleanRoot == "/" {
+            while relative.hasPrefix("/") { relative.removeFirst() }
+        } else if relative.hasPrefix(cleanRoot + "/") {
+            relative = String(relative.dropFirst(cleanRoot.count + 1))
+        } else if relative == cleanRoot {
+            return nil
+        }
+
+        let components = relative.split(separator: "/").map(String.init).filter { !$0.isEmpty }
+        guard !components.isEmpty else { return nil }
+
+        var currentLevel = rootNodes
+        var matchedNode: FileExplorerNode?
+
+        for (idx, component) in components.enumerated() {
+            guard let node = currentLevel.first(where: { $0.name == component }) else {
+                return nil
+            }
+            let isLast = idx == components.count - 1
+            if isLast {
+                matchedNode = node
+                break
+            }
+            guard node.isDirectory else { return nil }
+            expandedPaths.insert(node.path)
+            if node.children == nil {
+                await loadChildren(for: node, at: node.path, silent: true)
+                guard resourceContextID == context else { return nil }
+            }
+            dirtyDirectoryPaths.insert(node.path)
+            currentLevel = node.children ?? []
+        }
+
+        objectWillChange.send()
+        return matchedNode
+    }
+
     func isExpanded(_ node: FileExplorerNode) -> Bool {
         expandedPaths.contains(node.path)
     }

@@ -1074,6 +1074,46 @@ struct FileExplorerPanelView: NSViewRepresentable {
         }
 
         @MainActor
+        func revealActiveFileFromHeader() {
+            guard let targetPath = activeWorkspaceFilePath() else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                guard let targetNode = await self.store.revealNode(at: targetPath),
+                      let outlineView = self.outlineView else { return }
+                self.reloadIfNeeded()
+                let row = outlineView.row(forItem: targetNode)
+                guard row >= 0 else { return }
+                outlineView.selectRowIndexes(IndexSet(integer: row), byExtendingSelection: false)
+                let rowRect = outlineView.rect(ofRow: row)
+                if let scrollView = outlineView.enclosingScrollView {
+                    let clipView = scrollView.contentView
+                    let visibleHeight = clipView.bounds.height
+                    let centeredY = max(0, rowRect.midY - visibleHeight / 2)
+                    let maxY = max(0, outlineView.bounds.height - visibleHeight)
+                    clipView.scroll(to: NSPoint(x: 0, y: min(centeredY, maxY)))
+                    scrollView.reflectScrolledClipView(clipView)
+                } else {
+                    outlineView.scrollRowToVisible(row)
+                }
+            }
+        }
+
+        @MainActor
+        private func activeWorkspaceFilePath() -> String? {
+            guard let workspaceId = store.workspaceRootIdentity else { return nil }
+            let workspace: Workspace? = AppDelegate.shared?.mainWindowContexts.values
+                .flatMap { $0.tabManager.tabs }
+                .first(where: { $0.id == workspaceId })
+                ?? AppDelegate.shared?.tabManager?.tabs.first(where: { $0.id == workspaceId })
+            guard let workspace,
+                  let focusedId = workspace.focusedPanelId,
+                  let preview = workspace.filePreviewPanel(for: focusedId) else {
+                return nil
+            }
+            return preview.displayFilePath
+        }
+
+        @MainActor
         func collapseAllFromHeader() {
             store.collapseAll()
         }
@@ -1624,9 +1664,11 @@ final class FileExplorerContainerView: NSView {
             onNewFile: { [weak coordinator] in coordinator?.createEntryFromHeader(kind: .file) },
             onNewFolder: { [weak coordinator] in coordinator?.createEntryFromHeader(kind: .directory) },
             onRefresh: { [weak coordinator] in coordinator?.refreshFromHeader() },
+            onRevealActiveFile: { [weak coordinator] in coordinator?.revealActiveFileFromHeader() },
             onCollapseAll: { [weak coordinator] in coordinator?.collapseAllFromHeader() },
             canMutate: isFilesMode && hasRoot && providerAvailable,
             canRefresh: hasRoot && providerAvailable,
+            canRevealActiveFile: isFilesMode && hasRoot && providerAvailable,
             canCollapseAll: isFilesMode && hasRoot && providerAvailable
         )
         headerView.update(displayPath: store.displayRootPath, actions: actions)
