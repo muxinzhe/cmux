@@ -8015,9 +8015,10 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     }
 
     /// Tracks at most one VS Code-style ephemeral preview tab per pane.
-    /// Single-clicking files in the explorer reuses this slot; double-clicking
-    /// or editing pins the panel so subsequent single-clicks open a new slot.
-    var ephemeralFilePreviewPanelIdByPane: [PaneID: UUID] = [:]
+    /// Single-clicking files in the explorer reuses this slot; double-clicking,
+    /// pressing Cmd+S, or editing pins the panel so subsequent single-clicks open a new slot.
+    @Published var ephemeralFilePreviewPanelIdByPane: [PaneID: UUID] = [:]
+    @Published var panelDirtyRevision: UInt64 = 0
 
     func registerEphemeralFilePreviewPanel(_ panelId: UUID, inPane paneId: PaneID) {
         if let oldId = ephemeralFilePreviewPanelIdByPane[paneId], oldId != panelId,

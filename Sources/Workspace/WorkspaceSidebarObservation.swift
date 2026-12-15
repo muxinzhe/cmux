@@ -238,6 +238,8 @@ private struct SidebarObservationState: Equatable {
     let remoteConnectionDetail: String?
     let activeRemoteTerminalSessionCount: Int
     let listeningPorts: [Int]
+    let ephemeralPreviewPanelIds: Set<UUID>
+    let panelDirtyRevision: UInt64
 }
 
 extension Workspace {
@@ -356,8 +358,10 @@ extension Workspace {
                 sidebarMetadata.agentUsagePublisher
             )
             .combineLatest(directoryChangeRevision, $panelTitles)
-            .compactMap { [weak self] values, directoryChangeRevision, panelTitles -> SidebarObservationState? in
+            .combineLatest($ephemeralFilePreviewPanelIdByPane, $panelDirtyRevision)
+            .compactMap { [weak self] outer, ephemeralMap, panelDirtyRevision -> SidebarObservationState? in
                 guard let self else { return nil }
+                let (values, directoryChangeRevision, panelTitles) = outer
                 let (groupedFields, listeningPorts, panelDirectoryDisplayLabels, agentUsage) = values
                 let workspaceFields = groupedFields.0
                 let metadataFields = groupedFields.1
@@ -385,7 +389,9 @@ extension Workspace {
                     remoteConnectionState: remoteFields.1,
                     remoteConnectionDetail: remoteFields.2,
                     activeRemoteTerminalSessionCount: remoteFields.3,
-                    listeningPorts: listeningPorts
+                    listeningPorts: listeningPorts,
+                    ephemeralPreviewPanelIds: Set(ephemeralMap.values),
+                    panelDirtyRevision: panelDirtyRevision
                 )
             }
             .removeDuplicates()
