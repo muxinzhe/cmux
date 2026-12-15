@@ -435,19 +435,28 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
             path.fill()
         }
 
-        // 3. Inline code rounded bubbles
+        // 3. Inline code rounded bubbles — fit tightly around the glyph ascender/descender
+        // instead of the full lineHeightMultiple rect (which adds extra leading on top).
         storage.enumerateAttribute(.cmuxMarkdownInlineCode, in: charRange, options: []) { value, range, _ in
             guard value != nil else { return }
+            let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+                ?? NSFont.monospacedSystemFont(ofSize: theme.baseFontSize - 1.2, weight: .regular)
+            let glyphHeight = ceil(font.ascender - font.descender)
+            let padY: CGFloat = 2.5
             let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             self.enumerateEnclosingRects(
                 forGlyphRange: glyphRange,
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: container
             ) { rect, _ in
-                var bubble = rect
-                bubble.origin.x += origin.x
-                bubble.origin.y += origin.y + 1
-                bubble.size.height = max(0, bubble.size.height - 2)
+                let bubbleHeight = glyphHeight + padY * 2
+                let bubbleY = rect.maxY - glyphHeight - padY + origin.y
+                let bubble = NSRect(
+                    x: rect.minX + origin.x,
+                    y: bubbleY,
+                    width: rect.width,
+                    height: bubbleHeight
+                )
                 let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
                 self.theme.inlineCodeBackground.setFill()
                 path.fill()
