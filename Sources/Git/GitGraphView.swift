@@ -1233,18 +1233,24 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
                     ?? GitGraphInlineDetailCellView(identifier: id)
                 let detailsView = GitInlineUncommittedDetailsView(
                     summary: summary,
+                    viewAsTree: parent.commitFilesViewAsTree,
                     onOpenWorkingTreeDiff: { [weak self] entry in
                         self?.parent.onOpenWorkingTreeDiff(entry)
                     },
-                    onOpenSourceControl: parent.onOpenSourceControl,
+                    onToggleViewAsTree: { [weak self] asTree in
+                        self?.parent.onToggleFilesViewMode(asTree)
+                    },
                     onClose: { [weak self] in
                         self?.parent.onCloseUncommittedDetails()
                     }
                 )
                 .cmuxFontMagnificationEnvironment()
+                let headRail = parent.rows.first.map {
+                    [GitGraphRail(fromColumn: 0, toColumn: 0, colorIndex: $0.colorIndex)]
+                } ?? []
                 cell.configure(
                     graphWidth: graphColumnWidth,
-                    outgoingRails: [],
+                    outgoingRails: headRail,
                     content: detailsView
                 )
                 return cell
@@ -2141,204 +2147,188 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
     }
 }
 
-// MARK: - Inline Uncommitted Changes Details Panel
+// MARK: - Inline Uncommitted Changes Details Panel (exact vscode-git-graph layout)
 
 private struct GitInlineUncommittedDetailsView: View {
     let summary: GitRepoSummary
+    let viewAsTree: Bool
     let onOpenWorkingTreeDiff: (GitChangeEntry) -> Void
-    let onOpenSourceControl: (() -> Void)?
+    let onToggleViewAsTree: (Bool) -> Void
     let onClose: () -> Void
 
-    var body: some View {
-        HStack(spacing: 0) {
-            // Left summary column
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Uncommitted Changes")
-                    .cmuxFont(size: 12.5, weight: .semibold)
-                    .foregroundStyle(.primary)
+    @Environment(\.colorScheme) private var colorScheme
+    @ObservedObject private var fontScale = CmuxSidebarFontScaleObserver.shared
+    @State private var collapsedFolders: Set<String> = []
 
-                VStack(alignment: .leading, spacing: 4) {
-                    if !summary.mergeConflicts.isEmpty {
-                        statRow(label: "Merge Conflicts", count: summary.mergeConflicts.count, color: .red)
-                    }
-                    statRow(label: "Staged Changes", count: summary.stagedChanges.count, color: .green)
-                    statRow(label: "Changes", count: summary.unstagedChanges.count, color: .orange)
-                }
+    /// Deduplicates staged + unstaged + conflicts by path (preserving staged status if both exist)
+    /// and maps to `GitCommitFileChange` so the exact same Tree / List renderer as commit details is reused.
+    private var entriesByPath: [String: GitChangeEntry] {
+        var map: [String: GitChangeEntry] = [:]
+        for entry in summary.unstagedChanges {
+            map[entry.path] = entry
+        }
+        for entry in summary.stagedChanges {
+            map[entry.path] = entry
+        }
+        for entry in summary.mergeConflicts {
+            map[entry.path] = entry
+        }
+        return map
+    }
 
-                Spacer(minLength: 6)
-
-                if let onOpenSourceControl {
-                    Button {
-                        onOpenSourceControl()
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: "arrow.triangle.branch")
-                                .cmuxFont(size: 10.5, weight: .medium)
-                            Text("Open in Source Control")
-                                .cmuxFont(size: 11, weight: .medium)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 4)
-                    }
-                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
-                }
+    private var fileChanges: [GitCommitFileChange] {
+        entriesByPath.values
+            .sorted { $0.path.localizedStandardCompare($1.path) == .orderedAscending }
+            .map { entry in
+                let code = entry.section == .staged ? entry.indexStatus : entry.workTreeStatus
+                return GitCommitFileChange(
+                    path: entry.path,
+                    oldPath: entry.originalPath,
+                    status: code,
+                    additions: nil,
+                    deletions: nil
+                )
             }
-            .padding(12)
-            .frame(width: 220, alignment: .topLeading)
+    }
 
-            Divider()
+    var body: some View {
+        let scale = fontScale.sidebarScale
+        let entries = entriesByPath
+        let files = fileChanges
 
-            // Right file list column
-            VStack(spacing: 0) {
-                HStack(spacing: 6) {
-                    Text("\(summary.totalChangeCount) changed file\(summary.totalChangeCount == 1 ? "" : "s")")
-                        .cmuxFont(size: 11, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(action: onClose) {
-                        Image(systemName: "xmark")
-                            .cmuxFont(size: 10, weight: .semibold)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 20, height: 20)
-                            .contentShape(Rectangle())
+        HStack(alignment: .top, spacing: 0) {
+            // Left half: exact vscode-git-graph summary message
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Displaying all uncommitted changes.")
+                    .cmuxSidebarFont(size: 12, sidebarScale: scale)
+                    .foregroundStyle(.primary)
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 10)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+
+            Divider().opacity(0.35)
+
+            // Middle-right half: Changed files tree or list (identical to Commit Details)
+            ScrollView {
+                LazyVStack(alignment: .leading, spacing: 1) {
+                    if viewAsTree {
+                        let rows = CommitFileTreeBuilder.visibleRows(
+                            files: files,
+                            collapsedIds: collapsedFolders
+                        )
+                        ForEach(rows) { row in
+                            switch row.kind {
+                            case .folder(let id, let name):
+                                let isExpanded = !collapsedFolders.contains(id)
+                                CommitFileTreeFolderRow(
+                                    name: name,
+                                    depth: row.depth,
+                                    isExpanded: isExpanded,
+                                    sidebarScale: scale
+                                ) {
+                                    if isExpanded {
+                                        collapsedFolders.insert(id)
+                                    } else {
+                                        collapsedFolders.remove(id)
+                                    }
+                                }
+                            case .file(let file):
+                                CommitFileItemRow(
+                                    file: file,
+                                    depth: row.depth,
+                                    showsDirectory: false,
+                                    colorScheme: colorScheme,
+                                    sidebarScale: scale
+                                ) {
+                                    if let entry = entries[file.path] {
+                                        onOpenWorkingTreeDiff(entry)
+                                    }
+                                }
+                            }
+                        }
+                    } else {
+                        ForEach(files) { file in
+                            CommitFileItemRow(
+                                file: file,
+                                depth: 0,
+                                showsDirectory: true,
+                                colorScheme: colorScheme,
+                                sidebarScale: scale
+                            ) {
+                                if let entry = entries[file.path] {
+                                    onOpenWorkingTreeDiff(entry)
+                                }
+                            }
+                        }
                     }
-                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
-                    .help("Close")
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 5)
-
-                Divider()
-
-                ScrollView {
-                    LazyVStack(alignment: .leading, spacing: 2) {
-                        if !summary.mergeConflicts.isEmpty {
-                            sectionHeader("MERGE CONFLICTS", count: summary.mergeConflicts.count)
-                            ForEach(summary.mergeConflicts) { entry in
-                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
-                            }
-                        }
-                        if !summary.stagedChanges.isEmpty {
-                            sectionHeader("STAGED CHANGES", count: summary.stagedChanges.count)
-                            ForEach(summary.stagedChanges) { entry in
-                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
-                            }
-                        }
-                        if !summary.unstagedChanges.isEmpty {
-                            sectionHeader("CHANGES", count: summary.unstagedChanges.count)
-                            ForEach(summary.unstagedChanges) { entry in
-                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
-                            }
-                        }
-                    }
-                    .padding(.vertical, 6)
-                    .padding(.horizontal, 6)
-                }
+                .padding(.vertical, 8)
+                .padding(.horizontal, 8)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+            Divider().opacity(0.35)
+
+            // Far-right vertical action strip (exact vscode-git-graph controls: X, Tree, List)
+            VStack(spacing: 4) {
+                Button(action: onClose) {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(.primary.opacity(0.78))
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(VSCodeIconButtonStyle())
+                .help("Close")
+
+                Button {
+                    onToggleViewAsTree(true)
+                } label: {
+                    Image(systemName: "list.bullet.indent")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(viewAsTree ? Color.primary : Color.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: viewAsTree))
+                .help("View Files as Tree")
+
+                Button {
+                    onToggleViewAsTree(false)
+                } label: {
+                    Image(systemName: "list.bullet")
+                        .font(.system(size: 12, weight: .regular))
+                        .foregroundStyle(!viewAsTree ? Color.primary : Color.secondary)
+                        .frame(width: 24, height: 24)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: !viewAsTree))
+                .help("View Files as List")
+
+                Spacer(minLength: 0)
+            }
+            .padding(.vertical, 6)
+            .padding(.horizontal, 4)
+            .frame(width: 32)
         }
-        .background(Color(nsColor: .textBackgroundColor).opacity(0.65))
+        .background(
+            colorScheme == .dark
+                ? Color.white.opacity(0.03)
+                : Color.black.opacity(0.025)
+        )
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.5)),
+                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.45)),
             alignment: .top
         )
         .overlay(
             Rectangle()
                 .frame(height: 1)
-                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.5)),
+                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.45)),
             alignment: .bottom
         )
-    }
-
-    private func statRow(label: String, count: Int, color: Color) -> some View {
-        HStack(spacing: 6) {
-            Circle()
-                .fill(color.opacity(0.85))
-                .frame(width: 6, height: 6)
-            Text(label)
-                .cmuxFont(size: 11)
-                .foregroundStyle(.secondary)
-            Spacer()
-            Text("\(count)")
-                .cmuxFont(size: 11, weight: .semibold, design: .monospaced)
-                .foregroundStyle(.primary)
-        }
-    }
-
-    private func sectionHeader(_ title: String, count: Int) -> some View {
-        HStack(spacing: 6) {
-            Text(title)
-                .cmuxFont(size: 10, weight: .semibold)
-                .foregroundStyle(.secondary)
-            Text("\(count)")
-                .cmuxFont(size: 10, weight: .medium, design: .monospaced)
-                .foregroundStyle(.secondary)
-                .padding(.horizontal, 5)
-                .padding(.vertical, 1)
-                .background(Capsule().fill(Color.primary.opacity(0.08)))
-            Spacer()
-        }
-        .padding(.horizontal, 6)
-        .padding(.top, 6)
-        .padding(.bottom, 2)
-    }
-}
-
-private struct UncommittedFileRowView: View {
-    let entry: GitChangeEntry
-    let onTap: () -> Void
-    @State private var isHovered = false
-    @Environment(\.colorScheme) private var colorScheme
-
-    private var statusCode: GitPorcelainCode {
-        entry.section == .staged ? entry.indexStatus : entry.workTreeStatus
-    }
-
-    private var badgeColor: Color {
-        switch statusCode {
-        case .added, .untracked: return .green
-        case .deleted: return .red
-        case .renamed, .copied: return .blue
-        default: return entry.section == .mergeConflicts ? .purple : .orange
-        }
-    }
-
-    var body: some View {
-        Button(action: onTap) {
-            HStack(spacing: 6) {
-                VSCodeFileIconView(fileName: entry.displayFileName, size: 14)
-
-                Text(entry.displayFileName)
-                    .cmuxFont(size: 11.5, weight: .medium)
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-
-                if !entry.displayDirectory.isEmpty {
-                    Text(entry.displayDirectory)
-                        .cmuxFont(size: 10.5)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                }
-
-                Spacer(minLength: 6)
-
-                Text(statusCode.rawValue)
-                    .cmuxFont(size: 10.5, weight: .bold, design: .monospaced)
-                    .foregroundStyle(badgeColor)
-            }
-            .padding(.horizontal, 6)
-            .padding(.vertical, 3.5)
-            .background(
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
-            )
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .modifier(VSCodePointingHandHoverModifier { isHovered = $0 })
-        .help(entry.path)
     }
 }
