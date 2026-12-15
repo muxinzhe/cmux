@@ -21,6 +21,8 @@ final class GlobalSearchCoordinator {
     )
     private lazy var popover = MenubarSearchPopover(coordinator: self)
 
+    private var hasClearedStaleIndexOnOpen = false
+
     init(databaseURL: URL = .cmuxSearchDatabaseURL) {
         self.databaseURL = databaseURL
     }
@@ -30,12 +32,15 @@ final class GlobalSearchCoordinator {
         startupIndexTask?.cancel()
         let task = Task { @MainActor [weak self] in
             guard let self, let index = await self.ensureIndex() else { return }
-            do {
-                try await index.deleteAll()
-            } catch {
+            if !self.hasClearedStaleIndexOnOpen {
+                self.hasClearedStaleIndexOnOpen = true
+                do {
+                    try await index.deleteAll()
+                } catch {
 #if DEBUG
-                cmuxDebugLog("globalSearch.index.clear failed error=\(error.localizedDescription)")
+                    cmuxDebugLog("globalSearch.index.clear failed error=\(error.localizedDescription)")
 #endif
+                }
             }
 
             guard !Task.isCancelled else { return }
@@ -112,6 +117,11 @@ final class GlobalSearchCoordinator {
         captureManager.cancelCaptures(forPanelID: panelID)
         panelPurgeTasks[panelID]?.cancel()
 
+        // Never lazily open SQLite just to delete a panel that was never indexed.
+        if case .idle = indexState {
+            return
+        }
+
         let taskID = UUID()
         panelPurgeTaskIDs[panelID] = taskID
         let task = Task { @MainActor [weak self] in
@@ -171,6 +181,10 @@ final class GlobalSearchCoordinator {
     private func resolveIndexOpeningTask(_ task: Task<SearchIndex, Error>) async -> SearchIndex? {
         do {
             let created = try await task.value
+            if !hasClearedStaleIndexOnOpen {
+                hasClearedStaleIndexOnOpen = true
+                try? await created.deleteAll()
+            }
             if case .opening = indexState {
                 indexState = .ready(created)
             }

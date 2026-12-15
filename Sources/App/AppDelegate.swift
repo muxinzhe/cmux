@@ -1592,9 +1592,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         installBrowserAddressBarFocusObservers()
         installShortcutMonitor()
         installShortcutDefaultsObserver()
-        if !isRunningUnderXCTest {
-            GlobalSearchCoordinator.shared.start()
-        }
+        // GlobalSearchCoordinator opens its SQLite FTS index lazily on first
+        // menubar search invocation rather than eagerly at startup.
         SystemWideHotkeyController.shared.start()
         RendererRealizationController.shared.start()
         NSApp.servicesProvider = self
