@@ -1,8 +1,8 @@
 import AppKit
 import cmark_gfm
 import cmark_gfm_extensions
+import CmuxSyntaxHighlighting
 import Foundation
-import Highlightr
 
 struct NativeMarkdownHeading: Identifiable, Equatable, Sendable {
     let id: String
@@ -76,36 +76,20 @@ final class NativeMarkdownDocumentBuilder {
         cmark_gfm_core_extensions_ensure_registered()
     }()
 
-    private static let highlightrLock = NSLock()
-    private static var darkHighlightr: Highlightr?
-    private static var lightHighlightr: Highlightr?
-
     fileprivate static func highlightCode(_ code: String, language: String, isDark: Bool, fontSize: CGFloat) -> NSAttributedString? {
-        guard !code.isEmpty, code.utf8.count <= 128 * 1024 else { return nil }
-        highlightrLock.lock()
-        defer { highlightrLock.unlock() }
-
-        let instance: Highlightr?
-        if isDark {
-            if darkHighlightr == nil {
-                darkHighlightr = Highlightr()
-                darkHighlightr?.setTheme(to: "atom-one-dark")
-            }
-            instance = darkHighlightr
-        } else {
-            if lightHighlightr == nil {
-                lightHighlightr = Highlightr()
-                lightHighlightr?.setTheme(to: "github")
-            }
-            instance = lightHighlightr
+        guard !code.isEmpty, code.utf8.count <= 256 * 1024 else { return nil }
+        let theme: TokenTheme = isDark ? .dark : .light
+        guard let raw = TreeSitterSyntaxEngine.highlightSync(
+            text: code,
+            language: language.isEmpty ? nil : language,
+            theme: theme
+        ) else {
+            return nil
         }
-        guard let highlightr = instance else { return nil }
-        highlightr.theme.setCodeFont(NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular))
-        let trimmedLang = language.trimmingCharacters(in: .whitespacesAndNewlines)
-        let raw = trimmedLang.isEmpty
-            ? highlightr.highlight(code)
-            : (highlightr.highlight(code, as: trimmedLang) ?? highlightr.highlight(code))
-        return raw
+        let mutable = NSMutableAttributedString(attributedString: raw)
+        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        mutable.addAttribute(.font, value: font, range: NSRange(location: 0, length: mutable.length))
+        return mutable
     }
 
     static func build(markdown: String, theme: NativeMarkdownTheme) -> NativeMarkdownRenderResult {

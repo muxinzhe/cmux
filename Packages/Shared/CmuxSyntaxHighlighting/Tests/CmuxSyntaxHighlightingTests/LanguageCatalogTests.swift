@@ -9,7 +9,7 @@ struct LanguageCatalogTests {
     @Test("Maps common source extensions to highlight.js ids")
     func mapsCommonExtensions() {
         #expect(catalog.language(forExtension: "json") == "json")
-        #expect(catalog.language(forExtension: "tsx") == "typescript")
+        #expect(catalog.language(forExtension: "tsx") == "tsx")
         #expect(catalog.language(forExtension: "swift") == "swift")
         #expect(catalog.language(forExtension: "yml") == "yaml")
         #expect(catalog.language(forExtension: "TS") == "typescript")
@@ -33,6 +33,6 @@ struct LanguageCatalogTests {
     @Test("Resolves language from a file URL")
     func languageFromURL() {
         let url = URL(fileURLWithPath: "/tmp/example.tsx")
-        #expect(catalog.language(for: url) == "typescript")
+        #expect(catalog.language(for: url) == "tsx")
     }
 }

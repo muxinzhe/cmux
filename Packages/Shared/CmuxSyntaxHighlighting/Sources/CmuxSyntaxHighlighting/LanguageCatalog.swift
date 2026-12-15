@@ -19,15 +19,34 @@ public struct LanguageCatalog: Sendable {
         return Self.languageByExtension[key]
     }
 
-    /// Returns the highlight.js language id inferred from `url.pathExtension`.
+    /// Returns the language id inferred from `url.lastPathComponent` or `url.pathExtension`.
     public func language(for url: URL) -> String? {
-        language(forExtension: url.pathExtension)
+        let filename = url.lastPathComponent
+        if let byName = Self.languageByFilename[filename] ?? Self.languageByFilename[filename.lowercased()] {
+            return byName
+        }
+        return language(forExtension: url.pathExtension)
     }
+
+    private static let languageByFilename: [String: String] = [
+        "CMakeLists.txt": "cmake",
+        "cmakelists.txt": "cmake",
+        "Makefile": "make",
+        "makefile": "make",
+        "GNUmakefile": "make",
+        "gnumakefile": "make",
+        ".bashrc": "bash",
+        ".bash_profile": "bash",
+        ".bash_logout": "bash",
+        ".zshrc": "bash",
+        ".zprofile": "bash",
+        ".profile": "bash",
+    ]
 
     private static let languageByExtension: [String: String] = [
         "swift": "swift",
         "ts": "typescript",
-        "tsx": "typescript",
+        "tsx": "tsx",
         "cts": "typescript",
         "mts": "typescript",
         "js": "javascript",
@@ -57,22 +76,37 @@ public struct LanguageCatalog: Sendable {
         "cc": "cpp",
         "cxx": "cpp",
         "hpp": "cpp",
-        "mm": "objectivec",
-        "m": "objectivec",
+        "hh": "cpp",
+        "hxx": "cpp",
+        "mm": "objc",
+        "m": "objc",
         "sh": "bash",
         "bash": "bash",
         "zsh": "bash",
         "fish": "bash",
         "yml": "yaml",
         "yaml": "yaml",
-        "toml": "ini",
+        "toml": "toml",
         "ini": "ini",
         "cfg": "ini",
         "conf": "ini",
         "css": "css",
-        "html": "xml",
-        "htm": "xml",
-        "xml": "xml",
+        "scss": "css",
+        "html": "html",
+        "htm": "html",
+        "xml": "html",
         "sql": "sql",
+        "sv": "systemverilog",
+        "svh": "systemverilog",
+        "v": "systemverilog",
+        "vh": "systemverilog",
+        "vl": "systemverilog",
+        "cmake": "cmake",
+        "mk": "make",
+        "mak": "make",
+        "tcl": "tcl",
+        "sdc": "tcl",
+        "xdc": "tcl",
+        "cmd": "tcl",
     ]
 }
