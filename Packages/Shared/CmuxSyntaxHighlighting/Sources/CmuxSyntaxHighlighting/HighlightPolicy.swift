@@ -7,12 +7,12 @@ import Foundation
 /// (`manaflow-ai/cmux#4576`). Token coloring is skipped above these ceilings;
 /// editor chrome (gutter, current line, indent guides) still runs.
 public struct HighlightPolicy: Sendable {
-    /// kb:ceiling: Skip Highlightr when the UTF-8 payload exceeds 256 KiB.
-    public static let maximumHighlightedBytes = 256 * 1024
+    /// kb:ceiling: Skip full-document highlighting when the UTF-8 payload exceeds 2 MiB.
+    public static let maximumHighlightedBytes = 2 * 1024 * 1024
 
-    /// kb:ceiling: Skip Highlightr when the line count exceeds 4_000 even if
+    /// kb:ceiling: Skip full-document highlighting when the line count exceeds 30_000 even if
     /// the byte size is still under ``maximumHighlightedBytes``.
-    public static let maximumHighlightedLines = 4_000
+    public static let maximumHighlightedLines = 30_000
 
     /// Creates a policy with the default ceilings.
     public init() {}
