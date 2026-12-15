@@ -1,5 +1,4 @@
 import CmuxFoundation
-import CmuxNotifications
 import CmuxAppKitSupportUI
 import SwiftUI
 

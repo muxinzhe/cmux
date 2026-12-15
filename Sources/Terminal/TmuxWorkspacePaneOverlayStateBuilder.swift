@@ -1,6 +1,5 @@
 import AppKit
 import Bonsplit
-import CmuxNotifications
 
 /// Builds the window's workspace pane overlay (the tmux-style unread rings,
 /// the attention flash and the active pane border) from the selected

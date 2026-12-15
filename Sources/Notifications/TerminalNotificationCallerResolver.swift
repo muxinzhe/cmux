@@ -1,4 +1,3 @@
-import CmuxNotifications
 import Foundation
 
 @MainActor
@@ -110,20 +109,20 @@ extension TerminalController {
                 result = .err(code: "not_found", message: "Workspace not found", data: nil)
                 return
             }
-            let notificationID = self.deliverNotificationSynchronously(
+            let notificationID = TerminalNotificationStore.shared.addNotification(
                 tabId: target.workspaceId,
                 surfaceId: target.surfaceId,
                 title: title,
                 subtitle: subtitle,
                 body: body,
-                replyShape: replyShape,
-                effects: effects
+                effectsPatch: effects,
+                replyShape: replyShape
             )
             let surfaceId: Any = target.surfaceId?.uuidString ?? NSNull()
             let payload: [String: Any] = [
                 "workspace_id": target.workspaceId.uuidString,
                 "surface_id": surfaceId,
-                "id": notificationID?.uuidString ?? NSNull(),
+                "id": notificationID.uuidString,
             ]
             result = .ok(payload)
         }
@@ -374,5 +373,57 @@ extension TerminalController {
         } else {
             DispatchQueue.main.sync(execute: body)
         }
+    }
+
+    @discardableResult
+    func deliverNotificationSynchronously(
+        tabId: UUID,
+        surfaceId: UUID?,
+        title: String,
+        subtitle: String,
+        body: String,
+        replyShape: TerminalNotificationReplyShape = .none,
+        correlationKey: String? = nil,
+        retargetsToLiveSurfaceOwner: Bool = true,
+        origin: TerminalNotificationOrigin = .local,
+        effects: TerminalNotificationPolicyEffectsPatch? = nil
+    ) -> UUID? {
+        let target: (tabId: UUID, surfaceId: UUID?)
+        if retargetsToLiveSurfaceOwner {
+            guard let liveTarget = AppDelegate.shared?.agentNotificationDeliveryTarget(
+                claimedTabId: tabId,
+                surfaceId: surfaceId
+            ) else { return nil }
+            target = liveTarget
+        } else {
+            target = (tabId, surfaceId)
+        }
+        return TerminalNotificationStore.shared.addNotification(
+            tabId: target.tabId,
+            surfaceId: target.surfaceId,
+            title: title,
+            subtitle: subtitle,
+            body: body,
+            origin: origin,
+            retargetsToLiveSurfaceOwner: retargetsToLiveSurfaceOwner,
+            effectsPatch: effects,
+            replyShape: replyShape,
+            cooldownKey: correlationKey
+        )
+    }
+}
+
+@MainActor
+extension AppDelegate {
+    func agentNotificationDeliveryTarget(
+        claimedTabId: UUID,
+        surfaceId: UUID?
+    ) -> (tabId: UUID, surfaceId: UUID?)? {
+        if let surfaceId,
+           let owner = liveSurfaceOwner(surfaceID: surfaceId, preferredTabID: claimedTabId) {
+            return (owner.tabID, owner.surfaceID)
+        }
+        guard tabManagerFor(tabId: claimedTabId) != nil else { return nil }
+        return (claimedTabId, surfaceId)
     }
 }

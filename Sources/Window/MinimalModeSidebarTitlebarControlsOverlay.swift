@@ -1,5 +1,4 @@
 import AppKit
-import CmuxNotifications
 import SwiftUI
 
 struct MinimalModeSidebarTitlebarControlsOverlay: View {

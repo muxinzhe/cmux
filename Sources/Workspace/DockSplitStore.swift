@@ -4,7 +4,6 @@ import Combine
 import CmuxAppKitSupportUI
 import CmuxCore
 import CmuxFoundation
-import CmuxNotifications
 import CmuxSettings
 import CmuxTerminal
 import CmuxTerminalCore

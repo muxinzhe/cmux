@@ -16,7 +16,6 @@ import os
 import Bonsplit
 import CmuxSidebar
 import CmuxWorkspaces
-import CmuxNotifications
 private let mobileReconnectDebugLog = Logger(subsystem: "dev.cmux", category: "mobile-reconnect-debug")
 extension Notification.Name {
     static let socketListenerDidStart = Notification.Name("cmux.socketListenerDidStart")
@@ -2510,48 +2509,12 @@ class TerminalController {
         case "agent.resolve_delivery_target", "agent.hibernation.session_end":
             return v2Error(id: id, code: "unsupported", message: "Agent commands are not available in cmuxlite")
         #if DEBUG
-        case "debug.notification.status":
-            return v2Ok(id: id, result: notificationDebugStatus())
-        case "debug.notification.mode":
-            guard let enabled = notificationDebugBoolParam(params, "enabled") else {
-                return v2Error(
-                    id: id,
-                    code: "invalid_params",
-                    message: String(
-                        localized: "debug.notification.error.missingEnabled",
-                        defaultValue: "Pass enabled=true or enabled=false to turn notification debug mode on or off."
-                    )
-                )
-            }
-            NotificationDebugEmitter.shared.isModeEnabled = enabled
-            return v2Ok(id: id, result: ["enabled": enabled])
-        case "debug.notification.emit":
-            guard let kind = notificationDebugStringParam(params, "kind"), !kind.isEmpty else {
-                return v2Error(
-                    id: id,
-                    code: "invalid_params",
-                    message: String(
-                        localized: "debug.notification.error.missingKind",
-                        defaultValue: "Pass kind=<notification kind> to choose which debug notification to emit."
-                    )
-                )
-            }
-            let emitted = NotificationDebugEmitter.shared.emit(
-                kind: kind,
-                forceBanner: notificationDebugBoolParam(params, "force_banner") ?? false,
-                target: notificationDebugCallerTarget(params: params)
+        case "debug.notification.status", "debug.notification.mode", "debug.notification.emit":
+            return v2Error(
+                id: id,
+                code: "unsupported",
+                message: "Notification debug emitter has been removed in cmuxlite."
             )
-            guard emitted else {
-                return v2Error(
-                    id: id,
-                    code: "invalid_params",
-                    message: String(
-                        localized: "debug.notification.error.invalidKindOrTarget",
-                        defaultValue: "Unknown kind or no notification target"
-                    )
-                )
-            }
-            return v2Ok(id: id, result: ["kind": kind])
         #endif
 
         // Diff review comments
@@ -6997,7 +6960,9 @@ class TerminalController {
     private nonisolated func clearNotifications(_ args: String) -> String {
         let trimmed = args.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
-            TerminalMutationBus.shared.enqueueClearAllNotifications()
+            Task { @MainActor in
+                TerminalNotificationStore.shared.clearAll()
+            }
             return "OK"
         }
         let parsed = parseOptions(trimmed)
@@ -7041,58 +7006,27 @@ class TerminalController {
             correlationKey = nil
         }
         if case .workspace(let tabId) = target {
-            if let panelId = panelResolution.panelId {
-                if let correlationKey {
-                    TerminalMutationBus.shared.enqueueClearNotifications(
-                        forTabId: tabId,
+            let panelId = panelResolution.panelId
+            Task { @MainActor in
+                TerminalNotificationStore.shared.clearNotifications(
+                    forTabId: tabId,
+                    surfaceId: panelId,
+                    correlationKey: correlationKey
+                )
+            }
+        } else {
+            let panelId = panelResolution.panelId
+            Task { @MainActor [weak self] in
+                guard let self, let tab = self.resolveSidebarMutationTab(target) else { return }
+                if let panelId {
+                    guard tab.panels.keys.contains(panelId) else { return }
+                    TerminalNotificationStore.shared.clearNotifications(
+                        forTabId: tab.id,
                         surfaceId: panelId,
                         correlationKey: correlationKey
                     )
                 } else {
-                    TerminalMutationBus.shared.enqueueClearNotifications(forTabId: tabId, surfaceId: panelId)
-                }
-            } else {
-                TerminalMutationBus.shared.enqueueClearNotifications(forTabId: tabId)
-            }
-        } else {
-            let clearBoundary = TerminalMutationBus.shared.markNotificationClearBoundary()
-            TerminalMutationBus.shared.enqueueMainActorMutation { [weak self] in
-                guard let self, let tab = self.resolveSidebarMutationTab(target) else { return }
-                if let panelId = panelResolution.panelId {
-                    guard tab.panels.keys.contains(panelId) else { return }
-                    if let correlationKey {
-                        TerminalMutationBus.shared.discardPendingNotifications(
-                            forSurfaceId: panelId,
-                            correlationKey: correlationKey,
-                            through: clearBoundary
-                        )
-                        TerminalNotificationStore.shared.clearNotifications(
-                            forTabId: tab.id,
-                            surfaceId: panelId,
-                            correlationKey: correlationKey,
-                            throughNotificationGeneration: clearBoundary
-                        )
-                    } else {
-                        TerminalMutationBus.shared.discardPendingNotifications(
-                            forTabId: tab.id,
-                            surfaceId: panelId,
-                            through: clearBoundary
-                        )
-                        TerminalNotificationStore.shared.clearNotifications(
-                            forTabId: tab.id,
-                            surfaceId: panelId,
-                            discardQueuedNotifications: false, throughNotificationGeneration: clearBoundary
-                        )
-                    }
-                } else {
-                    TerminalMutationBus.shared.discardPendingNotifications(
-                        forTabId: tab.id,
-                        through: clearBoundary
-                    )
-                    TerminalNotificationStore.shared.clearNotifications(
-                        forTabId: tab.id,
-                        discardQueuedNotifications: false, throughNotificationGeneration: clearBoundary
-                    )
+                    TerminalNotificationStore.shared.clearNotifications(forTabId: tab.id)
                 }
             }
         }
@@ -8194,9 +8128,9 @@ class TerminalController {
 
     private func scheduleSidebarMutation(
         target: SidebarMutationTabTarget,
-        mutation: @escaping (TerminalController, Tab) -> Void
+        mutation: @escaping @MainActor (TerminalController, Tab) -> Void
     ) {
-        TerminalMutationBus.shared.enqueueMainActorMutation { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self, let tab = self.resolveSidebarMutationTab(target) else { return }
             mutation(self, tab)
         }
@@ -8206,7 +8140,7 @@ class TerminalController {
         args: String,
         options: [String: String],
         missingPanelUsage: String,
-        mutation: @escaping (Tab, UUID) -> Void
+        mutation: @escaping @MainActor (Tab, UUID) -> Void
     ) -> String {
         let rawPanelArg = options["panel"] ?? options["surface"]
         let surfaceIdFromOptions: UUID?
@@ -8230,7 +8164,7 @@ class TerminalController {
         }
 
         if let scope = Self.explicitSocketScope(options: options) {
-            TerminalMutationBus.shared.enqueueMainActorMutation { [weak self] in
+            Task { @MainActor [weak self] in
                 guard let self,
                       let tab = self.tabForSidebarMutation(id: scope.workspaceId) else {
                     return
@@ -8243,7 +8177,7 @@ class TerminalController {
             return "OK"
         }
 
-        TerminalMutationBus.shared.enqueueMainActorMutation { [weak self] in
+        Task { @MainActor [weak self] in
             guard let self,
                   let tab = self.resolveTabForReport(args) else {
                 return

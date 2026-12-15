@@ -1,4 +1,3 @@
-import CmuxNotifications
 import Foundation
 import Observation
 

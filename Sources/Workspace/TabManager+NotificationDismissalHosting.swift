@@ -1,4 +1,3 @@
-import CmuxNotifications
 import CmuxSettings
 import Foundation
 

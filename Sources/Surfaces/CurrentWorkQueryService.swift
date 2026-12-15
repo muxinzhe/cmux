@@ -1,4 +1,3 @@
-import CmuxNotifications
 import CmuxSurfaceCatalogModel
 import Foundation
 

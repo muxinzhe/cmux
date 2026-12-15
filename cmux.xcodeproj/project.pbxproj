@@ -54,7 +54,6 @@ C54860050000000000000001 /* AppDelegate+CmuxNavigationDeepLinks.swift in Sources
 		DCDC3000000000000000E001 /* AppDelegate+DockShortcutRouting.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDC3000000000000000E002 /* AppDelegate+DockShortcutRouting.swift */; };
 		DCDC1000000000000000C000 /* AppDelegate+DockSurfaceMove.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCDC1000000000000000C001 /* AppDelegate+DockSurfaceMove.swift */; };
 		E3309A01 /* AppDelegate+EqualizeSplitsShortcut.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3309A02 /* AppDelegate+EqualizeSplitsShortcut.swift */; };
-		A5F100000000000000000013 /* AppDelegate+FocusedNotificationSeam.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F100000000000000000014 /* AppDelegate+FocusedNotificationSeam.swift */; };
 		C4160A040000000000000001 /* AppDelegate+FocusHistoryContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4160A040000000000000002 /* AppDelegate+FocusHistoryContextMenu.swift */; };
 		3865A0063865A0063865A006 /* AppDelegate+GlobalSearch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3865B0063865B0063865B006 /* AppDelegate+GlobalSearch.swift */; };
 		B0A4409A67B09CB7C7F3EFCE /* AppDelegate+JumpToLastPrompt.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0DB6F279BB5D3AA597A01B35 /* AppDelegate+JumpToLastPrompt.swift */; };
@@ -67,8 +66,6 @@ C54860050000000000000001 /* AppDelegate+CmuxNavigationDeepLinks.swift in Sources
 A5FB1301 /* AppDelegate+NewWorkspaceContextMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FB1302 /* AppDelegate+NewWorkspaceContextMenu.swift */; };
 		C0DE77060000000000000001 /* AppDelegate+NewWorkspaceMenuRendering.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE77060000000000000002 /* AppDelegate+NewWorkspaceMenuRendering.swift */; };
 		737100000000000000000003 /* AppDelegate+NonInteractiveWindowClose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 737100000000000000000004 /* AppDelegate+NonInteractiveWindowClose.swift */; };
-		4EDE10010000000000000001 /* AppDelegate+NotificationDeliverySeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4EDE10010000000000000002 /* AppDelegate+NotificationDeliverySeams.swift */; };
-		2907B0012907B0012907B001 /* AppDelegate+NotificationNavSeams.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2907B0022907B0022907B002 /* AppDelegate+NotificationNavSeams.swift */; };
 		A5F100000000000000000011 /* AppDelegate+NotificationOpen.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F100000000000000000012 /* AppDelegate+NotificationOpen.swift */; };
 		A5F100000000000000000003 /* AppDelegate+NotificationScroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F100000000000000000004 /* AppDelegate+NotificationScroll.swift */; };
 		1C94111DE31940F41FB6F5E8 /* AppDelegate+NotificationsPopoverDigits.swift in Sources */ = {isa = PBXBuildFile; fileRef = 067ED4C318664E11B67921F3 /* AppDelegate+NotificationsPopoverDigits.swift */; };
@@ -404,11 +401,9 @@ A117FF000000000000000003 /* CmuxFeatureFlagSource.swift in Sources */ = {isa = P
 		468110000000000000000001 /* CmuxNotificationHookCache.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468110000000000000000002 /* CmuxNotificationHookCache.swift */; };
 		468140000000000000000005 /* CmuxNotificationHookCacheEntry.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468140000000000000000006 /* CmuxNotificationHookCacheEntry.swift */; };
 		468140000000000000000001 /* CmuxNotificationHookCacheKey.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468140000000000000000002 /* CmuxNotificationHookCacheKey.swift */; };
-		468100000000000000000001 /* CmuxNotificationHookCacheTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468100000000000000000002 /* CmuxNotificationHookCacheTests.swift */; };
 		468140000000000000000003 /* CmuxNotificationHookFileFingerprint.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468140000000000000000004 /* CmuxNotificationHookFileFingerprint.swift */; };
 		468150000000000000000001 /* CmuxNotificationHookFileSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468150000000000000000002 /* CmuxNotificationHookFileSnapshot.swift */; };
 		468140000000000000000007 /* CmuxNotificationHookParsedConfig.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468140000000000000000008 /* CmuxNotificationHookParsedConfig.swift */; };
-		E3B7A30000000000000000D3 /* CmuxNotifications in Frameworks */ = {isa = PBXBuildFile; productRef = E3B7A30000000000000000D2 /* CmuxNotifications */; };
 		C85390050000000000000001 /* CMUXOpenCommandLocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C85390050000000000000002 /* CMUXOpenCommandLocationTests.swift */; };
 		C0DE31390000000000000101 /* CMUXOpenCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE31390000000000000102 /* CMUXOpenCommandTests.swift */; };
 		C11757000000000000000038 /* CMUXOpenHTMLFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1175700000000000000001F /* CMUXOpenHTMLFocusTests.swift */; };
@@ -754,7 +749,6 @@ C0A716930000000000000002 /* ContentView+CommandPalettePresentation.swift in Sour
 		D0E0F0B4A1B2C3D4E5F60718 /* FindSelectionShortcutUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0E0F0B5A1B2C3D4E5F60718 /* FindSelectionShortcutUITests.swift */; };
 		F1A0C0DE0000000000000002 /* FindTextFieldSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1A0C0DE0000000000000001 /* FindTextFieldSupport.swift */; };
 		C0F15A000000000000000001 /* FishShellIntegrationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0F15A000000000000000002 /* FishShellIntegrationTests.swift */; };
-		F17A5F010000000000000001 /* FocusedPanelFlashShortcutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F17A5F020000000000000002 /* FocusedPanelFlashShortcutTests.swift */; };
 		F0C05170000000000000002 /* FocusHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0C05170000000000000001 /* FocusHistory.swift */; };
 		FE00AA20C1B2C3D4E5F60718 /* FocusHistoryBracketShortcutRoutingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE00AA21C1B2C3D4E5F60718 /* FocusHistoryBracketShortcutRoutingTests.swift */; };
 		C0DE86540000000000000002 /* FocusHistoryScopeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE86540000000000000001 /* FocusHistoryScopeTests.swift */; };
@@ -794,7 +788,6 @@ C0A716930000000000000002 /* ContentView+CommandPalettePresentation.swift in Sour
 		D78976000000000000000001 /* GhosttyCurrentDirectoryActionDispatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78976000000000000000002 /* GhosttyCurrentDirectoryActionDispatcherTests.swift */; };
 		D5935001A1B2C3D4E5F60718 /* GhosttyDECCKMArrowKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D5935002A1B2C3D4E5F60718 /* GhosttyDECCKMArrowKeyTests.swift */; };
 		468120000000000000000003 /* GhosttyDesktopNotificationIngress.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468120000000000000000004 /* GhosttyDesktopNotificationIngress.swift */; };
-		468130000000000000000001 /* GhosttyDesktopNotificationIngressTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468130000000000000000002 /* GhosttyDesktopNotificationIngressTests.swift */; };
 		468120000000000000000001 /* GhosttyDesktopNotificationRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468120000000000000000002 /* GhosttyDesktopNotificationRequest.swift */; };
 		6D1A7C3E0000000000000001 /* GhosttyDialogTheme.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D1A7C3E0000000000000002 /* GhosttyDialogTheme.swift */; };
 		1D786365381D3942FFA3EA94 /* GhosttyDialogThemeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08202CA6A24B08873B5CC6FD /* GhosttyDialogThemeTests.swift */; };
@@ -815,7 +808,6 @@ C0A716930000000000000002 /* ContentView+CommandPalettePresentation.swift in Sour
 		F0A110070000000000000001 /* GhosttyMouseSessionLedgerSurfaceIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A110080000000000000001 /* GhosttyMouseSessionLedgerSurfaceIdentity.swift */; };
 		F0A110030000000000000001 /* GhosttyMouseSessionLedgerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F0A110040000000000000001 /* GhosttyMouseSessionLedgerTests.swift */; };
 		2070CCCF882C91E496C1FBC6 /* GhosttyNamedCtrlLetterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B0721B2F3007FE4325E6702 /* GhosttyNamedCtrlLetterTests.swift */; };
-		A11EAF000000000000000000 /* GhosttyNotificationDispatcherTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11EAF000000000000000001 /* GhosttyNotificationDispatcherTests.swift */; };
 		D78971000000000000000001 /* GhosttyNotificationScrollRuntimeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78971000000000000000002 /* GhosttyNotificationScrollRuntimeBridge.swift */; };
 		09F6D65337EEB5988F365778 /* GhosttyNSView+Accessibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C738D190FCB85202992C756 /* GhosttyNSView+Accessibility.swift */; };
 		B88357000000000000000001 /* GhosttyNSView+ClipboardActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = B88357000000000000000002 /* GhosttyNSView+ClipboardActions.swift */; };
@@ -915,7 +907,6 @@ C0A716930000000000000002 /* ContentView+CommandPalettePresentation.swift in Sour
 		B7F100010000000000000001 /* HostSettingsActions+NotificationSounds.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100010000000000000002 /* HostSettingsActions+NotificationSounds.swift */; };
 		CD0CFE6200000000CD0CFE62 /* HostSettingsActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = CD0CFE6300000000CD0CFE63 /* HostSettingsActions.swift */; };
 		F79000000000000000000001 /* HostSettingsActionsLocalTmuxTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F79000000000000000000002 /* HostSettingsActionsLocalTmuxTests.swift */; };
-		809100000000000000000001 /* HostSettingsShortcutNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 809100000000000000000002 /* HostSettingsShortcutNotificationTests.swift */; };
 		F1C1AA21B7E84D10A1C10001 /* InactivePaneFirstClickFocusTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F1C1AA20B7E84D10A1C10001 /* InactivePaneFirstClickFocusTests.swift */; };
 		DA7A10CA710E000000000004 /* InfoPlist.xcstrings in Resources */ = {isa = PBXBuildFile; fileRef = DA7A10CA710E000000000002 /* InfoPlist.xcstrings */; };
 		C0DE71450000000000000003 /* InMemoryWorkspaceCreateIdempotencyStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE71450000000000000004 /* InMemoryWorkspaceCreateIdempotencyStore.swift */; };
@@ -1058,70 +1049,22 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */ = {isa 
 		D77690000000000000000005 /* MultiWindowNotificationsWorkspaceHeadlineUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77690000000000000000006 /* MultiWindowNotificationsWorkspaceHeadlineUITests.swift */; };
 		C1ADE10004A1B2C3D4E5F719 /* muse in Copy CLI */ = {isa = PBXBuildFile; fileRef = C1ADE10003A1B2C3D4E5F719 /* muse */; };
 		E05E36509344691CA085F0CC /* NarrowWindowSidePanelFitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C6C5413708B2C95D6C1CC3 /* NarrowWindowSidePanelFitTests.swift */; };
-		596100000000000000000003 /* NativeNotificationDeliveryHooks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596100000000000000000004 /* NativeNotificationDeliveryHooks.swift */; };
-		596100000000000000000001 /* NativeNotificationFallbackCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596100000000000000000002 /* NativeNotificationFallbackCommandTests.swift */; };
 		A6AC72030000000000000001 /* NativeSpinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6AC72030000000000000002 /* NativeSpinner.swift */; };
 		A1002000000000000000000F /* NativeTextSurfaceSelectionReader.swift in Sources */ = {isa = PBXBuildFile; fileRef = A10020000000000000000010 /* NativeTextSurfaceSelectionReader.swift */; };
 		A1122301A1B2C3D4E5F60718 /* NewWorkspaceButtonHitAreaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A1122302A1B2C3D4E5F60718 /* NewWorkspaceButtonHitAreaUITests.swift */; };
 		C0DE77060000000000000003 /* NewWorkspaceMenuModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE77060000000000000004 /* NewWorkspaceMenuModel.swift */; };
 		A5FB1400 /* NewWorkspaceMenuModelTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5FB1401 /* NewWorkspaceMenuModelTests.swift */; };
-		734F49D37E543DD01C2F4FEF /* NotificationAndMenuBarTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2C075029771815DD5DA1332 /* NotificationAndMenuBarTests.swift */; };
-		C06552010000000000000003 /* NotificationBurstCoalescer.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06552010000000000000004 /* NotificationBurstCoalescer.swift */; };
-		7490C00D7490C00D7490C00D /* NotificationCacheMemoryPressureResponder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7490D00D7490D00D7490D00D /* NotificationCacheMemoryPressureResponder.swift */; };
 		E15A00000000000000000002 /* NotificationCommands.swift in Sources */ = {isa = PBXBuildFile; fileRef = E15A00000000000000000001 /* NotificationCommands.swift */; };
-		A11E00010000000000000001 /* NotificationDebugEmitter.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00010000000000000004 /* NotificationDebugEmitter.swift */; };
-		A11E00010000000000000002 /* NotificationDebugMenuButtons.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00010000000000000005 /* NotificationDebugMenuButtons.swift */; };
-		A11E00010000000000000003 /* NotificationDebugTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = A11E00010000000000000006 /* NotificationDebugTarget.swift */; };
-		D7AB00000000000000B021 /* NotificationDismissSyncTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7AB00000000000000B020 /* NotificationDismissSyncTests.swift */; };
-		C0DEFEF00000000000000001 /* NotificationFeedHistoryInsertionChange.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF00000000000000002 /* NotificationFeedHistoryInsertionChange.swift */; };
-		C0DEFEF10000000000000001 /* NotificationFeedHistoryMutation.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF10000000000000002 /* NotificationFeedHistoryMutation.swift */; };
-		C0DEFEF20000000000000001 /* NotificationFeedHistoryMutationResult.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF20000000000000002 /* NotificationFeedHistoryMutationResult.swift */; };
-		C0DEFEF30000000000000001 /* NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF30000000000000002 /* NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift */; };
-		C0DEFEF40000000000000001 /* NotificationFeedHistoryOversizedSnapshotMigrationError.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF40000000000000002 /* NotificationFeedHistoryOversizedSnapshotMigrationError.swift */; };
-		C0DEFEF50000000000000001 /* NotificationFeedHistoryOversizedSnapshotRecovery.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF50000000000000002 /* NotificationFeedHistoryOversizedSnapshotRecovery.swift */; };
-		C0DEFEE30000000000000001 /* NotificationFeedHistoryPersistence.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEE30000000000000002 /* NotificationFeedHistoryPersistence.swift */; };
-		C0DEFEE10000000000000001 /* NotificationFeedHistoryRecord.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEE10000000000000002 /* NotificationFeedHistoryRecord.swift */; };
-		C0DEFEF60000000000000001 /* NotificationFeedHistoryRetainedActiveNotificationHeap.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF60000000000000002 /* NotificationFeedHistoryRetainedActiveNotificationHeap.swift */; };
-		C0DEFEE20000000000000001 /* NotificationFeedHistorySnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEE20000000000000002 /* NotificationFeedHistorySnapshot.swift */; };
-		C0DEFEF70000000000000001 /* NotificationFeedHistorySnapshotHeader.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF70000000000000002 /* NotificationFeedHistorySnapshotHeader.swift */; };
-		C0DEFEE40000000000000001 /* NotificationFeedHistoryStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEE40000000000000002 /* NotificationFeedHistoryStore.swift */; };
-		C0DEFEF80000000000000001 /* NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DEFEF80000000000000002 /* NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift */; };
-		B7F00006 /* NotificationMuteMenuOption.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F00005 /* NotificationMuteMenuOption.swift */; };
 		D7769000000000000000000B /* NotificationPopoverHoverTrackingRepresentable.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7769000000000000000000C /* NotificationPopoverHoverTrackingRepresentable.swift */; };
 		D7769000000000000000000D /* NotificationPopoverHoverTrackingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7769000000000000000000E /* NotificationPopoverHoverTrackingView.swift */; };
 		D77690000000000000000003 /* NotificationPopoverRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77690000000000000000004 /* NotificationPopoverRow.swift */; };
-		922B7EE80D3411E502366C28 /* NotificationPopoverRowLayoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E93DBA33C7287FE3D7FA1BB /* NotificationPopoverRowLayoutTests.swift */; };
-		D78970000000000000000005 /* NotificationReplayRestoreContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78970000000000000000006 /* NotificationReplayRestoreContext.swift */; };
-		C7A507000000000000005794 /* NotificationRowSnapshotBoundaryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A507000000000000005795 /* NotificationRowSnapshotBoundaryTests.swift */; };
-		D79010000000000000000003 /* NotificationScrollRecordingSurfaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D79010000000000000000004 /* NotificationScrollRecordingSurfaceView.swift */; };
-		D78970000000000000000007 /* NotificationScrollReplayPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78970000000000000000008 /* NotificationScrollReplayPhase.swift */; };
-		D78970000000000000000009 /* NotificationScrollRequestPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7897000000000000000000A /* NotificationScrollRequestPhase.swift */; };
-		D78970000000000000000003 /* NotificationScrollRestoreGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78970000000000000000004 /* NotificationScrollRestoreGeometry.swift */; };
-		C7A507000000000000005796 /* NotificationScrollRestoreLifecycleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C7A507000000000000005797 /* NotificationScrollRestoreLifecycleTests.swift */; };
-		C79010000000000000000001 /* NotificationScrollRestoreRecoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79010000000000000000002 /* NotificationScrollRestoreRecoveryTests.swift */; };
-		C79010000000000000000003 /* NotificationScrollRestoreRowSpaceTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79010000000000000000004 /* NotificationScrollRestoreRowSpaceTests.swift */; };
-		D78970000000000000000001 /* NotificationScrollRestoreState.swift in Sources */ = {isa = PBXBuildFile; fileRef = D78970000000000000000002 /* NotificationScrollRestoreState.swift */; };
-		C79010000000000000000005 /* NotificationScrollRestoreTestSupport.swift in Sources */ = {isa = PBXBuildFile; fileRef = C79010000000000000000006 /* NotificationScrollRestoreTestSupport.swift */; };
-		B7F101010000000000000001 /* NotificationSoundAgentRegistryLoader.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F101010000000000000002 /* NotificationSoundAgentRegistryLoader.swift */; };
-		B7F101020000000000000001 /* NotificationSoundConversionLimiter.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F101020000000000000002 /* NotificationSoundConversionLimiter.swift */; };
-		B7F100020000000000000001 /* NotificationSoundPreparationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100020000000000000002 /* NotificationSoundPreparationPolicy.swift */; };
-		B7F101030000000000000001 /* NotificationSoundProcessRunning.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F101030000000000000002 /* NotificationSoundProcessRunning.swift */; };
-		B7F100030000000000000001 /* NotificationSoundResolutionSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100030000000000000002 /* NotificationSoundResolutionSnapshot.swift */; };
-		B7F0000C /* NotificationSoundSettings+CustomSoundStaging.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F0000B /* NotificationSoundSettings+CustomSoundStaging.swift */; };
-		B7F00004 /* NotificationSoundSettings+OverrideResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F00003 /* NotificationSoundSettings+OverrideResolution.swift */; };
-		B7F100040000000000000001 /* NotificationSoundSettings+SourceMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100040000000000000002 /* NotificationSoundSettings+SourceMetadata.swift */; };
 		B7F00002 /* NotificationSoundSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F00001 /* NotificationSoundSettings.swift */; };
-		4E5F60720000000000000001 /* NotificationSoundSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4E5F60720000000000000002 /* NotificationSoundSettingsTests.swift */; };
-		B7F100050000000000000001 /* NotificationSoundSourceMetadata.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100050000000000000002 /* NotificationSoundSourceMetadata.swift */; };
-		B7F101000000000000000001 /* NotificationSoundStager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F101000000000000000002 /* NotificationSoundStager.swift */; };
 		A5001094 /* NotificationsPage.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001091 /* NotificationsPage.swift */; };
 		733B576F46794C01A2195B9A /* NotificationsPanel.swift in Sources */ = {isa = PBXBuildFile; fileRef = CB29060C585943CD96C77929 /* NotificationsPanel.swift */; };
-		3D755E837D4C1800D86B13AF /* NotificationsPopoverDrawnRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0C7EE23B232921D28CA56FD /* NotificationsPopoverDrawnRowsTests.swift */; };
 		D7769000000000000000000F /* NotificationsPopoverMetrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77690000000000000000010 /* NotificationsPopoverMetrics.swift */; };
 		D77690000000000000000007 /* NotificationsPopoverResizeHandle.swift in Sources */ = {isa = PBXBuildFile; fileRef = D77690000000000000000008 /* NotificationsPopoverResizeHandle.swift */; };
 		D77690000000000000000009 /* NotificationsPopoverResizeView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7769000000000000000000A /* NotificationsPopoverResizeView.swift */; };
 		5F7B445DE18A4BFC87827684 /* NotificationsPopoverView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 17A22999A4C0E113B255C2E7 /* NotificationsPopoverView.swift */; };
-		2C9949001245BCD676E5ACA6 /* NotificationSuppressWhenAppFocusedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D45948E0E0E282796BE8936 /* NotificationSuppressWhenAppFocusedTests.swift */; };
 		CF5D844BBCB1482280ABA319 /* NSImageView+SidebarWorkspaceAccessory.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21111C055F1D46288E928B8C /* NSImageView+SidebarWorkspaceAccessory.swift */; };
 		F12748000000000000000005 /* NSTextView+FilePreviewLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = F12748000000000000000006 /* NSTextView+FilePreviewLayout.swift */; };
 		C01E00080000000000000001 /* NSTextView+FilePreviewTabWidth.swift in Sources */ = {isa = PBXBuildFile; fileRef = C01E00080000000000000002 /* NSTextView+FilePreviewTabWidth.swift */; };
@@ -1204,7 +1147,6 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */ = {isa 
 		B79500060000000000000001 /* PortScanPublicationState.swift in Sources */ = {isa = PBXBuildFile; fileRef = B79500060000000000000002 /* PortScanPublicationState.swift */; };
 		9262420B51295D47DC7065BD /* PortTerminalDeviceLookup.swift in Sources */ = {isa = PBXBuildFile; fileRef = C037CA7A6B20B3F495BAB401 /* PortTerminalDeviceLookup.swift */; };
 		B8E9500A0000000000000001 /* PostHogAnalyticsPropertiesTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B8E9500A0000000000000002 /* PostHogAnalyticsPropertiesTests.swift */; };
-		B7F100060000000000000001 /* PreparedNotificationSound.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100060000000000000002 /* PreparedNotificationSound.swift */; };
 		BA49793C0FF869905F27D2BB /* ProcessDetectedTerminalBinding.swift in Sources */ = {isa = PBXBuildFile; fileRef = DF6CE43179E3A958139FB9FB /* ProcessDetectedTerminalBinding.swift */; };
 		AC0FCEFB6665CF134634D60B /* ProcessExitWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = E06E7588C05AC6A8659CFA51 /* ProcessExitWait.swift */; };
 		C11757000000000000000063 /* ProcessExitWait.swift in Sources */ = {isa = PBXBuildFile; fileRef = E06E7588C05AC6A8659CFA51 /* ProcessExitWait.swift */; };
@@ -1267,7 +1209,6 @@ D75280010000000000000001 /* ProfilingSignposts.swift in Sources */ = {isa = PBXB
 		D36A00080000000000000001 /* RendererRealizationSurface.swift in Sources */ = {isa = PBXBuildFile; fileRef = D36A00080000000000000002 /* RendererRealizationSurface.swift */; };
 		A9126000C5E7F90123456789 /* ReopenLastClosedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9126001C5E7F90123456789 /* ReopenLastClosedTests.swift */; };
 		804100000000000000000003 /* ReorderShortcutActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 804100000000000000000004 /* ReorderShortcutActionTests.swift */; };
-		B7F100070000000000000001 /* ResolvedNotificationSoundPlaybackSelection.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100070000000000000002 /* ResolvedNotificationSoundPlaybackSelection.swift */; };
 		BB8CB1EFD62C8CAE14293195 /* RestoredStartupInputOwnershipTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1D41A7FBA0A3B1A9109982B /* RestoredStartupInputOwnershipTests.swift */; };
 		B7F9A600B7F9A600B7F9A600 /* RightSidebarChromeGeometryReporting.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F9A601B7F9A601B7F9A601 /* RightSidebarChromeGeometryReporting.swift */; };
 		AA1B2C3D4E5F60720 /* RightSidebarChromeHeightUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA1B2C3D4E5F60721 /* RightSidebarChromeHeightUITests.swift */; };
@@ -1502,7 +1443,6 @@ D75280020000000000000001 /* SidebarProfilingSignposts.swift in Sources */ = {isa
 			A6AC73310000000000000001 /* SidebarWorkspaceLeadingStatusSlot.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6AC73310000000000000002 /* SidebarWorkspaceLeadingStatusSlot.swift */; };
 			A6AC73320000000000000001 /* SidebarWorkspaceLoadingSpinner.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6AC73320000000000000002 /* SidebarWorkspaceLoadingSpinner.swift */; };
 		6707F0216707F0216707F021 /* SidebarWorkspaceNotificationIndex.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6707F0226707F0226707F022 /* SidebarWorkspaceNotificationIndex.swift */; };
-		6707F0236707F0236707F023 /* SidebarWorkspaceNotificationIndexTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6707F0246707F0246707F024 /* SidebarWorkspaceNotificationIndexTests.swift */; };
 		9521A0040000000000000001 /* SidebarWorkspacePendingDrag.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9521A0030000000000000001 /* SidebarWorkspacePendingDrag.swift */; };
 		C9A57201C9A57201C9A57201 /* SidebarWorkspaceRenderItem.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A57202C9A57202C9A57202 /* SidebarWorkspaceRenderItem.swift */; };
 		C9A57211C9A57211C9A57211 /* SidebarWorkspaceRenderItemID.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9A57212C9A57212C9A57212 /* SidebarWorkspaceRenderItemID.swift */; };
@@ -1629,7 +1569,6 @@ D75280020000000000000001 /* SidebarProfilingSignposts.swift in Sources */ = {isa
 		C0DE70500000000000000002 /* start-cmux-profiling in Copy CLI */ = {isa = PBXBuildFile; fileRef = C0DE70500000000000000001 /* start-cmux-profiling */; };
 		D35B71010000000000000001 /* StartupBreadcrumbLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = D35B71010000000000000002 /* StartupBreadcrumbLog.swift */; };
 		C0DE70530000000000000002 /* submit-cmux-profile in Copy CLI */ = {isa = PBXBuildFile; fileRef = C0DE70530000000000000001 /* submit-cmux-profile */; };
-		D7AB00000000000000B041 /* SupersededPhoneDismissBuffer.swift in Sources */ = {isa = PBXBuildFile; fileRef = D7AB00000000000000B040 /* SupersededPhoneDismissBuffer.swift */; };
 		FB3A15A096C8270E929D34B6 /* SurfaceCatalog+AgentIcons.swift in Sources */ = {isa = PBXBuildFile; fileRef = ECA5950A12D41190CC94F10A /* SurfaceCatalog+AgentIcons.swift */; };
 		CFSF00000000000000000013 /* SurfaceCatalog+ChangeNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = CFSR00000000000000000013 /* SurfaceCatalog+ChangeNotifications.swift */; };
 DD3A13AD76F5196C5FC8C52A /* SurfaceCatalog+Groups.swift in Sources */ = {isa = PBXBuildFile; fileRef = 660286CE22B478E887361407 /* SurfaceCatalog+Groups.swift */; };
@@ -1703,7 +1642,6 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */ = {
 		A5001003 /* TabManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001013 /* TabManager.swift */; };
 		F8120F5386FBE726864D340B /* TabManagerBackgroundWorkspaceMountBoundTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 481E6848F8513F27E496F7BE /* TabManagerBackgroundWorkspaceMountBoundTests.swift */; };
 		C0DE71510000000000000001 /* TabManagerBootstrapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE71510000000000000002 /* TabManagerBootstrapTests.swift */; };
-		C0DE64160000000000000001 /* TabManagerNotificationFocusRegressionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE64160000000000000002 /* TabManagerNotificationFocusRegressionTests.swift */; };
 		2BB56A710BB1FC50367E5BCF /* TabManagerSessionSnapshotTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 10D684CFFB8CDEF89CE2D9E1 /* TabManagerSessionSnapshotTests.swift */; };
 		C06552030000000000000001 /* TabManagerTitleUpdateStalenessTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06552030000000000000002 /* TabManagerTitleUpdateStalenessTests.swift */; };
 		C06552020000000000000001 /* TabManagerTitleUpdateTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C06552020000000000000002 /* TabManagerTitleUpdateTests.swift */; };
@@ -1860,39 +1798,13 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */ = {
 		859100000000000000000001 /* TerminalLinkOpenCoordinatorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 859100000000000000000002 /* TerminalLinkOpenCoordinatorTests.swift */; };
 		859110000000000000000009 /* TerminalLinkOpenRequest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85911000000000000000000A /* TerminalLinkOpenRequest.swift */; };
 		C0DE1A6E0000000000000001 /* TerminalLocalImageTransferFileLifetimeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1A6E0000000000000002 /* TerminalLocalImageTransferFileLifetimeTests.swift */; };
-		A5C0B1E00000000000000001 /* TerminalNotification+Clipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C0B1E00000000000000002 /* TerminalNotification+Clipboard.swift */; };
-		D79020000000000000000001 /* TerminalNotification+NavigationSnapshot.swift in Sources */ = {isa = PBXBuildFile; fileRef = D79020000000000000000002 /* TerminalNotification+NavigationSnapshot.swift */; };
-		A5F10000000000000000000B /* TerminalNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F10000000000000000000C /* TerminalNotification.swift */; };
-		B7F100080000000000000001 /* TerminalNotificationArrivalDisposition.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F100080000000000000002 /* TerminalNotificationArrivalDisposition.swift */; };
 		A5C41101A1B2C3D4E5F60718 /* TerminalNotificationCallerResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C41102A1B2C3D4E5F60718 /* TerminalNotificationCallerResolver.swift */; };
-		A5C41103A1B2C3D4E5F60718 /* TerminalNotificationCallerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C41104A1B2C3D4E5F60718 /* TerminalNotificationCallerTests.swift */; };
-		A5A5A507A1B2C3D4E5F60718 /* TerminalNotificationClearAllTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A5A508A1B2C3D4E5F60718 /* TerminalNotificationClearAllTests.swift */; };
-		468110000000000000000007 /* TerminalNotificationClickAction.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468110000000000000000008 /* TerminalNotificationClickAction.swift */; };
-		A5C0B1E00000000000000003 /* TerminalNotificationClipboardTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5C0B1E00000000000000004 /* TerminalNotificationClipboardTests.swift */; };
-		B7F00008 /* TerminalNotificationDeliveryDecision.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F00007 /* TerminalNotificationDeliveryDecision.swift */; };
-		48281F9D00BDE0C6E70192B9 /* TerminalNotificationDeliveryDecisionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 434B58A3AC2CF995D960D057 /* TerminalNotificationDeliveryDecisionTests.swift */; };
-		78F5315DE5C21218B5F9109F /* TerminalNotificationDirectInteractionTests+Visibility.swift in Sources */ = {isa = PBXBuildFile; fileRef = F31EBB65E7FAFD31F21EAF0C /* TerminalNotificationDirectInteractionTests+Visibility.swift */; };
-		A5A5A505A1B2C3D4E5F60718 /* TerminalNotificationDirectInteractionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A5A506A1B2C3D4E5F60718 /* TerminalNotificationDirectInteractionTests.swift */; };
-		7939000DAA11BB22CC33DD0D /* TerminalNotificationLiveRetargetDelivery.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7939000EAA11BB22CC33DD0E /* TerminalNotificationLiveRetargetDelivery.swift */; };
-		A5E380710000000000000001 /* TerminalNotificationOpenPanelFallbackTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E380710000000000000002 /* TerminalNotificationOpenPanelFallbackTests.swift */; };
-		8572253DB8A7D5D94709084E /* TerminalNotificationOrigin.swift in Sources */ = {isa = PBXBuildFile; fileRef = D0C2DEE58D119E3588D1DEBE /* TerminalNotificationOrigin.swift */; };
-		A5001096 /* TerminalNotificationPolicy.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001097 /* TerminalNotificationPolicy.swift */; };
-		AD3485A5EE95A94C7580A3ED /* TerminalNotificationPolicyAgentContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2C08BD36B31E50A48F5EFE9 /* TerminalNotificationPolicyAgentContext.swift */; };
-		468120000000000000000007 /* TerminalNotificationPolicyDeliveryIdentity.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468120000000000000000008 /* TerminalNotificationPolicyDeliveryIdentity.swift */; };
-79390013AA11BB22CC33DD13 /* TerminalNotificationPolicyInFlightStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 79390014AA11BB22CC33DD14 /* TerminalNotificationPolicyInFlightStore.swift */; };
-		A5A5A501A1B2C3D4E5F60718 /* TerminalNotificationQueue.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A5A502A1B2C3D4E5F60718 /* TerminalNotificationQueue.swift */; };
-		A5A5A503A1B2C3D4E5F60718 /* TerminalNotificationQueueTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5A5A504A1B2C3D4E5F60718 /* TerminalNotificationQueueTests.swift */; };
-		A5001098 /* TerminalNotificationScrollPosition.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001099 /* TerminalNotificationScrollPosition.swift */; };
 		A5E380700000000000000001 /* TerminalNotificationSocketActionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5E380700000000000000002 /* TerminalNotificationSocketActionTests.swift */; };
 		11189010A1B2C3D4E5F60718 /* TerminalNotificationSocketAttributionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 11189011A1B2C3D4E5F60718 /* TerminalNotificationSocketAttributionTests.swift */; };
-9F5E3982C7D6FF23B855E6A9 /* TerminalNotificationStore+FocusState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0F58EB2DE58F4E5EF8752CF2 /* TerminalNotificationStore+FocusState.swift */; };
-		468120000000000000000005 /* TerminalNotificationStore+HookResolution.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468120000000000000000006 /* TerminalNotificationStore+HookResolution.swift */; };
-		7490C0107490C0107490C010 /* TerminalNotificationStore+MemoryPressure.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7490D0107490D0107490D010 /* TerminalNotificationStore+MemoryPressure.swift */; };
-		B7F0000A /* TerminalNotificationStore+Mute.swift in Sources */ = {isa = PBXBuildFile; fileRef = B7F00009 /* TerminalNotificationStore+Mute.swift */; };
-		596100000000000000000007 /* TerminalNotificationStore+NativeNotificationDeliveryTesting.swift in Sources */ = {isa = PBXBuildFile; fileRef = 596100000000000000000006 /* TerminalNotificationStore+NativeNotificationDeliveryTesting.swift */; };
-		A5F10000000000000000000D /* TerminalNotificationStore+WorkspaceNotifications.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5F10000000000000000000E /* TerminalNotificationStore+WorkspaceNotifications.swift */; };
 		A5001095 /* TerminalNotificationStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5001092 /* TerminalNotificationStore.swift */; };
-		FF476B958A52306DA7251184 /* TerminalNotificationStoreSettings.swift in Sources */ = {isa = PBXBuildFile; fileRef = 90D990B0BBCB364F2953D267 /* TerminalNotificationStoreSettings.swift */; };
+		F7A100000000000000000002 /* NotificationModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A100000000000000000001 /* NotificationModels.swift */; };
+		F7A100000000000000000004 /* SidebarUnreadModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A100000000000000000003 /* SidebarUnreadModel.swift */; };
+		F7A100000000000000000006 /* NotificationDismissalModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7A100000000000000000005 /* NotificationDismissalModel.swift */; };
 		0A110711000000000000001C /* TerminalOutputTeeCallback.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A110711000000000000001D /* TerminalOutputTeeCallback.swift */; };
 		0A110711000000000000001E /* TerminalOutputTeeContext.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0A110711000000000000001F /* TerminalOutputTeeContext.swift */; };
 		DC6551E55271455111C0A3DF /* TerminalOutputTeeContextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2943825BC51B05B9F1397B72 /* TerminalOutputTeeContextTests.swift */; };
@@ -1975,7 +1887,6 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */ = {
 		EC010A01 /* TerminalUploadCommand.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC010A02 /* TerminalUploadCommand.swift */; };
 		EC010C01 /* TerminalUploadCommandTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC010C02 /* TerminalUploadCommandTests.swift */; };
 		EC7F0101 /* TerminalUploadFailureNotification.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7F0102 /* TerminalUploadFailureNotification.swift */; };
-		EC7F0201 /* TerminalUploadFailureNotificationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EC7F0202 /* TerminalUploadFailureNotificationTests.swift */; };
 		5154BEAB50364B86A9E36E4B /* TerminalViewportUITestRecorder.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31B04B98376C9BA8B9E44DCB /* TerminalViewportUITestRecorder.swift */; };
 		C0DE7A9E000000000000C013 /* TerminalWindowPortal+PaneGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE7A9E000000000000C014 /* TerminalWindowPortal+PaneGeometry.swift */; };
 		A13387000000000000000007 /* TerminalWindowPortal+ProvisionalGeometry.swift in Sources */ = {isa = PBXBuildFile; fileRef = A13387000000000000000008 /* TerminalWindowPortal+ProvisionalGeometry.swift */; };
@@ -2241,7 +2152,6 @@ A5FB120D /* Workspace+CustomLayout.swift in Sources */ = {isa = PBXBuildFile; fi
 		A17C0A110000000000000001 /* WorkspaceInitialCommandLoginShell.swift in Sources */ = {isa = PBXBuildFile; fileRef = A17C0A110000000000000002 /* WorkspaceInitialCommandLoginShell.swift */; };
 		A6AC720A0000000000000001 /* WorkspaceLoadingArguments.swift in Sources */ = {isa = PBXBuildFile; fileRef = A6AC720A0000000000000002 /* WorkspaceLoadingArguments.swift */; };
 		C0DE12746000000000000009 /* WorkspaceManualPullRequestTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C0DE1274600000000000000A /* WorkspaceManualPullRequestTests.swift */; };
-		0F2C25F9170130F8DC09DD1B /* WorkspaceManualUnreadTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1D301919B10F22B8708E8883 /* WorkspaceManualUnreadTests.swift */; };
 		6C22F42D4C32A1FC16606657 /* WorkspaceMergeDragRegistry.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2372CBDBDF42F138982364F /* WorkspaceMergeDragRegistry.swift */; };
 		D305133E351288EA04E14A27 /* WorkspaceMergeDropTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 249F3EAF2C42B1E73A101D48 /* WorkspaceMergeDropTests.swift */; };
 		BD8175EB8F7ABA14B7F13AE9 /* WorkspaceMergeIntoMenu.swift in Sources */ = {isa = PBXBuildFile; fileRef = 306581A539D0F3790629C8B0 /* WorkspaceMergeIntoMenu.swift */; };
@@ -2492,7 +2402,6 @@ C54860050000000000000002 /* AppDelegate+CmuxNavigationDeepLinks.swift */ = {isa 
 		DCDC3000000000000000E002 /* AppDelegate+DockShortcutRouting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+DockShortcutRouting.swift"; sourceTree = "<group>"; };
 		DCDC1000000000000000C001 /* AppDelegate+DockSurfaceMove.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+DockSurfaceMove.swift"; sourceTree = "<group>"; };
 		E3309A02 /* AppDelegate+EqualizeSplitsShortcut.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+EqualizeSplitsShortcut.swift"; sourceTree = "<group>"; };
-		A5F100000000000000000014 /* AppDelegate+FocusedNotificationSeam.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+FocusedNotificationSeam.swift"; sourceTree = "<group>"; };
 		C4160A040000000000000002 /* AppDelegate+FocusHistoryContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+FocusHistoryContextMenu.swift"; sourceTree = "<group>"; };
 		3865B0063865B0063865B006 /* AppDelegate+GlobalSearch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Search/AppDelegate+GlobalSearch.swift"; sourceTree = "<group>"; };
 		0DB6F279BB5D3AA597A01B35 /* AppDelegate+JumpToLastPrompt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+JumpToLastPrompt.swift"; sourceTree = "<group>"; };
@@ -2505,8 +2414,6 @@ C54860050000000000000002 /* AppDelegate+CmuxNavigationDeepLinks.swift */ = {isa 
 A5FB1302 /* AppDelegate+NewWorkspaceContextMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NewWorkspaceContextMenu.swift"; sourceTree = "<group>"; };
 		C0DE77060000000000000002 /* AppDelegate+NewWorkspaceMenuRendering.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NewWorkspaceMenuRendering.swift"; sourceTree = "<group>"; };
 		737100000000000000000004 /* AppDelegate+NonInteractiveWindowClose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NonInteractiveWindowClose.swift"; sourceTree = "<group>"; };
-		4EDE10010000000000000002 /* AppDelegate+NotificationDeliverySeams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NotificationDeliverySeams.swift"; sourceTree = "<group>"; };
-		2907B0022907B0022907B002 /* AppDelegate+NotificationNavSeams.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NotificationNavSeams.swift"; sourceTree = "<group>"; };
 		A5F100000000000000000012 /* AppDelegate+NotificationOpen.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NotificationOpen.swift"; sourceTree = "<group>"; };
 		A5F100000000000000000004 /* AppDelegate+NotificationScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NotificationScroll.swift"; sourceTree = "<group>"; };
 		067ED4C318664E11B67921F3 /* AppDelegate+NotificationsPopoverDigits.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/AppDelegate+NotificationsPopoverDigits.swift"; sourceTree = "<group>"; };
@@ -2808,7 +2715,6 @@ A117FF000000000000000004 /* CmuxFeatureFlagSource.swift */ = {isa = PBXFileRefer
 		468110000000000000000002 /* CmuxNotificationHookCache.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookCache.swift; sourceTree = "<group>"; };
 		468140000000000000000006 /* CmuxNotificationHookCacheEntry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookCacheEntry.swift; sourceTree = "<group>"; };
 		468140000000000000000002 /* CmuxNotificationHookCacheKey.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookCacheKey.swift; sourceTree = "<group>"; };
-		468100000000000000000002 /* CmuxNotificationHookCacheTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "CmuxNotificationHookCacheTests.swift"; path = "Notifications/CmuxNotificationHookCacheTests.swift"; sourceTree = "<group>"; };
 		468140000000000000000004 /* CmuxNotificationHookFileFingerprint.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookFileFingerprint.swift; sourceTree = "<group>"; };
 		468150000000000000000002 /* CmuxNotificationHookFileSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookFileSnapshot.swift; sourceTree = "<group>"; };
 		468140000000000000000008 /* CmuxNotificationHookParsedConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/CmuxNotificationHookParsedConfig.swift; sourceTree = "<group>"; };
@@ -3134,7 +3040,6 @@ C0A716930000000000000001 /* ContentView+CommandPalettePresentation.swift */ = {i
 		D0E0F0B5A1B2C3D4E5F60718 /* FindSelectionShortcutUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FindSelectionShortcutUITests.swift; sourceTree = "<group>"; };
 		F1A0C0DE0000000000000001 /* FindTextFieldSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Find/FindTextFieldSupport.swift; sourceTree = "<group>"; };
 		C0F15A000000000000000002 /* FishShellIntegrationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FishShellIntegrationTests.swift"; path = "Terminal/FishShellIntegrationTests.swift"; sourceTree = "<group>"; };
-		F17A5F020000000000000002 /* FocusedPanelFlashShortcutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FocusedPanelFlashShortcutTests.swift"; path = "Notifications/FocusedPanelFlashShortcutTests.swift"; sourceTree = "<group>"; };
 		F0C05170000000000000001 /* FocusHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace/FocusHistory.swift; sourceTree = "<group>"; };
 		FE00AA21C1B2C3D4E5F60718 /* FocusHistoryBracketShortcutRoutingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FocusHistoryBracketShortcutRoutingTests.swift"; path = "Settings/FocusHistoryBracketShortcutRoutingTests.swift"; sourceTree = "<group>"; };
 		C0DE86540000000000000001 /* FocusHistoryScopeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "FocusHistoryScopeTests.swift"; path = "App/FocusHistoryScopeTests.swift"; sourceTree = "<group>"; };
@@ -3174,7 +3079,6 @@ C0A716930000000000000001 /* ContentView+CommandPalettePresentation.swift */ = {i
 		D78976000000000000000002 /* GhosttyCurrentDirectoryActionDispatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyCurrentDirectoryActionDispatcherTests.swift"; path = "Terminal/GhosttyCurrentDirectoryActionDispatcherTests.swift"; sourceTree = "<group>"; };
 		D5935002A1B2C3D4E5F60718 /* GhosttyDECCKMArrowKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyDECCKMArrowKeyTests.swift"; path = "Terminal/GhosttyDECCKMArrowKeyTests.swift"; sourceTree = "<group>"; };
 		468120000000000000000004 /* GhosttyDesktopNotificationIngress.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/GhosttyDesktopNotificationIngress.swift; sourceTree = "<group>"; };
-		468130000000000000000002 /* GhosttyDesktopNotificationIngressTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyDesktopNotificationIngressTests.swift"; path = "Notifications/GhosttyDesktopNotificationIngressTests.swift"; sourceTree = "<group>"; };
 		468120000000000000000002 /* GhosttyDesktopNotificationRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/GhosttyDesktopNotificationRequest.swift; sourceTree = "<group>"; };
 		6D1A7C3E0000000000000002 /* GhosttyDialogTheme.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/GhosttyDialogTheme.swift; sourceTree = "<group>"; };
 		08202CA6A24B08873B5CC6FD /* GhosttyDialogThemeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyDialogThemeTests.swift"; path = "Settings/GhosttyDialogThemeTests.swift"; sourceTree = "<group>"; };
@@ -3195,7 +3099,6 @@ C0A716930000000000000001 /* ContentView+CommandPalettePresentation.swift */ = {i
 		F0A110080000000000000001 /* GhosttyMouseSessionLedgerSurfaceIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/GhosttyMouseSessionLedgerSurfaceIdentity.swift; sourceTree = "<group>"; };
 		F0A110040000000000000001 /* GhosttyMouseSessionLedgerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyMouseSessionLedgerTests.swift"; path = "Terminal/GhosttyMouseSessionLedgerTests.swift"; sourceTree = "<group>"; };
 		5B0721B2F3007FE4325E6702 /* GhosttyNamedCtrlLetterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyNamedCtrlLetterTests.swift"; path = "Terminal/GhosttyNamedCtrlLetterTests.swift"; sourceTree = "<group>"; };
-		A11EAF000000000000000001 /* GhosttyNotificationDispatcherTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "GhosttyNotificationDispatcherTests.swift"; path = "Notifications/GhosttyNotificationDispatcherTests.swift"; sourceTree = "<group>"; };
 		D78971000000000000000002 /* GhosttyNotificationScrollRuntimeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/GhosttyNotificationScrollRuntimeBridge.swift; sourceTree = "<group>"; };
 		2C738D190FCB85202992C756 /* GhosttyNSView+Accessibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Terminal/GhosttyNSView+Accessibility.swift"; sourceTree = "<group>"; };
 		B88357000000000000000002 /* GhosttyNSView+ClipboardActions.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Terminal/GhosttyNSView+ClipboardActions.swift"; sourceTree = "<group>"; };
@@ -3295,7 +3198,6 @@ C0A716930000000000000001 /* ContentView+CommandPalettePresentation.swift */ = {i
 		B7F100010000000000000002 /* HostSettingsActions+NotificationSounds.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "App/HostSettingsActions+NotificationSounds.swift"; sourceTree = "<group>"; };
 		CD0CFE6300000000CD0CFE63 /* HostSettingsActions.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = App/HostSettingsActions.swift; sourceTree = "<group>"; };
 		F79000000000000000000002 /* HostSettingsActionsLocalTmuxTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HostSettingsActionsLocalTmuxTests.swift"; path = "Settings/HostSettingsActionsLocalTmuxTests.swift"; sourceTree = "<group>"; };
-		809100000000000000000002 /* HostSettingsShortcutNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "HostSettingsShortcutNotificationTests.swift"; path = "Notifications/HostSettingsShortcutNotificationTests.swift"; sourceTree = "<group>"; };
 		F1C1AA20B7E84D10A1C10001 /* InactivePaneFirstClickFocusTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "InactivePaneFirstClickFocusTests.swift"; path = "Workspace/InactivePaneFirstClickFocusTests.swift"; sourceTree = "<group>"; };
 		DA7A10CA710E000000000002 /* InfoPlist.xcstrings */ = {isa = PBXFileReference; lastKnownFileType = text.json.xcstrings; path = InfoPlist.xcstrings; sourceTree = "<group>"; };
 		C0DE71450000000000000004 /* InMemoryWorkspaceCreateIdempotencyStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "InMemoryWorkspaceCreateIdempotencyStore.swift"; path = "Workspace/InMemoryWorkspaceCreateIdempotencyStore.swift"; sourceTree = "<group>"; };
@@ -3435,70 +3337,22 @@ D1F0A00500000000000000E2 /* MacPresenceDecisionCache.swift */ = {isa = PBXFileRe
 		D77690000000000000000006 /* MultiWindowNotificationsWorkspaceHeadlineUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultiWindowNotificationsWorkspaceHeadlineUITests.swift; sourceTree = "<group>"; };
 		C1ADE10003A1B2C3D4E5F719 /* muse */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = Resources/bin/muse; sourceTree = SOURCE_ROOT; };
 		D0C6C5413708B2C95D6C1CC3 /* NarrowWindowSidePanelFitTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NarrowWindowSidePanelFitTests.swift"; path = "Window/NarrowWindowSidePanelFitTests.swift"; sourceTree = "<group>"; };
-		596100000000000000000004 /* NativeNotificationDeliveryHooks.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NativeNotificationDeliveryHooks.swift; sourceTree = "<group>"; };
-		596100000000000000000002 /* NativeNotificationFallbackCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NativeNotificationFallbackCommandTests.swift"; path = "Notifications/NativeNotificationFallbackCommandTests.swift"; sourceTree = "<group>"; };
 		A6AC72030000000000000002 /* NativeSpinner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UI/NativeSpinner.swift; sourceTree = "<group>"; };
 		A10020000000000000000010 /* NativeTextSurfaceSelectionReader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/NativeTextSurfaceSelectionReader.swift; sourceTree = "<group>"; };
 		A1122302A1B2C3D4E5F60718 /* NewWorkspaceButtonHitAreaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NewWorkspaceButtonHitAreaUITests.swift; sourceTree = "<group>"; };
 		C0DE77060000000000000004 /* NewWorkspaceMenuModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace/NewWorkspaceMenuModel.swift; sourceTree = "<group>"; };
 		A5FB1401 /* NewWorkspaceMenuModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NewWorkspaceMenuModelTests.swift"; path = "Workspace/NewWorkspaceMenuModelTests.swift"; sourceTree = "<group>"; };
-		D2C075029771815DD5DA1332 /* NotificationAndMenuBarTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationAndMenuBarTests.swift"; path = "Notifications/NotificationAndMenuBarTests.swift"; sourceTree = "<group>"; };
-		C06552010000000000000004 /* NotificationBurstCoalescer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationBurstCoalescer.swift; sourceTree = "<group>"; };
-		7490D00D7490D00D7490D00D /* NotificationCacheMemoryPressureResponder.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/NotificationCacheMemoryPressureResponder.swift; sourceTree = "<group>"; };
 		E15A00000000000000000001 /* NotificationCommands.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NotificationCommands.swift; sourceTree = "<group>"; };
-		A11E00010000000000000004 /* NotificationDebugEmitter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationDebugEmitter.swift; sourceTree = "<group>"; };
-		A11E00010000000000000005 /* NotificationDebugMenuButtons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationDebugMenuButtons.swift; sourceTree = "<group>"; };
-		A11E00010000000000000006 /* NotificationDebugTarget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationDebugTarget.swift; sourceTree = "<group>"; };
-		D7AB00000000000000B020 /* NotificationDismissSyncTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationDismissSyncTests.swift"; path = "Notifications/NotificationDismissSyncTests.swift"; sourceTree = "<group>"; };
-		C0DEFEF00000000000000002 /* NotificationFeedHistoryInsertionChange.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryInsertionChange.swift; sourceTree = "<group>"; };
-		C0DEFEF10000000000000002 /* NotificationFeedHistoryMutation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryMutation.swift; sourceTree = "<group>"; };
-		C0DEFEF20000000000000002 /* NotificationFeedHistoryMutationResult.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryMutationResult.swift; sourceTree = "<group>"; };
-		C0DEFEF30000000000000002 /* NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift; sourceTree = "<group>"; };
-		C0DEFEF40000000000000002 /* NotificationFeedHistoryOversizedSnapshotMigrationError.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryOversizedSnapshotMigrationError.swift; sourceTree = "<group>"; };
-		C0DEFEF50000000000000002 /* NotificationFeedHistoryOversizedSnapshotRecovery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryOversizedSnapshotRecovery.swift; sourceTree = "<group>"; };
-		C0DEFEE30000000000000002 /* NotificationFeedHistoryPersistence.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryPersistence.swift; sourceTree = "<group>"; };
-		C0DEFEE10000000000000002 /* NotificationFeedHistoryRecord.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryRecord.swift; sourceTree = "<group>"; };
-		C0DEFEF60000000000000002 /* NotificationFeedHistoryRetainedActiveNotificationHeap.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryRetainedActiveNotificationHeap.swift; sourceTree = "<group>"; };
-		C0DEFEE20000000000000002 /* NotificationFeedHistorySnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistorySnapshot.swift; sourceTree = "<group>"; };
-		C0DEFEF70000000000000002 /* NotificationFeedHistorySnapshotHeader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistorySnapshotHeader.swift; sourceTree = "<group>"; };
-		C0DEFEE40000000000000002 /* NotificationFeedHistoryStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryStore.swift; sourceTree = "<group>"; };
-		C0DEFEF80000000000000002 /* NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift; sourceTree = "<group>"; };
-		B7F00005 /* NotificationMuteMenuOption.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationMuteMenuOption.swift; sourceTree = "<group>"; };
 		D7769000000000000000000C /* NotificationPopoverHoverTrackingRepresentable.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationPopoverHoverTrackingRepresentable.swift; sourceTree = "<group>"; };
 		D7769000000000000000000E /* NotificationPopoverHoverTrackingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationPopoverHoverTrackingView.swift; sourceTree = "<group>"; };
 		D77690000000000000000004 /* NotificationPopoverRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationPopoverRow.swift; sourceTree = "<group>"; };
-		2E93DBA33C7287FE3D7FA1BB /* NotificationPopoverRowLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationPopoverRowLayoutTests.swift"; path = "Notifications/NotificationPopoverRowLayoutTests.swift"; sourceTree = "<group>"; };
-		D78970000000000000000006 /* NotificationReplayRestoreContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationReplayRestoreContext.swift; sourceTree = "<group>"; };
-		C7A507000000000000005795 /* NotificationRowSnapshotBoundaryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationRowSnapshotBoundaryTests.swift"; path = "Notifications/NotificationRowSnapshotBoundaryTests.swift"; sourceTree = "<group>"; };
-		D79010000000000000000004 /* NotificationScrollRecordingSurfaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationScrollRecordingSurfaceView.swift"; path = "Notifications/NotificationScrollRecordingSurfaceView.swift"; sourceTree = "<group>"; };
-		D78970000000000000000008 /* NotificationScrollReplayPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationScrollReplayPhase.swift; sourceTree = "<group>"; };
-		D7897000000000000000000A /* NotificationScrollRequestPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationScrollRequestPhase.swift; sourceTree = "<group>"; };
-		D78970000000000000000004 /* NotificationScrollRestoreGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationScrollRestoreGeometry.swift; sourceTree = "<group>"; };
-		C7A507000000000000005797 /* NotificationScrollRestoreLifecycleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationScrollRestoreLifecycleTests.swift"; path = "Notifications/NotificationScrollRestoreLifecycleTests.swift"; sourceTree = "<group>"; };
-		C79010000000000000000002 /* NotificationScrollRestoreRecoveryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationScrollRestoreRecoveryTests.swift"; path = "Notifications/NotificationScrollRestoreRecoveryTests.swift"; sourceTree = "<group>"; };
-		C79010000000000000000004 /* NotificationScrollRestoreRowSpaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationScrollRestoreRowSpaceTests.swift"; path = "Notifications/NotificationScrollRestoreRowSpaceTests.swift"; sourceTree = "<group>"; };
-		D78970000000000000000002 /* NotificationScrollRestoreState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationScrollRestoreState.swift; sourceTree = "<group>"; };
-		C79010000000000000000006 /* NotificationScrollRestoreTestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationScrollRestoreTestSupport.swift"; path = "Notifications/NotificationScrollRestoreTestSupport.swift"; sourceTree = "<group>"; };
-		B7F101010000000000000002 /* NotificationSoundAgentRegistryLoader.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundAgentRegistryLoader.swift; sourceTree = "<group>"; };
-		B7F101020000000000000002 /* NotificationSoundConversionLimiter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundConversionLimiter.swift; sourceTree = "<group>"; };
-		B7F100020000000000000002 /* NotificationSoundPreparationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundPreparationPolicy.swift; sourceTree = "<group>"; };
-		B7F101030000000000000002 /* NotificationSoundProcessRunning.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundProcessRunning.swift; sourceTree = "<group>"; };
-		B7F100030000000000000002 /* NotificationSoundResolutionSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundResolutionSnapshot.swift; sourceTree = "<group>"; };
-		B7F0000B /* NotificationSoundSettings+CustomSoundStaging.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/NotificationSoundSettings+CustomSoundStaging.swift"; sourceTree = "<group>"; };
-		B7F00003 /* NotificationSoundSettings+OverrideResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/NotificationSoundSettings+OverrideResolution.swift"; sourceTree = "<group>"; };
-		B7F100040000000000000002 /* NotificationSoundSettings+SourceMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/NotificationSoundSettings+SourceMetadata.swift"; sourceTree = "<group>"; };
 		B7F00001 /* NotificationSoundSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundSettings.swift; sourceTree = "<group>"; };
-		4E5F60720000000000000002 /* NotificationSoundSettingsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationSoundSettingsTests.swift"; path = "Notifications/NotificationSoundSettingsTests.swift"; sourceTree = "<group>"; };
-		B7F100050000000000000002 /* NotificationSoundSourceMetadata.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundSourceMetadata.swift; sourceTree = "<group>"; };
-		B7F101000000000000000002 /* NotificationSoundStager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationSoundStager.swift; sourceTree = "<group>"; };
 		A5001091 /* NotificationsPage.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationsPage.swift; sourceTree = "<group>"; };
 		CB29060C585943CD96C77929 /* NotificationsPanel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Panels/NotificationsPanel.swift; sourceTree = "<group>"; };
-		C0C7EE23B232921D28CA56FD /* NotificationsPopoverDrawnRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationsPopoverDrawnRowsTests.swift"; path = "Notifications/NotificationsPopoverDrawnRowsTests.swift"; sourceTree = "<group>"; };
 		D77690000000000000000010 /* NotificationsPopoverMetrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationsPopoverMetrics.swift; sourceTree = "<group>"; };
 		D77690000000000000000008 /* NotificationsPopoverResizeHandle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationsPopoverResizeHandle.swift; sourceTree = "<group>"; };
 		D7769000000000000000000A /* NotificationsPopoverResizeView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationsPopoverResizeView.swift; sourceTree = "<group>"; };
 		17A22999A4C0E113B255C2E7 /* NotificationsPopoverView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Update/NotificationsPopoverView.swift; sourceTree = "<group>"; };
-		5D45948E0E0E282796BE8936 /* NotificationSuppressWhenAppFocusedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "NotificationSuppressWhenAppFocusedTests.swift"; path = "Notifications/NotificationSuppressWhenAppFocusedTests.swift"; sourceTree = "<group>"; };
 		21111C055F1D46288E928B8C /* NSImageView+SidebarWorkspaceAccessory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "UI/NSImageView+SidebarWorkspaceAccessory.swift"; sourceTree = "<group>"; };
 		F12748000000000000000006 /* NSTextView+FilePreviewLayout.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Panels/NSTextView+FilePreviewLayout.swift"; sourceTree = "<group>"; };
 		C01E00080000000000000002 /* NSTextView+FilePreviewTabWidth.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Panels/NSTextView+FilePreviewTabWidth.swift"; sourceTree = "<group>"; };
@@ -3581,7 +3435,6 @@ D1F0A00500000000000000E2 /* MacPresenceDecisionCache.swift */ = {isa = PBXFileRe
 		B79500060000000000000002 /* PortScanPublicationState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/PortScanPublicationState.swift; sourceTree = "<group>"; };
 		C037CA7A6B20B3F495BAB401 /* PortTerminalDeviceLookup.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/PortTerminalDeviceLookup.swift; sourceTree = "<group>"; };
 		B8E9500A0000000000000002 /* PostHogAnalyticsPropertiesTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "PostHogAnalyticsPropertiesTests.swift"; path = "App/PostHogAnalyticsPropertiesTests.swift"; sourceTree = "<group>"; };
-		B7F100060000000000000002 /* PreparedNotificationSound.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/PreparedNotificationSound.swift; sourceTree = "<group>"; };
 		DF6CE43179E3A958139FB9FB /* ProcessDetectedTerminalBinding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/ProcessDetectedTerminalBinding.swift; sourceTree = "<group>"; };
 		E06E7588C05AC6A8659CFA51 /* ProcessExitWait.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ProcessExitWait.swift; sourceTree = "<group>"; };
 		C47110010000000000000002 /* ProcessPipeReadCrashRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ProcessPipeReadCrashRegressionTests.swift"; path = "App/ProcessPipeReadCrashRegressionTests.swift"; sourceTree = "<group>"; };
@@ -3638,7 +3491,6 @@ D75280010000000000000002 /* ProfilingSignposts.swift */ = {isa = PBXFileReferenc
 		D36A00080000000000000002 /* RendererRealizationSurface.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/RendererRealizationSurface.swift; sourceTree = "<group>"; };
 		A9126001C5E7F90123456789 /* ReopenLastClosedTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReopenLastClosedTests.swift"; path = "App/ReopenLastClosedTests.swift"; sourceTree = "<group>"; };
 		804100000000000000000004 /* ReorderShortcutActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "ReorderShortcutActionTests.swift"; path = "Settings/ReorderShortcutActionTests.swift"; sourceTree = "<group>"; };
-		B7F100070000000000000002 /* ResolvedNotificationSoundPlaybackSelection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/ResolvedNotificationSoundPlaybackSelection.swift; sourceTree = "<group>"; };
 		D1D41A7FBA0A3B1A9109982B /* RestoredStartupInputOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "RestoredStartupInputOwnershipTests.swift"; path = "App/RestoredStartupInputOwnershipTests.swift"; sourceTree = "<group>"; };
 		B7F9A601B7F9A601B7F9A601 /* RightSidebarChromeGeometryReporting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/RightSidebarChromeGeometryReporting.swift; sourceTree = "<group>"; };
 		AA1B2C3D4E5F60721 /* RightSidebarChromeHeightUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RightSidebarChromeHeightUITests.swift; sourceTree = "<group>"; };
@@ -3873,7 +3725,6 @@ D75280020000000000000002 /* SidebarProfilingSignposts.swift */ = {isa = PBXFileR
 			A6AC73310000000000000002 /* SidebarWorkspaceLeadingStatusSlot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspaceLeadingStatusSlot.swift; sourceTree = "<group>"; };
 			A6AC73320000000000000002 /* SidebarWorkspaceLoadingSpinner.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspaceLoadingSpinner.swift; sourceTree = "<group>"; };
 		6707F0226707F0226707F022 /* SidebarWorkspaceNotificationIndex.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspaceNotificationIndex.swift; sourceTree = "<group>"; };
-		6707F0246707F0246707F024 /* SidebarWorkspaceNotificationIndexTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "SidebarWorkspaceNotificationIndexTests.swift"; path = "Notifications/SidebarWorkspaceNotificationIndexTests.swift"; sourceTree = "<group>"; };
 		9521A0030000000000000001 /* SidebarWorkspacePendingDrag.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspacePendingDrag.swift; sourceTree = "<group>"; };
 		C9A57202C9A57202C9A57202 /* SidebarWorkspaceRenderItem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspaceRenderItem.swift; sourceTree = "<group>"; };
 		C9A57212C9A57212C9A57212 /* SidebarWorkspaceRenderItemID.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/SidebarWorkspaceRenderItemID.swift; sourceTree = "<group>"; };
@@ -3994,7 +3845,6 @@ D75280020000000000000002 /* SidebarProfilingSignposts.swift */ = {isa = PBXFileR
 		C0DE70500000000000000001 /* start-cmux-profiling */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "Resources/bin/start-cmux-profiling"; sourceTree = SOURCE_ROOT; };
 		D35B71010000000000000002 /* StartupBreadcrumbLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = App/StartupBreadcrumbLog.swift; sourceTree = "<group>"; };
 		C0DE70530000000000000001 /* submit-cmux-profile */ = {isa = PBXFileReference; lastKnownFileType = text.script.sh; path = "Resources/bin/submit-cmux-profile"; sourceTree = SOURCE_ROOT; };
-		D7AB00000000000000B040 /* SupersededPhoneDismissBuffer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/SupersededPhoneDismissBuffer.swift; sourceTree = "<group>"; };
 		ECA5950A12D41190CC94F10A /* SurfaceCatalog+AgentIcons.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfaceCatalog+AgentIcons.swift"; sourceTree = "<group>"; };
 		CFSR00000000000000000013 /* SurfaceCatalog+ChangeNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SurfaceCatalog+ChangeNotifications.swift"; sourceTree = "<group>"; };
 660286CE22B478E887361407 /* SurfaceCatalog+Groups.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = "SurfaceCatalog+Groups.swift"; sourceTree = "<group>"; };
@@ -4068,7 +3918,6 @@ D7AB00000000000000000014 /* TabManager+DetachedWorkspace.swift */ = {isa = PBXFi
 		A5001013 /* TabManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace/TabManager.swift; sourceTree = "<group>"; };
 		481E6848F8513F27E496F7BE /* TabManagerBackgroundWorkspaceMountBoundTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerBackgroundWorkspaceMountBoundTests.swift"; path = "Workspace/TabManagerBackgroundWorkspaceMountBoundTests.swift"; sourceTree = "<group>"; };
 		C0DE71510000000000000002 /* TabManagerBootstrapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerBootstrapTests.swift"; path = "Workspace/TabManagerBootstrapTests.swift"; sourceTree = "<group>"; };
-		C0DE64160000000000000002 /* TabManagerNotificationFocusRegressionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerNotificationFocusRegressionTests.swift"; path = "Notifications/TabManagerNotificationFocusRegressionTests.swift"; sourceTree = "<group>"; };
 		10D684CFFB8CDEF89CE2D9E1 /* TabManagerSessionSnapshotTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerSessionSnapshotTests.swift"; path = "Workspace/TabManagerSessionSnapshotTests.swift"; sourceTree = "<group>"; };
 		C06552030000000000000002 /* TabManagerTitleUpdateStalenessTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerTitleUpdateStalenessTests.swift"; path = "Workspace/TabManagerTitleUpdateStalenessTests.swift"; sourceTree = "<group>"; };
 		C06552020000000000000002 /* TabManagerTitleUpdateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TabManagerTitleUpdateTests.swift"; path = "Workspace/TabManagerTitleUpdateTests.swift"; sourceTree = "<group>"; };
@@ -4225,39 +4074,13 @@ D7AB00000000000000000014 /* TabManager+DetachedWorkspace.swift */ = {isa = PBXFi
 		859100000000000000000002 /* TerminalLinkOpenCoordinatorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalLinkOpenCoordinatorTests.swift"; path = "Terminal/TerminalLinkOpenCoordinatorTests.swift"; sourceTree = "<group>"; };
 		85911000000000000000000A /* TerminalLinkOpenRequest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalLinkOpenRequest.swift; sourceTree = "<group>"; };
 		C0DE1A6E0000000000000002 /* TerminalLocalImageTransferFileLifetimeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalLocalImageTransferFileLifetimeTests.swift"; path = "Terminal/TerminalLocalImageTransferFileLifetimeTests.swift"; sourceTree = "<group>"; };
-		A5C0B1E00000000000000002 /* TerminalNotification+Clipboard.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotification+Clipboard.swift"; sourceTree = "<group>"; };
-		D79020000000000000000002 /* TerminalNotification+NavigationSnapshot.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotification+NavigationSnapshot.swift"; sourceTree = "<group>"; };
-		A5F10000000000000000000C /* TerminalNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotification.swift; sourceTree = "<group>"; };
-		B7F100080000000000000002 /* TerminalNotificationArrivalDisposition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationArrivalDisposition.swift; sourceTree = "<group>"; };
 		A5C41102A1B2C3D4E5F60718 /* TerminalNotificationCallerResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationCallerResolver.swift; sourceTree = "<group>"; };
-		A5C41104A1B2C3D4E5F60718 /* TerminalNotificationCallerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationCallerTests.swift"; path = "Notifications/TerminalNotificationCallerTests.swift"; sourceTree = "<group>"; };
-		A5A5A508A1B2C3D4E5F60718 /* TerminalNotificationClearAllTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationClearAllTests.swift"; path = "Notifications/TerminalNotificationClearAllTests.swift"; sourceTree = "<group>"; };
-		468110000000000000000008 /* TerminalNotificationClickAction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationClickAction.swift; sourceTree = "<group>"; };
-		A5C0B1E00000000000000004 /* TerminalNotificationClipboardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationClipboardTests.swift"; path = "Notifications/TerminalNotificationClipboardTests.swift"; sourceTree = "<group>"; };
-		B7F00007 /* TerminalNotificationDeliveryDecision.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationDeliveryDecision.swift; sourceTree = "<group>"; };
-		434B58A3AC2CF995D960D057 /* TerminalNotificationDeliveryDecisionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationDeliveryDecisionTests.swift"; path = "Notifications/TerminalNotificationDeliveryDecisionTests.swift"; sourceTree = "<group>"; };
-		F31EBB65E7FAFD31F21EAF0C /* TerminalNotificationDirectInteractionTests+Visibility.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationDirectInteractionTests+Visibility.swift"; path = "Notifications/TerminalNotificationDirectInteractionTests+Visibility.swift"; sourceTree = "<group>"; };
-		A5A5A506A1B2C3D4E5F60718 /* TerminalNotificationDirectInteractionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationDirectInteractionTests.swift"; path = "Notifications/TerminalNotificationDirectInteractionTests.swift"; sourceTree = "<group>"; };
-		7939000EAA11BB22CC33DD0E /* TerminalNotificationLiveRetargetDelivery.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationLiveRetargetDelivery.swift; sourceTree = "<group>"; };
-		A5E380710000000000000002 /* TerminalNotificationOpenPanelFallbackTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationOpenPanelFallbackTests.swift"; path = "Notifications/TerminalNotificationOpenPanelFallbackTests.swift"; sourceTree = "<group>"; };
-		D0C2DEE58D119E3588D1DEBE /* TerminalNotificationOrigin.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationOrigin.swift; sourceTree = "<group>"; };
-		A5001097 /* TerminalNotificationPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationPolicy.swift; sourceTree = "<group>"; };
-		E2C08BD36B31E50A48F5EFE9 /* TerminalNotificationPolicyAgentContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationPolicyAgentContext.swift; sourceTree = "<group>"; };
-		468120000000000000000008 /* TerminalNotificationPolicyDeliveryIdentity.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationPolicyDeliveryIdentity.swift; sourceTree = "<group>"; };
-79390014AA11BB22CC33DD14 /* TerminalNotificationPolicyInFlightStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationPolicyInFlightStore.swift; sourceTree = "<group>"; };
-		A5A5A502A1B2C3D4E5F60718 /* TerminalNotificationQueue.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationQueue.swift; sourceTree = "<group>"; };
-		A5A5A504A1B2C3D4E5F60718 /* TerminalNotificationQueueTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationQueueTests.swift"; path = "Notifications/TerminalNotificationQueueTests.swift"; sourceTree = "<group>"; };
-		A5001099 /* TerminalNotificationScrollPosition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationScrollPosition.swift; sourceTree = "<group>"; };
 		A5E380700000000000000002 /* TerminalNotificationSocketActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationSocketActionTests.swift"; path = "ControlSocket/TerminalNotificationSocketActionTests.swift"; sourceTree = "<group>"; };
 		11189011A1B2C3D4E5F60718 /* TerminalNotificationSocketAttributionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationSocketAttributionTests.swift"; path = "ControlSocket/TerminalNotificationSocketAttributionTests.swift"; sourceTree = "<group>"; };
-0F58EB2DE58F4E5EF8752CF2 /* TerminalNotificationStore+FocusState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotificationStore+FocusState.swift"; sourceTree = "<group>"; };
-		468120000000000000000006 /* TerminalNotificationStore+HookResolution.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotificationStore+HookResolution.swift"; sourceTree = "<group>"; };
-		7490D0107490D0107490D010 /* TerminalNotificationStore+MemoryPressure.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotificationStore+MemoryPressure.swift"; sourceTree = "<group>"; };
-		B7F00009 /* TerminalNotificationStore+Mute.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotificationStore+Mute.swift"; sourceTree = "<group>"; };
-		596100000000000000000006 /* TerminalNotificationStore+NativeNotificationDeliveryTesting.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalNotificationStore+NativeNotificationDeliveryTesting.swift"; path = "Notifications/TerminalNotificationStore+NativeNotificationDeliveryTesting.swift"; sourceTree = "<group>"; };
-		A5F10000000000000000000E /* TerminalNotificationStore+WorkspaceNotifications.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Notifications/TerminalNotificationStore+WorkspaceNotifications.swift"; sourceTree = "<group>"; };
 		A5001092 /* TerminalNotificationStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationStore.swift; sourceTree = "<group>"; };
-		90D990B0BBCB364F2953D267 /* TerminalNotificationStoreSettings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/TerminalNotificationStoreSettings.swift; sourceTree = "<group>"; };
+		F7A100000000000000000001 /* NotificationModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationModels.swift; sourceTree = "<group>"; };
+		F7A100000000000000000003 /* SidebarUnreadModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/SidebarUnreadModel.swift; sourceTree = "<group>"; };
+		F7A100000000000000000005 /* NotificationDismissalModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Notifications/NotificationDismissalModel.swift; sourceTree = "<group>"; };
 		0A110711000000000000001D /* TerminalOutputTeeCallback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalOutputTeeCallback.swift; sourceTree = "<group>"; };
 		0A110711000000000000001F /* TerminalOutputTeeContext.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalOutputTeeContext.swift; sourceTree = "<group>"; };
 		2943825BC51B05B9F1397B72 /* TerminalOutputTeeContextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalOutputTeeContextTests.swift"; path = "Terminal/TerminalOutputTeeContextTests.swift"; sourceTree = "<group>"; };
@@ -4339,7 +4162,6 @@ D7AB00000000000000000014 /* TabManager+DetachedWorkspace.swift */ = {isa = PBXFi
 		EC010A02 /* TerminalUploadCommand.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalUploadCommand.swift; sourceTree = "<group>"; };
 		EC010C02 /* TerminalUploadCommandTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalUploadCommandTests.swift"; path = "Terminal/TerminalUploadCommandTests.swift"; sourceTree = "<group>"; };
 		EC7F0102 /* TerminalUploadFailureNotification.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalUploadFailureNotification.swift; sourceTree = "<group>"; };
-		EC7F0202 /* TerminalUploadFailureNotificationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "TerminalUploadFailureNotificationTests.swift"; path = "Notifications/TerminalUploadFailureNotificationTests.swift"; sourceTree = "<group>"; };
 		31B04B98376C9BA8B9E44DCB /* TerminalViewportUITestRecorder.swift */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = sourcecode.swift; path = Terminal/TerminalViewportUITestRecorder.swift; sourceTree = "<group>"; };
 		C0DE7A9E000000000000C014 /* TerminalWindowPortal+PaneGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Terminal/TerminalWindowPortal+PaneGeometry.swift"; sourceTree = "<group>"; };
 		A13387000000000000000008 /* TerminalWindowPortal+ProvisionalGeometry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "Terminal/TerminalWindowPortal+ProvisionalGeometry.swift"; sourceTree = "<group>"; };
@@ -4606,7 +4428,6 @@ A5FB120E /* Workspace+CustomLayout.swift */ = {isa = PBXFileReference; lastKnown
 		A17C0A110000000000000002 /* WorkspaceInitialCommandLoginShell.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace/WorkspaceInitialCommandLoginShell.swift; sourceTree = "<group>"; };
 		A6AC720A0000000000000002 /* WorkspaceLoadingArguments.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Commands/WorkspaceLoadingArguments.swift; sourceTree = "<group>"; };
 		C0DE1274600000000000000A /* WorkspaceManualPullRequestTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WorkspaceManualPullRequestTests.swift"; path = "Sidebar/WorkspaceManualPullRequestTests.swift"; sourceTree = "<group>"; };
-		1D301919B10F22B8708E8883 /* WorkspaceManualUnreadTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WorkspaceManualUnreadTests.swift"; path = "Notifications/WorkspaceManualUnreadTests.swift"; sourceTree = "<group>"; };
 		D2372CBDBDF42F138982364F /* WorkspaceMergeDragRegistry.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sidebar/WorkspaceMergeDragRegistry.swift; sourceTree = "<group>"; };
 		249F3EAF2C42B1E73A101D48 /* WorkspaceMergeDropTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; name = "WorkspaceMergeDropTests.swift"; path = "Window/WorkspaceMergeDropTests.swift"; sourceTree = "<group>"; };
 		306581A539D0F3790629C8B0 /* WorkspaceMergeIntoMenu.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Workspace/WorkspaceMergeIntoMenu.swift; sourceTree = "<group>"; };
@@ -4744,7 +4565,6 @@ A5FB120E /* Workspace+CustomLayout.swift */ = {isa = PBXFileReference; lastKnown
 				CF00F00000000000000000A3 /* CmuxFoundation in Frameworks */,
 				C617000000000000000000A3 /* CmuxGit in Frameworks */,
 				D0F7A0000000000000000004 /* CmuxMemoryPressure in Frameworks */,
-				E3B7A30000000000000000D3 /* CmuxNotifications in Frameworks */,
 				E3B7A30000000000000000F3 /* CmuxPanes in Frameworks */,
 				CC0DE10000000000000000A3 /* CmuxRemoteDaemon in Frameworks */,
 				CC0DE30000000000000000A3 /* CmuxRemoteSession in Frameworks */,
@@ -5200,7 +5020,6 @@ C3408A000000000000000002 /* ContentView+RightSidebarCommandPalette.swift */,
 				7490D00A7490D00A7490D00A /* MemoryPressureSnapshot.swift */,
 				7490D00B7490D00B7490D00B /* MemoryPressureStateEvaluation.swift */,
 				7490D00C7490D00C7490D00C /* MemoryPressureStateTracker.swift */,
-					7490D00D7490D00D7490D00D /* NotificationCacheMemoryPressureResponder.swift */,
 					D36A00040000000000000002 /* RendererRealizationController.swift */,
 						A6AC71030000000000000001 /* SidebarAgentActivityIndicator.swift */,
 						A6AC73F10000000000000002 /* SidebarTitleFirstLineCenterAlignment.swift */,
@@ -5454,7 +5273,6 @@ C3408A000000000000000002 /* ContentView+RightSidebarCommandPalette.swift */,
 				A5FB1309 /* JSONCObjectEditor+Remove.swift */,
 				A5FB1310 /* JSONCObjectEditor+Set.swift */,
 				A50012F4 /* KeyboardLayout.swift */,
-				C06552010000000000000004 /* NotificationBurstCoalescer.swift */,
 				A10507000000000000000004 /* WindowTitleWriter.swift */,
 				C06552010000000000000002 /* PanelTitleUpdateCoalescingSettings.swift */,
 				A5001013 /* TabManager.swift */,
@@ -5694,11 +5512,6 @@ CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */,
 				D78972000000000000000002 /* GhosttyCurrentDirectoryActionDispatcher.swift */,
 				D78975000000000000000002 /* GhosttyCurrentDirectoryAction.swift */,
 				D11495000000000000000001 /* GhosttyApp+CopyAction.swift */,
-				D78970000000000000000006 /* NotificationReplayRestoreContext.swift */,
-				D78970000000000000000008 /* NotificationScrollReplayPhase.swift */,
-				D7897000000000000000000A /* NotificationScrollRequestPhase.swift */,
-				D78970000000000000000002 /* NotificationScrollRestoreState.swift */,
-				D78970000000000000000004 /* NotificationScrollRestoreGeometry.swift */,
 				A5001B01 /* GhosttyTerminalScrollBoost.swift */,
 				D5671202D5671202D5671202 /* GhosttyTerminalScrollSpeed.swift */,
 				C54860070000000000000002 /* GhosttyNSViewSurfaceLinkCopy.swift */,
@@ -5899,8 +5712,6 @@ CFDB146929E340BE89407AC1 /* ManagedPolicyEnforcementObserver.swift */,
 				B79500090000000000000002 /* PortScanner+Publication.swift */,
 				6313B1A1 /* PaneMemoryDescriptor.swift */,
 				6313A1A1 /* PaneMemoryGuardrail.swift */,
-				E2C08BD36B31E50A48F5EFE9 /* TerminalNotificationPolicyAgentContext.swift */,
-				0F58EB2DE58F4E5EF8752CF2 /* TerminalNotificationStore+FocusState.swift */,
 				13019E000000000000000001 /* TerminalController+AuthTeam.swift */,
 				6313B2A1 /* PaneMemoryGuardrailEngine.swift */,
 				6313B3A1 /* PaneMemoryGuardrailEngineOutput.swift */,
@@ -5956,7 +5767,6 @@ D9E700000000000000000002 /* SessionSnapshotPersistenceWriter.swift */,
 				B7758A040000000000000002 /* TerminationWatchdogAtomic.h */,
 				B7758A010000000000000002 /* TerminationWatchdog.swift */,
 				3865B0063865B0063865B006 /* AppDelegate+GlobalSearch.swift */,
-				A5F100000000000000000014 /* AppDelegate+FocusedNotificationSeam.swift */,
 				C3873002C3873002C3873002 /* GhosttyCrashBreadcrumb.swift */,
 				C3873004C3873004C3873004 /* GhosttyCrashReportMetadata.swift */,
 				C3677002000000000000002 /* CmuxSSHURLRequest.swift */,
@@ -5998,8 +5808,6 @@ D9E700000000000000000002 /* SessionSnapshotPersistenceWriter.swift */,
 				797800010000000000000002 /* AppDelegate+RemoteSessionPower.swift */,
 				797800020000000000000002 /* RemoteSessionPowerObserver.swift */,
 				C0DE74140000000000000002 /* AppDelegate+SavedLayoutMenu.swift */,
-				4EDE10010000000000000002 /* AppDelegate+NotificationDeliverySeams.swift */,
-				2907B0022907B0022907B002 /* AppDelegate+NotificationNavSeams.swift */,
 				A5F100000000000000000012 /* AppDelegate+NotificationOpen.swift */,
 				A5F100000000000000000004 /* AppDelegate+NotificationScroll.swift */,
 				6419A0026419A0026419A002 /* AppDelegate+ShortcutRoutingTesting.swift */,
@@ -6024,56 +5832,15 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				D1F0A00500000000000000E2 /* MacPresenceDecisionCache.swift */,
 				D1F0A00600000000000000F2 /* ScreenLockObserver.swift */,
 				B7F00001 /* NotificationSoundSettings.swift */,
-				B7F100020000000000000002 /* NotificationSoundPreparationPolicy.swift */,
-				B7F100030000000000000002 /* NotificationSoundResolutionSnapshot.swift */,
-				B7F00003 /* NotificationSoundSettings+OverrideResolution.swift */,
-				B7F100040000000000000002 /* NotificationSoundSettings+SourceMetadata.swift */,
-				B7F0000B /* NotificationSoundSettings+CustomSoundStaging.swift */,
-				B7F101020000000000000002 /* NotificationSoundConversionLimiter.swift */,
-				B7F101030000000000000002 /* NotificationSoundProcessRunning.swift */,
-				B7F101000000000000000002 /* NotificationSoundStager.swift */,
-				B7F100050000000000000002 /* NotificationSoundSourceMetadata.swift */,
-				B7F100060000000000000002 /* PreparedNotificationSound.swift */,
-				B7F100070000000000000002 /* ResolvedNotificationSoundPlaybackSelection.swift */,
-				B7F00005 /* NotificationMuteMenuOption.swift */,
-				B7F100080000000000000002 /* TerminalNotificationArrivalDisposition.swift */,
-				B7F00007 /* TerminalNotificationDeliveryDecision.swift */,
-				B7F00009 /* TerminalNotificationStore+Mute.swift */,
-				C0DEFEF00000000000000002 /* NotificationFeedHistoryInsertionChange.swift */,
-				C0DEFEF10000000000000002 /* NotificationFeedHistoryMutation.swift */,
-				C0DEFEF20000000000000002 /* NotificationFeedHistoryMutationResult.swift */,
-				C0DEFEF30000000000000002 /* NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift */,
-				C0DEFEF40000000000000002 /* NotificationFeedHistoryOversizedSnapshotMigrationError.swift */,
-				C0DEFEF50000000000000002 /* NotificationFeedHistoryOversizedSnapshotRecovery.swift */,
-				C0DEFEE30000000000000002 /* NotificationFeedHistoryPersistence.swift */,
-				C0DEFEE10000000000000002 /* NotificationFeedHistoryRecord.swift */,
-				C0DEFEF60000000000000002 /* NotificationFeedHistoryRetainedActiveNotificationHeap.swift */,
-				C0DEFEF70000000000000002 /* NotificationFeedHistorySnapshotHeader.swift */,
-				C0DEFEE20000000000000002 /* NotificationFeedHistorySnapshot.swift */,
-				C0DEFEE40000000000000002 /* NotificationFeedHistoryStore.swift */,
-				C0DEFEF80000000000000002 /* NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift */,
-				A5F10000000000000000000C /* TerminalNotification.swift */,
-				D79020000000000000000002 /* TerminalNotification+NavigationSnapshot.swift */,
-				A5C0B1E00000000000000002 /* TerminalNotification+Clipboard.swift */,
 				A5001092 /* TerminalNotificationStore.swift */,
-				90D990B0BBCB364F2953D267 /* TerminalNotificationStoreSettings.swift */,
-				468110000000000000000008 /* TerminalNotificationClickAction.swift */,
-				A5F10000000000000000000E /* TerminalNotificationStore+WorkspaceNotifications.swift */,
-				A5001099 /* TerminalNotificationScrollPosition.swift */,
-				7490D0107490D0107490D010 /* TerminalNotificationStore+MemoryPressure.swift */,
-				596100000000000000000004 /* NativeNotificationDeliveryHooks.swift */,
+				F7A100000000000000000001 /* NotificationModels.swift */,
+				F7A100000000000000000003 /* SidebarUnreadModel.swift */,
+				F7A100000000000000000005 /* NotificationDismissalModel.swift */,
 				A6A6A6A60000000000000002 /* TerminalTabAgentIcon.swift */,
-				D7AB00000000000000B040 /* SupersededPhoneDismissBuffer.swift */,
-				A5001097 /* TerminalNotificationPolicy.swift */,
 				F1A0C0DE0000000000000001 /* FindTextFieldSupport.swift */,
-				A5A5A502A1B2C3D4E5F60718 /* TerminalNotificationQueue.swift */,
 				8362A0020000000000000002 /* TerminalCallerTTYResolver.swift */,
 				8362A0040000000000000004 /* TerminalCallerTTYBinding.swift */,
 				F83620020000000000000002 /* TerminalTTYSessionIdentity.swift */,
-				7939000EAA11BB22CC33DD0E /* TerminalNotificationLiveRetargetDelivery.swift */,
-				468120000000000000000008 /* TerminalNotificationPolicyDeliveryIdentity.swift */,
-				79390014AA11BB22CC33DD14 /* TerminalNotificationPolicyInFlightStore.swift */,
-				468120000000000000000006 /* TerminalNotificationStore+HookResolution.swift */,
 				A5C41102A1B2C3D4E5F60718 /* TerminalNotificationCallerResolver.swift */,
 				A5001301 /* SurfaceSearchOverlay.swift */,
 				E62F3D413D19EEA3E96B1271 /* TerminalSearchNavigation.swift */,
@@ -6107,9 +5874,6 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				C71500010000000000000001 /* SessionContentWidthModifier.swift */,
 				C71500030000000000000001 /* SessionContentWidthPresentation.swift */,
 				C71500050000000000000001 /* TerminalPaneBackgroundView.swift */,
-				A11E00010000000000000004 /* NotificationDebugEmitter.swift */,
-				A11E00010000000000000005 /* NotificationDebugMenuButtons.swift */,
-				A11E00010000000000000006 /* NotificationDebugTarget.swift */,
 				A9F100000000000000000005 /* CmuxRuntimeDebugCapture.swift */,
 				A9F100000000000000000006 /* CmuxRuntimeDebugCaptureConfiguration.swift */,
 				A9F10000000000000000001A /* CmuxRuntimeDebugCaptureSender.swift */,
@@ -6197,7 +5961,6 @@ B37A00000000000000000006 /* MainWindowFocusTypes.swift */,
 				A5001222 /* WindowAccessor.swift */,
 				B7F100010000000000000002 /* HostSettingsActions+NotificationSounds.swift */,
 				CD0CFE6300000000CD0CFE63 /* HostSettingsActions.swift */,
-				B7F101010000000000000002 /* NotificationSoundAgentRegistryLoader.swift */,
 				A74770010000000000000006 /* SessionConfigFrameEntry.swift */,
 				A74770010000000000000008 /* SessionConfigFrameRing.swift */,
 				A74770010000000000000004 /* SessionDisplaySnapshot.swift */,
@@ -6356,7 +6119,6 @@ CFSR00000000000000000007 /* RemoteFileExplorerProvider.swift */,
 				CC0033E15A1B2C3D4E5F0004 /* TerminalController+CommentsCommands.swift */,
 				59065015952E1B5BE5E23519 /* TerminalIO */,
 				31B04B98376C9BA8B9E44DCB /* TerminalViewportUITestRecorder.swift */,
-				D0C2DEE58D119E3588D1DEBE /* TerminalNotificationOrigin.swift */,
 				719B6457B507938674F1E684 /* NSView+WindowPointHitTest.swift */,
 				6B6A1AD299FCFD50D958AE98 /* OwnWindowFrameCapture.swift */,
 				76A75B28CB3A1A80409F5CDC /* TerminalController+WindowScreenshotMethod.swift */,
@@ -6569,7 +6331,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 			isa = PBXGroup;
 			children = (
 				660F025AF2B25BE77BC48C6D /* MainWindowCloseConfirmationTests.swift */,
-				434B58A3AC2CF995D960D057 /* TerminalNotificationDeliveryDecisionTests.swift */,
 				A54730000000000000000001 /* AntigravityHookSessionSnapshotRestoreTests.swift */,
 				C11322A20000000000012885 /* TerminalScrollBarGutterStabilityTests.swift */,
 				A11CE0020000000000000001 /* AboutLicensesResourceTests.swift */,
@@ -6605,7 +6366,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C65930010000000000000001 /* CrashDiagnosticSessionPolicyTests.swift */,
 				C135190000000000000000B2 /* SidebarWorkspaceGroupConfigOpenerTests.swift */,
 				A11EAE000000000000000001 /* WorkspaceAppearanceConfigResolutionTests.swift */,
-				A11EAF000000000000000001 /* GhosttyNotificationDispatcherTests.swift */,
 				A59170000000000000000002 /* WindowAppearanceSnapshotPaneBackgroundTests.swift */,
 				F4200001A1B2C3D4E5F60718 /* WindowAppearanceSnapshotTests.swift */,
 					F4100001A1B2C3D4E5F60718 /* PortScannerTests.swift */,
@@ -6656,7 +6416,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				F5300003A1B2C3D4E5F60718 /* RovoDevTranscriptPreviewTests.swift */,
 				F6000001A1B2C3D4E5F60718 /* AppDelegateShortcutRoutingTests.swift */,
 				A9126001C5E7F90123456789 /* ReopenLastClosedTests.swift */,
-				F17A5F020000000000000002 /* FocusedPanelFlashShortcutTests.swift */,
 				F5588001A1B2C3D4E5F60718 /* AppDelegateOptionDigitShortcutRoutingTests.swift */,
 				F8808A000000000000000002 /* AppDelegateTerminalTypingShortcutFastPathTests.swift */,
 				6419B0026419B0026419B002 /* AppDelegateShortcutRoutingRepairProbe.swift */,
@@ -6733,7 +6492,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 					469200064692000146920002 /* VaultPaneDropTestSupport.swift */,
 					06880917B87678F2857EC8FB /* FileExplorerOpenedTabDragSourceTests.swift */,
 				EC010C02 /* TerminalUploadCommandTests.swift */,
-				EC7F0202 /* TerminalUploadFailureNotificationTests.swift */,
 				02FC74F2C27127CC565B3E8C /* TerminalAndGhosttyTests.swift */,
 				B88350000000000000000002 /* TerminalImageTransferConcurrencyTests.swift */,
 				B8835A000000000000000006 /* TerminalImageTransferConcurrencyTests+Timeouts.swift */,
@@ -6810,7 +6568,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C9A57506C9A57506C9A57506 /* SidebarWorkspaceScrollLayoutTests.swift */,
 				D41A7C02D41A7C02D41A7C02 /* SidebarLazyLayoutScaleTests.swift */,
 				6707F0186707F0186707F018 /* SidebarWorkspaceContextMenuWindowTargetsTests.swift */,
-				6707F0246707F0246707F024 /* SidebarWorkspaceNotificationIndexTests.swift */,
 				43BEE8C1CB174E3AB4F89EDE /* CoalesceLatestPublisherDemandTests.swift */,
 				A80070020000000000000001 /* SidebarPointerInteractionMonitorTests.swift */,
 				A80040120000000000000001 /* SidebarPointerInteractionScaleTests.swift */,
@@ -6831,7 +6588,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				E6C8026709414B6BB10A5492 /* DockShortcutRoutingTests+PaneResize.swift */,
 				1F567ED5887A4EA9AB100002 /* PaneResizeShortcutTests.swift */,
 				A17110000000000000000002 /* KeyboardShortcutSpaceKeyTests.swift */,
-				809100000000000000000002 /* HostSettingsShortcutNotificationTests.swift */,
 				1A1B2C3D4E5F607180000004 /* WorkspacePromptSubmitTests.swift */,
 				C46790000000000000000002 /* CLIForwardingLaunchArgumentTests.swift */,
 				F79000000000000000000002 /* HostSettingsActionsLocalTmuxTests.swift */,
@@ -6931,13 +6687,7 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				B37A0000000000000000000C /* FileExplorerStateModePersistenceTests.swift */,
 				BC39DE4B96D1931C52AF7D68 /* SidebarOrderingTests.swift */,
 				645645000000000000000001 /* NumberedShortcutSwapTests.swift */,
-					D2C075029771815DD5DA1332 /* NotificationAndMenuBarTests.swift */,
 					C0DE70520000000000000001 /* MenuBarProfilingLauncherTests.swift */,
-					596100000000000000000002 /* NativeNotificationFallbackCommandTests.swift */,
-				596100000000000000000006 /* TerminalNotificationStore+NativeNotificationDeliveryTesting.swift */,
-				D7AB00000000000000B020 /* NotificationDismissSyncTests.swift */,
-				4E5F60720000000000000002 /* NotificationSoundSettingsTests.swift */,
-				C0DE64160000000000000002 /* TabManagerNotificationFocusRegressionTests.swift */,
 				C0DE71510000000000000002 /* TabManagerBootstrapTests.swift */,
 				C06552030000000000000002 /* TabManagerTitleUpdateStalenessTests.swift */,
 				C06552020000000000000002 /* TabManagerTitleUpdateTests.swift */,
@@ -6983,7 +6733,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C0DE1274600000000000000A /* WorkspaceManualPullRequestTests.swift */,
 				5659A0045659A0045659A004 /* WorkspaceSidebarObservationTests.swift */,
 				14D09524E94048DBB6773437 /* WorkspaceSidebarProcessTitleObservationTests.swift */,
-				1D301919B10F22B8708E8883 /* WorkspaceManualUnreadTests.swift */,
 				EE0171AF1F49F7547191CEE5 /* SidebarWidthPolicyTests.swift */,
 				C9A57304C9A57304C9A57304 /* SidebarWorkspaceGroupHeaderMetricsTests.swift */,
 				C9A57306C9A57306C9A57306 /* SidebarWorkspaceReorderDropOverlayHitTestingTests.swift */,
@@ -6991,12 +6740,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 
 				C7A507000000000000000001 /* TaskManagerResourcesTests.swift */,
 				C7A507000000000000004530 /* TaskManagerViewSnapshotBoundaryTests.swift */,
-				C7A507000000000000005795 /* NotificationRowSnapshotBoundaryTests.swift */,
-				D79010000000000000000004 /* NotificationScrollRecordingSurfaceView.swift */,
-				C7A507000000000000005797 /* NotificationScrollRestoreLifecycleTests.swift */,
-				C79010000000000000000002 /* NotificationScrollRestoreRecoveryTests.swift */,
-				C79010000000000000000004 /* NotificationScrollRestoreRowSpaceTests.swift */,
-				C79010000000000000000006 /* NotificationScrollRestoreTestSupport.swift */,
 				D78976000000000000000002 /* GhosttyCurrentDirectoryActionDispatcherTests.swift */,
 				C7A509000000000000000001 /* CmuxTopSnapshotScopeTests.swift */,
 				C7A509000000000000000004 /* CmuxTopProcessSnapshotCaptureCoordinatorTests.swift */,
@@ -7035,13 +6778,7 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				E7E000000000000000000004 /* CmuxEventBusTests.swift */,
 				E7E000000000000000000010 /* CmuxEventLogWriterTests.swift */,
 				E7E000000000000000000012 /* CmuxEventLogWriteSpy.swift */,
-				A5A5A504A1B2C3D4E5F60718 /* TerminalNotificationQueueTests.swift */,
-				A5A5A508A1B2C3D4E5F60718 /* TerminalNotificationClearAllTests.swift */,
-				A5C0B1E00000000000000004 /* TerminalNotificationClipboardTests.swift */,
-				A5E380710000000000000002 /* TerminalNotificationOpenPanelFallbackTests.swift */,
 				A5E380700000000000000002 /* TerminalNotificationSocketActionTests.swift */,
-				A5A5A506A1B2C3D4E5F60718 /* TerminalNotificationDirectInteractionTests.swift */,
-				A5C41104A1B2C3D4E5F60718 /* TerminalNotificationCallerTests.swift */,
 				A5C41106A1B2C3D4E5F60718 /* TerminalControllingTTYWaiter.swift */,
 				11189011A1B2C3D4E5F60718 /* TerminalNotificationSocketAttributionTests.swift */,
 				8362B0020000000000000002 /* TerminalCallerTTYResolverTests.swift */,
@@ -7082,9 +6819,7 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				85A183D9426E08846D029219 /* CLISendQueuedOutputTests.swift */,
 				0673572C53588696D70F32A9 /* BackgroundPrimeStartableSurfaceTests.swift */,
 				C1A2B3C4D5E6F70800000002 /* CmuxConfigTests.swift */,
-				468100000000000000000002 /* CmuxNotificationHookCacheTests.swift */,
 				468160000000000000000002 /* KeyboardShortcutSettingsObserverTests.swift */,
-				468130000000000000000002 /* GhosttyDesktopNotificationIngressTests.swift */,
 				A10190000000000000000002 /* GhosttyTitleUpdateIngressTests.swift */,
 				468100000000000000000004 /* TypingHotPathRegressionTests.swift */,
 				C0DEF0A40000000000000002 /* CmuxConfigContextMenuTests.swift */,
@@ -7121,7 +6856,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				D745F48BE9C06D2ED4C2E3DC /* WorkspaceCreateIdempotencyIsolationTests.swift */,
 				521EAC2D4A600581B92BC865 /* SidebarAccessibilityTreeTests.swift */,
 				3FAE8A4DD3DEE6A1ECEFB1C6 /* SidebarAccessibilityTreeWalk.swift */,
-				F31EBB65E7FAFD31F21EAF0C /* TerminalNotificationDirectInteractionTests+Visibility.swift */,
 				798B8F6B55F54D0D9EC703C0 /* CmuxMainWindowKeyViewLoopTests.swift */,
 				3896DAA24580FF000AC894C8 /* CompositorBlurWindowLifetimeTests.swift */,
 				4C54C40C03FE5452E1D74B77 /* GhosttyCopyModeScrollbackTests.swift */,
@@ -7152,7 +6886,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				81B9355A408361D86E077820 /* TerminalDictationAccessibilityTests.swift */,
 				362F5BADDCB2DB6D502F8493 /* TerminalAccessibilityTextTests.swift */,
 				A29C9B70624D86CFFD27EFEE /* CmuxEventSequenceStoreTests.swift */,
-				5D45948E0E0E282796BE8936 /* NotificationSuppressWhenAppFocusedTests.swift */,
 				4772A4FA42EB29D54779B2F4 /* GhosttyConfigDiagnosticsNoticePlacementTests.swift */,
 				AE748DECE9679B649874A1FE /* WorkspaceActivityReorderControllerTests.swift */,
 				751E2E409D9D8EED12988A80 /* SplitSpaceTests.swift */,
@@ -7197,8 +6930,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				CB22E358DB4A0CDAE76D29C9 /* DividerTrackingEventProbe.swift */,
 				E5E915CF2237052FDE02EE05 /* WorkspaceTitleRecoveryTests.swift */,
 				91976133DC2141C541E5AABF /* GhosttyRightClickActionTests.swift */,
-				2E93DBA33C7287FE3D7FA1BB /* NotificationPopoverRowLayoutTests.swift */,
-				C0C7EE23B232921D28CA56FD /* NotificationsPopoverDrawnRowsTests.swift */,
 			);
 			name = cmuxTests;
 			path = "Tests/Unit";
@@ -7279,7 +7010,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C617000000000000000000A2 /* CmuxGit */,
 				C5B6A10000000000000000A2 /* CmuxSidebarGit */,
 				E3B7A30000000000000000B2 /* CmuxSidebar */,
-				E3B7A30000000000000000D2 /* CmuxNotifications */,
 				E3B7A30000000000000000F2 /* CmuxPanes */,
 				E3B7A3000000000000000102 /* CmuxWorkspaces */,
 				A500D013A1B2C3D4E5F60718 /* CMUXDebugLog */,
@@ -7449,7 +7179,6 @@ F2A8C8F36CBB9D59049A238F /* SidebarResizerAccessibilityModifier.swift */,
 				C617000000000000000000A1 /* XCLocalSwiftPackageReference "CmuxGit" */,
 				C5B6A10000000000000000A1 /* XCLocalSwiftPackageReference "CmuxSidebarGit" */,
 				E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */,
-				E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */,
 				E3B7A30000000000000000F1 /* XCLocalSwiftPackageReference "CmuxPanes" */,
 				E3B7A3000000000000000101 /* XCLocalSwiftPackageReference "CmuxWorkspaces" */,
 				C750100000000000000000A1 /* XCLocalSwiftPackageReference "CmuxControlSocket" */,
@@ -7746,7 +7475,6 @@ C54860050000000000000001 /* AppDelegate+CmuxNavigationDeepLinks.swift in Sources
 				DCDC3000000000000000E001 /* AppDelegate+DockShortcutRouting.swift in Sources */,
 				DCDC1000000000000000C000 /* AppDelegate+DockSurfaceMove.swift in Sources */,
 				E3309A01 /* AppDelegate+EqualizeSplitsShortcut.swift in Sources */,
-				A5F100000000000000000013 /* AppDelegate+FocusedNotificationSeam.swift in Sources */,
 				C4160A040000000000000001 /* AppDelegate+FocusHistoryContextMenu.swift in Sources */,
 				3865A0063865A0063865A006 /* AppDelegate+GlobalSearch.swift in Sources */,
 				B0A4409A67B09CB7C7F3EFCE /* AppDelegate+JumpToLastPrompt.swift in Sources */,
@@ -7759,8 +7487,6 @@ C54860050000000000000001 /* AppDelegate+CmuxNavigationDeepLinks.swift in Sources
 A5FB1301 /* AppDelegate+NewWorkspaceContextMenu.swift in Sources */,
 				C0DE77060000000000000001 /* AppDelegate+NewWorkspaceMenuRendering.swift in Sources */,
 				737100000000000000000003 /* AppDelegate+NonInteractiveWindowClose.swift in Sources */,
-				4EDE10010000000000000001 /* AppDelegate+NotificationDeliverySeams.swift in Sources */,
-				2907B0012907B0012907B001 /* AppDelegate+NotificationNavSeams.swift in Sources */,
 				A5F100000000000000000011 /* AppDelegate+NotificationOpen.swift in Sources */,
 				A5F100000000000000000003 /* AppDelegate+NotificationScroll.swift in Sources */,
 				1C94111DE31940F41FB6F5E8 /* AppDelegate+NotificationsPopoverDigits.swift in Sources */,
@@ -8263,48 +7989,13 @@ D1F0A00500000000000000E1 /* MacPresenceDecisionCache.swift in Sources */,
 				EB30348C60CC4F7CA12C0931 /* MobileRemoteControlPolicy.swift in Sources */,
 				AB57F0C27BECE8EDFC6B2B97 /* MobileTerminalByteTee.swift in Sources */,
 				238F7F4A1651DD3FFA9B3C1E /* ModeBarLabelEdgeFade.swift in Sources */,
-				596100000000000000000003 /* NativeNotificationDeliveryHooks.swift in Sources */,
 					A6AC72030000000000000001 /* NativeSpinner.swift in Sources */,
 				A1002000000000000000000F /* NativeTextSurfaceSelectionReader.swift in Sources */,
 C0DE77060000000000000003 /* NewWorkspaceMenuModel.swift in Sources */,
-				C06552010000000000000003 /* NotificationBurstCoalescer.swift in Sources */,
-				7490C00D7490C00D7490C00D /* NotificationCacheMemoryPressureResponder.swift in Sources */,
-				A11E00010000000000000001 /* NotificationDebugEmitter.swift in Sources */,
-				A11E00010000000000000002 /* NotificationDebugMenuButtons.swift in Sources */,
-				A11E00010000000000000003 /* NotificationDebugTarget.swift in Sources */,
-				C0DEFEF00000000000000001 /* NotificationFeedHistoryInsertionChange.swift in Sources */,
-				C0DEFEF10000000000000001 /* NotificationFeedHistoryMutation.swift in Sources */,
-				C0DEFEF20000000000000001 /* NotificationFeedHistoryMutationResult.swift in Sources */,
-				C0DEFEF30000000000000001 /* NotificationFeedHistoryOversizedCurrentSnapshotRecordScanner.swift in Sources */,
-				C0DEFEF40000000000000001 /* NotificationFeedHistoryOversizedSnapshotMigrationError.swift in Sources */,
-				C0DEFEF50000000000000001 /* NotificationFeedHistoryOversizedSnapshotRecovery.swift in Sources */,
-				C0DEFEE30000000000000001 /* NotificationFeedHistoryPersistence.swift in Sources */,
-				C0DEFEE10000000000000001 /* NotificationFeedHistoryRecord.swift in Sources */,
-				C0DEFEF60000000000000001 /* NotificationFeedHistoryRetainedActiveNotificationHeap.swift in Sources */,
-				C0DEFEE20000000000000001 /* NotificationFeedHistorySnapshot.swift in Sources */,
-				C0DEFEF70000000000000001 /* NotificationFeedHistorySnapshotHeader.swift in Sources */,
-				C0DEFEE40000000000000001 /* NotificationFeedHistoryStore.swift in Sources */,
-				C0DEFEF80000000000000001 /* NotificationFeedHistoryTopLevelSnapshotHeaderScanner.swift in Sources */,
-				B7F00006 /* NotificationMuteMenuOption.swift in Sources */,
 				D7769000000000000000000B /* NotificationPopoverHoverTrackingRepresentable.swift in Sources */,
 				D7769000000000000000000D /* NotificationPopoverHoverTrackingView.swift in Sources */,
 				D77690000000000000000003 /* NotificationPopoverRow.swift in Sources */,
-				D78970000000000000000005 /* NotificationReplayRestoreContext.swift in Sources */,
-				D78970000000000000000007 /* NotificationScrollReplayPhase.swift in Sources */,
-				D78970000000000000000009 /* NotificationScrollRequestPhase.swift in Sources */,
-				D78970000000000000000003 /* NotificationScrollRestoreGeometry.swift in Sources */,
-				D78970000000000000000001 /* NotificationScrollRestoreState.swift in Sources */,
-				B7F101010000000000000001 /* NotificationSoundAgentRegistryLoader.swift in Sources */,
-				B7F101020000000000000001 /* NotificationSoundConversionLimiter.swift in Sources */,
-				B7F100020000000000000001 /* NotificationSoundPreparationPolicy.swift in Sources */,
-				B7F101030000000000000001 /* NotificationSoundProcessRunning.swift in Sources */,
-				B7F100030000000000000001 /* NotificationSoundResolutionSnapshot.swift in Sources */,
-				B7F0000C /* NotificationSoundSettings+CustomSoundStaging.swift in Sources */,
-				B7F00004 /* NotificationSoundSettings+OverrideResolution.swift in Sources */,
-				B7F100040000000000000001 /* NotificationSoundSettings+SourceMetadata.swift in Sources */,
 				B7F00002 /* NotificationSoundSettings.swift in Sources */,
-				B7F100050000000000000001 /* NotificationSoundSourceMetadata.swift in Sources */,
-				B7F101000000000000000001 /* NotificationSoundStager.swift in Sources */,
 				A5001094 /* NotificationsPage.swift in Sources */,
 				733B576F46794C01A2195B9A /* NotificationsPanel.swift in Sources */,
 				D7769000000000000000000F /* NotificationsPopoverMetrics.swift in Sources */,
@@ -8363,7 +8054,6 @@ B79500210000000000000001 /* PIDPresence.swift in Sources */,
 				B79500080000000000000001 /* PortScanPublicationBuffer.swift in Sources */,
 				B79500060000000000000001 /* PortScanPublicationState.swift in Sources */,
 				9262420B51295D47DC7065BD /* PortTerminalDeviceLookup.swift in Sources */,
-				B7F100060000000000000001 /* PreparedNotificationSound.swift in Sources */,
 				BA49793C0FF869905F27D2BB /* ProcessDetectedTerminalBinding.swift in Sources */,
 D75280010000000000000001 /* ProfilingSignposts.swift in Sources */,
 				C986A0050000000000000001 /* ProvisionalDragWriterOwnership.swift in Sources */,
@@ -8399,7 +8089,6 @@ D75280010000000000000001 /* ProfilingSignposts.swift in Sources */,
 				D36A00060000000000000001 /* RendererRealizationPlanner.swift in Sources */,
 				D36A00070000000000000001 /* RendererRealizationReclaimTrigger.swift in Sources */,
 				D36A00080000000000000001 /* RendererRealizationSurface.swift in Sources */,
-				B7F100070000000000000001 /* ResolvedNotificationSoundPlaybackSelection.swift in Sources */,
 				B7F9A600B7F9A600B7F9A600 /* RightSidebarChromeGeometryReporting.swift in Sources */,
 				B7F9A604B7F9A604B7F9A604 /* RightSidebarChromeStyle.swift in Sources */,
 				B37A00000000000000000003 /* RightSidebarMode+Availability.swift in Sources */,
@@ -8620,7 +8309,6 @@ D75280020000000000000001 /* SidebarProfilingSignposts.swift in Sources */,
 				09B5D95DE8C1796FB78D430D /* SSHHostPickerWindowController.swift in Sources */,
 					E30780000000000000000012 /* SSHPTYAttachStartupCommandBuilder.swift in Sources */,
 				D35B71010000000000000001 /* StartupBreadcrumbLog.swift in Sources */,
-				D7AB00000000000000B041 /* SupersededPhoneDismissBuffer.swift in Sources */,
 				FB3A15A096C8270E929D34B6 /* SurfaceCatalog+AgentIcons.swift in Sources */,
 				CFSF00000000000000000013 /* SurfaceCatalog+ChangeNotifications.swift in Sources */,
 DD3A13AD76F5196C5FC8C52A /* SurfaceCatalog+Groups.swift in Sources */,
@@ -8806,28 +8494,11 @@ D7AB00000000000000000013 /* TabManager+DetachedWorkspace.swift in Sources */,
 				859110000000000000000005 /* TerminalLinkOpenContainer.swift in Sources */,
 				859110000000000000000007 /* TerminalLinkOpenCoordinator.swift in Sources */,
 				859110000000000000000009 /* TerminalLinkOpenRequest.swift in Sources */,
-				A5C0B1E00000000000000001 /* TerminalNotification+Clipboard.swift in Sources */,
-				D79020000000000000000001 /* TerminalNotification+NavigationSnapshot.swift in Sources */,
-				A5F10000000000000000000B /* TerminalNotification.swift in Sources */,
-				B7F100080000000000000001 /* TerminalNotificationArrivalDisposition.swift in Sources */,
 				A5C41101A1B2C3D4E5F60718 /* TerminalNotificationCallerResolver.swift in Sources */,
-				468110000000000000000007 /* TerminalNotificationClickAction.swift in Sources */,
-				B7F00008 /* TerminalNotificationDeliveryDecision.swift in Sources */,
-				7939000DAA11BB22CC33DD0D /* TerminalNotificationLiveRetargetDelivery.swift in Sources */,
-				8572253DB8A7D5D94709084E /* TerminalNotificationOrigin.swift in Sources */,
-				A5001096 /* TerminalNotificationPolicy.swift in Sources */,
-				AD3485A5EE95A94C7580A3ED /* TerminalNotificationPolicyAgentContext.swift in Sources */,
-				468120000000000000000007 /* TerminalNotificationPolicyDeliveryIdentity.swift in Sources */,
-79390013AA11BB22CC33DD13 /* TerminalNotificationPolicyInFlightStore.swift in Sources */,
-				A5A5A501A1B2C3D4E5F60718 /* TerminalNotificationQueue.swift in Sources */,
-				A5001098 /* TerminalNotificationScrollPosition.swift in Sources */,
-9F5E3982C7D6FF23B855E6A9 /* TerminalNotificationStore+FocusState.swift in Sources */,
-				468120000000000000000005 /* TerminalNotificationStore+HookResolution.swift in Sources */,
-				7490C0107490C0107490C010 /* TerminalNotificationStore+MemoryPressure.swift in Sources */,
-				B7F0000A /* TerminalNotificationStore+Mute.swift in Sources */,
-				A5F10000000000000000000D /* TerminalNotificationStore+WorkspaceNotifications.swift in Sources */,
 				A5001095 /* TerminalNotificationStore.swift in Sources */,
-				FF476B958A52306DA7251184 /* TerminalNotificationStoreSettings.swift in Sources */,
+				F7A100000000000000000002 /* NotificationModels.swift in Sources */,
+				F7A100000000000000000004 /* SidebarUnreadModel.swift in Sources */,
+				F7A100000000000000000006 /* NotificationDismissalModel.swift in Sources */,
 				0A110711000000000000001C /* TerminalOutputTeeCallback.swift in Sources */,
 				0A110711000000000000001E /* TerminalOutputTeeContext.swift in Sources */,
 				C71500060000000000000001 /* TerminalPaneBackgroundView.swift in Sources */,
@@ -9441,7 +9112,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 					D36090020000000000000005 /* CmuxMainWindowFullScreenCapabilityTests.swift in Sources */,
 				7EB4C5BC5C8431C1908D8659 /* CmuxMainWindowKeyViewLoopTests.swift in Sources */,
 					C54860030000000000000001 /* CmuxNavigationTargetResolverTests.swift in Sources */,
-				468100000000000000000001 /* CmuxNotificationHookCacheTests.swift in Sources */,
 				C85390050000000000000001 /* CMUXOpenCommandLocationTests.swift in Sources */,
 				C0DE31390000000000000101 /* CMUXOpenCommandTests.swift in Sources */,
 				CF6237863B42421E82388C27 /* CmuxPopoverGroupTests.swift in Sources */,
@@ -9528,7 +9198,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				FE002103 /* FileSearchRipgrepParserTests.swift in Sources */,
 				C35610000000000000000001 /* FinderFileDropRegressionTests.swift in Sources */,
 				C0F15A000000000000000001 /* FishShellIntegrationTests.swift in Sources */,
-				F17A5F010000000000000001 /* FocusedPanelFlashShortcutTests.swift in Sources */,
 				FE00AA20C1B2C3D4E5F60718 /* FocusHistoryBracketShortcutRoutingTests.swift in Sources */,
 				C0DE86540000000000000002 /* FocusHistoryScopeTests.swift in Sources */,
 				C0DEFB300000000000000001 /* FocusSurfaceBroadcasterTests.swift in Sources */,
@@ -9545,7 +9214,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				F1099CDBBE8F317C59CA36C4 /* GhosttyCopyModeScrollbackTests.swift in Sources */,
 				D78976000000000000000001 /* GhosttyCurrentDirectoryActionDispatcherTests.swift in Sources */,
 				D5935001A1B2C3D4E5F60718 /* GhosttyDECCKMArrowKeyTests.swift in Sources */,
-				468130000000000000000001 /* GhosttyDesktopNotificationIngressTests.swift in Sources */,
 				1D786365381D3942FFA3EA94 /* GhosttyDialogThemeTests.swift in Sources */,
 				604100010000000000000001 /* GhosttyDrawableSizeRetryTests.swift in Sources */,
 				F9000000A1B2C3D4E5F60718 /* GhosttyEnsureFocusWindowActivationTests.swift in Sources */,
@@ -9554,7 +9222,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				2B5C4963D39B053DAD57D82E /* GhosttyMinimumContrastLayerBackgroundTests.swift in Sources */,
 				F0A110030000000000000001 /* GhosttyMouseSessionLedgerTests.swift in Sources */,
 				2070CCCF882C91E496C1FBC6 /* GhosttyNamedCtrlLetterTests.swift in Sources */,
-				A11EAF000000000000000000 /* GhosttyNotificationDispatcherTests.swift in Sources */,
 				C0DE12220000000000000001 /* GhosttyNumericLocaleTests.swift in Sources */,
 				BDFCA25C0CE77A299C915E26 /* GhosttyOptionAsAltModsTests.swift in Sources */,
 				3069F1D10000000000000003 /* GhosttyPasteboardFidelityTests.swift in Sources */,
@@ -9586,7 +9253,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				4931A11B0000000000000002 /* HiddenRightSidebarContentMountingTests.swift in Sources */,
 				A10348030000000000000001 /* HistoryMenuCoordinatorTests.swift in Sources */,
 				F79000000000000000000001 /* HostSettingsActionsLocalTmuxTests.swift in Sources */,
-				809100000000000000000001 /* HostSettingsShortcutNotificationTests.swift in Sources */,
 				F1C1AA21B7E84D10A1C10001 /* InactivePaneFirstClickFocusTests.swift in Sources */,
 				C0DE71450000000000000003 /* InMemoryWorkspaceCreateIdempotencyStore.swift in Sources */,
 				875900000000000000000001 /* Issue8759FreezeRegressionTests.swift in Sources */,
@@ -9625,20 +9291,7 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 					C0DE70520000000000000002 /* MenuBarProfilingLauncherTests.swift in Sources */,
 				13AB1A2E5DA6AD02DCAE971D /* MockBridgeInputCapture.swift in Sources */,
 				E05E36509344691CA085F0CC /* NarrowWindowSidePanelFitTests.swift in Sources */,
-				596100000000000000000001 /* NativeNotificationFallbackCommandTests.swift in Sources */,
 				A5FB1400 /* NewWorkspaceMenuModelTests.swift in Sources */,
-				734F49D37E543DD01C2F4FEF /* NotificationAndMenuBarTests.swift in Sources */,
-				D7AB00000000000000B021 /* NotificationDismissSyncTests.swift in Sources */,
-				922B7EE80D3411E502366C28 /* NotificationPopoverRowLayoutTests.swift in Sources */,
-				C7A507000000000000005794 /* NotificationRowSnapshotBoundaryTests.swift in Sources */,
-				D79010000000000000000003 /* NotificationScrollRecordingSurfaceView.swift in Sources */,
-				C7A507000000000000005796 /* NotificationScrollRestoreLifecycleTests.swift in Sources */,
-				C79010000000000000000001 /* NotificationScrollRestoreRecoveryTests.swift in Sources */,
-				C79010000000000000000003 /* NotificationScrollRestoreRowSpaceTests.swift in Sources */,
-				C79010000000000000000005 /* NotificationScrollRestoreTestSupport.swift in Sources */,
-				4E5F60720000000000000001 /* NotificationSoundSettingsTests.swift in Sources */,
-				3D755E837D4C1800D86B13AF /* NotificationsPopoverDrawnRowsTests.swift in Sources */,
-				2C9949001245BCD676E5ACA6 /* NotificationSuppressWhenAppFocusedTests.swift in Sources */,
 				645645000000000000000002 /* NumberedShortcutSwapTests.swift in Sources */,
 				0A0F00550000000000000001 /* OmpSupportTests.swift in Sources */,
 				649063F6165DE5FAEA9BB93A /* PaneDropTargetIdentityTests.swift in Sources */,
@@ -9754,7 +9407,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				B8624C050000000000000005 /* SidebarWorkspaceDropTargetSuspensionTests.swift in Sources */,
 				C135190000000000000000B1 /* SidebarWorkspaceGroupConfigOpenerTests.swift in Sources */,
 				C9A57303C9A57303C9A57303 /* SidebarWorkspaceGroupHeaderMetricsTests.swift in Sources */,
-				6707F0236707F0236707F023 /* SidebarWorkspaceNotificationIndexTests.swift in Sources */,
 				C9A57305C9A57305C9A57305 /* SidebarWorkspaceReorderDropOverlayHitTestingTests.swift in Sources */,
 				B8624C9A000000000000009A /* SidebarWorkspaceRowHeightCacheRegressionTests.swift in Sources */,
 				B8624C990000000000000099 /* SidebarWorkspaceRowHeightInvariantTests.swift in Sources */,
@@ -9809,7 +9461,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				FBE660ABA1854983B84368C6 /* SystemWideHotkeyShortcutPolicyTests.swift in Sources */,
 				F8120F5386FBE726864D340B /* TabManagerBackgroundWorkspaceMountBoundTests.swift in Sources */,
 				C0DE71510000000000000001 /* TabManagerBootstrapTests.swift in Sources */,
-				C0DE64160000000000000001 /* TabManagerNotificationFocusRegressionTests.swift in Sources */,
 				2BB56A710BB1FC50367E5BCF /* TabManagerSessionSnapshotTests.swift in Sources */,
 				C06552030000000000000001 /* TabManagerTitleUpdateStalenessTests.swift in Sources */,
 				C06552020000000000000001 /* TabManagerTitleUpdateTests.swift in Sources */,
@@ -9836,17 +9487,8 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				C85390030000000000000001 /* TerminalLinkLocationAndDockTests.swift in Sources */,
 				859100000000000000000001 /* TerminalLinkOpenCoordinatorTests.swift in Sources */,
 				C0DE1A6E0000000000000001 /* TerminalLocalImageTransferFileLifetimeTests.swift in Sources */,
-				A5C41103A1B2C3D4E5F60718 /* TerminalNotificationCallerTests.swift in Sources */,
-				A5A5A507A1B2C3D4E5F60718 /* TerminalNotificationClearAllTests.swift in Sources */,
-				A5C0B1E00000000000000003 /* TerminalNotificationClipboardTests.swift in Sources */,
-				48281F9D00BDE0C6E70192B9 /* TerminalNotificationDeliveryDecisionTests.swift in Sources */,
-				78F5315DE5C21218B5F9109F /* TerminalNotificationDirectInteractionTests+Visibility.swift in Sources */,
-				A5A5A505A1B2C3D4E5F60718 /* TerminalNotificationDirectInteractionTests.swift in Sources */,
-				A5E380710000000000000001 /* TerminalNotificationOpenPanelFallbackTests.swift in Sources */,
-				A5A5A503A1B2C3D4E5F60718 /* TerminalNotificationQueueTests.swift in Sources */,
 				A5E380700000000000000001 /* TerminalNotificationSocketActionTests.swift in Sources */,
 				11189010A1B2C3D4E5F60718 /* TerminalNotificationSocketAttributionTests.swift in Sources */,
-				596100000000000000000007 /* TerminalNotificationStore+NativeNotificationDeliveryTesting.swift in Sources */,
 				DC6551E55271455111C0A3DF /* TerminalOutputTeeContextTests.swift in Sources */,
 				4E96608F6F558E792BE96C3B /* TerminalPasteFailureNoticeTests.swift in Sources */,
 				B12715000000000000000001 /* TerminalPastePreparationReapingTests.swift in Sources */,
@@ -9869,7 +9511,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				A91C0D0F0000000000000002 /* TerminalTabIconRegressionTests.swift in Sources */,
 				7BD009EEE5F7443C8EAFDEA6 /* TerminalTTYSessionIdentityTests.swift in Sources */,
 				EC010C01 /* TerminalUploadCommandTests.swift in Sources */,
-				EC7F0201 /* TerminalUploadFailureNotificationTests.swift in Sources */,
 				B5EE1F85425A4223B017226C /* TerminalWindowPortalEngineDivergenceTests.swift in Sources */,
 				B4407AD8269F4A63A425406B /* TerminalWindowPortalExternalGeometrySyncTests.swift in Sources */,
 				AA11BB22CC33DD44EE55F002 /* TerminalWindowPortalLayoutPassRefreshTests.swift in Sources */,
@@ -9941,7 +9582,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 				C9A57001C9A57001C9A57001 /* WorkspaceGroupTests.swift in Sources */,
 				D92310040000000000000001 /* WorkspaceHandoffRetirementGateTests.swift in Sources */,
 				C0DE12746000000000000009 /* WorkspaceManualPullRequestTests.swift in Sources */,
-				0F2C25F9170130F8DC09DD1B /* WorkspaceManualUnreadTests.swift in Sources */,
 				D305133E351288EA04E14A27 /* WorkspaceMergeDropTests.swift in Sources */,
 				20576B3B8ECAA81D585E1108 /* WorkspaceMergeIntoMenuTests.swift in Sources */,
 				98303425ACB3352DC719B54C /* WorkspaceProgramStatusTests.swift in Sources */,
@@ -10468,10 +10108,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/macOS/CmuxSidebar;
 		};
-		E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */ = {
-			isa = XCLocalSwiftPackageReference;
-			relativePath = Packages/macOS/CmuxNotifications;
-		};
 		E3B7A30000000000000000F1 /* XCLocalSwiftPackageReference "CmuxPanes" */ = {
 			isa = XCLocalSwiftPackageReference;
 			relativePath = Packages/macOS/CmuxPanes;
@@ -10615,11 +10251,6 @@ F0316A711615C3D2D3008A82 /* CMUXCLI+WindowDispatch.swift in Sources */,
 			isa = XCSwiftPackageProductDependency;
 			package = E3B7A30000000000000000B1 /* XCLocalSwiftPackageReference "CmuxSidebar" */;
 			productName = CmuxSidebar;
-		};
-		E3B7A30000000000000000D2 /* CmuxNotifications */ = {
-			isa = XCSwiftPackageProductDependency;
-			package = E3B7A30000000000000000D1 /* XCLocalSwiftPackageReference "CmuxNotifications" */;
-			productName = CmuxNotifications;
 		};
 		E3B7A30000000000000000F2 /* CmuxPanes */ = {
 			isa = XCSwiftPackageProductDependency;

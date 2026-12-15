@@ -2,7 +2,6 @@ import AppKit
 import Bonsplit
 import Combine
 import CmuxFoundation
-import CmuxNotifications
 import CmuxSettings
 import CmuxSettingsUI
 import CmuxTestSupport

@@ -6,7 +6,6 @@ import CmuxPanes
 import CmuxControlSocket
 import CmuxSurfaceCatalogModel
 import CmuxWindowing
-import CmuxNotifications
 import CmuxTerminalCore
 import CmuxTerminal
 import CmuxSettings
@@ -678,134 +677,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
 #else
     private(set) var pullRequestProbeService = PullRequestProbeService()
 #endif
-
-    /// Notification jump/open navigation, extracted into `CmuxNotifications`. `AppDelegate` is the
-    /// composition root: it conforms to every seam (see `AppDelegate+NotificationNavSeams.swift`)
-    /// and injects itself. Built lazily because the seams read late-bound state (`notificationStore`,
-    /// `mainWindowContexts`) that is `nil` until startup wiring completes; the seam contracts already
-    /// degrade to empty/no-op when that state is absent. Performs notification click actions
-    /// (currently reveal-in-Finder). The path-resolution logic lives in the package; `AppDelegate`
-    /// only supplies the `NSWorkspace`/`FileManager` side effect through `FinderRevealing`. The single
-    /// instance is shared by both the navigation coordinator and the `UNUserNotificationCenter`
-    /// delivery coordinator. Weak-owner adapter that satisfies every notification-nav seam by
-    /// forwarding to `AppDelegate` helpers. The coordinator and click performer strong-ref this
-    /// adapter; the adapter weak-refs `AppDelegate`, so there is no `AppDelegate → coordinator →
-    /// AppDelegate` retain cycle (which would pin the app-host test instance). See `AppDelegate+NotificationNavSeams.swift`.
-    lazy var notificationNavSeams = NotificationNavSeamAdapter(owner: self)
-    lazy var notificationClickPerformer = NotificationClickPerformer(finder: notificationNavSeams)
-    lazy var notificationNavigation: NotificationNavigationCoordinator =
-        NotificationNavigationCoordinator(
-            store: notificationNavSeams,
-            windows: notificationNavSeams,
-            unreadTargeting: notificationNavSeams,
-            openRouting: notificationNavSeams,
-            clickRouting: notificationClickPerformer,
-            focusedResolving: notificationNavSeams,
-            // Route the focused-mark jump through `AppDelegate.jumpToLatestUnread`
-            // so its `#if DEBUG` `jumpUnreadInvoked` recorder and nil-store guard
-            // still fire exactly as before; map the resolved notification back to
-            // its id for the package boundary.
-            focusedJump: {
-                [unowned self] excludedNotificationId, excludedWorkspaceId, excludedWindowDockTarget in
-                self.jumpToLatestUnread(
-                    excludingNotificationId: excludedNotificationId,
-                    excludingWorkspaceId: excludedWorkspaceId,
-                    excludingWindowDockTarget: excludedWindowDockTarget
-                )?.id
-            }
-        )
-    /// OS notification delivery/response coordination, extracted into
-    /// `CmuxNotifications`. The app target injects the concrete
-    /// `UNUserNotificationCenter`, terminal identifiers from
-    /// `TerminalNotificationStore`, localized action titles, and the weak-owner
-    /// Feed/app activation seam.
-    lazy var notificationDeliverySeams = NotificationDeliverySeamAdapter(owner: self)
-    lazy var notificationDelivery = NotificationDeliveryCoordinator(
-        center: TerminalNotificationStore.shared.userNotificationCenter,
-        terminalNavigation: notificationNavigation,
-        terminalReplying: notificationDeliverySeams,
-        feedReplying: notificationDeliverySeams,
-        applicationActivation: notificationDeliverySeams,
-        terminalIdentifiers: TerminalNotificationDeliveryIdentifiers(
-            categoryIdentifier: TerminalNotificationStore.categoryIdentifier,
-            textReplyCategoryIdentifier: TerminalNotificationStore.textReplyCategoryIdentifier,
-            showActionIdentifier: TerminalNotificationStore.actionShowIdentifier,
-            replyActionIdentifier: TerminalNotificationStore.actionReplyIdentifier,
-            retargetsToLiveSurfaceOwnerUserInfoKey: TerminalNotificationStore.retargetsToLiveSurfaceOwnerUserInfoKey
-        ),
-        actionTitles: notificationDeliveryActionTitles
-    )
-    private var notificationDeliveryActionTitles: NotificationDeliveryActionTitles {
-        NotificationDeliveryActionTitles(
-            show: String(
-                localized: "terminal.notification.action.show",
-                defaultValue: "Show"
-            ),
-            reply: String(
-                localized: "terminal.notification.action.reply",
-                defaultValue: "Reply"
-            ),
-            replySend: String(
-                localized: "terminal.notification.action.replySend",
-                defaultValue: "Send"
-            ),
-            replyPlaceholder: String(
-                localized: "terminal.notification.action.replyPlaceholder",
-                defaultValue: "Message the agent…"
-            ),
-            feedPermissionAllowOnce: String(
-                localized: "feed.notification.permission.allowOnce",
-                defaultValue: "Allow Once"
-            ),
-            feedPermissionAlways: String(
-                localized: "feed.notification.permission.always",
-                defaultValue: "Always"
-            ),
-            feedPermissionAll: String(
-                localized: "feed.notification.permission.all",
-                defaultValue: "All tools"
-            ),
-            feedPermissionDeny: String(
-                localized: "feed.notification.permission.deny",
-                defaultValue: "Deny"
-            ),
-            feedExitPlanUltraplan: String(
-                localized: "feed.notification.exitPlan.ultraplan",
-                defaultValue: "Ultraplan"
-            ),
-            feedExitPlanManual: String(
-                localized: "feed.notification.exitPlan.manual",
-                defaultValue: "Manual"
-            ),
-            feedExitPlanAutoAccept: String(
-                localized: "feed.notification.exitPlan.autoAccept",
-                defaultValue: "Auto"
-            ),
-            feedExitPlanRevise: String(
-                localized: "feed.notification.exitPlan.revise",
-                defaultValue: "Revise…"
-            ),
-            feedQuestionReply: String(
-                localized: "feed.notification.question.reply",
-                defaultValue: "Reply"
-            ),
-            feedQuestionOther: String(
-                localized: "feed.notification.question.other",
-                defaultValue: "Other…"
-            )
-        )
-    }
-    // The open-routing trio (`openNotification` / `openNotificationInContext` /
-    // `openNotificationFallback`) intentionally stays in `AppDelegate`, reached through the
-    // open-routing seam (`openRouted` / `openInWindow` / `openInActiveWindowFallback`). Those three
-    // methods weave ~15 branch-specific `#if DEBUG` jump-unread UI-test recorder payloads through
-    // their control flow (per early-return and per success path); re-homing them as injected
-    // closures could not preserve byte-identical payloads/ordering without risking a changed or
-    // duplicated payload that the jump-unread XCUITest asserts on, so they are left app-side per
-    // the wave brief's escape hatch. The coordinator's `onDidFocusForJumpUnread` hook is therefore
-    // left unwired (wiring it would double-record). The recorder-FREE members of the open/click
-    // cluster did move into the package this wave: the reveal-in-Finder side effect now lives in `NotificationClickPerformer` (behind `FinderRevealing`), and the entire focused-mark state
-    // machine lives in `FocusedNotificationMarker` (behind `FocusedNotificationResolving`).
     var settingsRuntime: SettingsRuntime?
     weak var fileExplorerState: FileExplorerState?
     weak var fullscreenControlsViewModel: TitlebarControlsViewModel?
@@ -2142,6 +2013,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         pullRequestProbeService = tabManager.pullRequestProbeService
         self.settingsRuntime = settingsRuntime
         self.notificationStore = notificationStore
+        notificationStore.isTargetFocused = { [weak self] tabId, surfaceId in
+            self?.isNotificationTargetCurrentlyFocused(tabId: tabId, surfaceId: surfaceId) ?? false
+        }
+        notificationStore.onWorkspaceNotificationActivity = { [weak self] tabId in
+            guard let self,
+                  UserDefaultsSettingsClient(defaults: .standard).value(for: SettingCatalog().app.reorderOnNotification) != .off,
+                  let manager = self.tabManagerFor(tabId: tabId) else { return }
+            manager.moveTabToTop(tabId)
+        }
         self.sidebarState = sidebarState
         caffeineController.onStateChange = { [weak self] _ in
             self?.menuBarExtraController?.refreshForDebugControls()
@@ -11863,11 +11743,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     /// Forwards to `notificationNavigation` (the extracted
-    /// `NotificationNavigationCoordinator`). The nil-store guard and the
-    /// `#if DEBUG` UI-test recorder stay here because they read app-target state
-    /// (`notificationStore`, the env-gated test sink). The coordinator returns
-    /// the opened notification's id, which we re-resolve to the current store
-    /// snapshot exactly as the legacy body did.
     @discardableResult
     func jumpToLatestUnread(
         excludingNotificationId excludedNotificationId: UUID? = nil,
@@ -11875,49 +11750,71 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         excludingWindowDockTarget excludedWindowDockTarget: WindowDockUnreadTarget? = nil
     ) -> TerminalNotification? {
         guard let notificationStore else { return nil }
-#if DEBUG
-        if ProcessInfo.processInfo.environment["CMUX_UI_TEST_JUMP_UNREAD_SETUP"] == "1" {
-            writeJumpUnreadTestData([
-                "jumpUnreadInvoked": "1",
-                "jumpUnreadNotificationCount": String(notificationStore.notifications.count),
-            ])
+        if let notification = notificationStore.notifications.first(where: {
+            !$0.isRead
+                && $0.id != excludedNotificationId
+                && $0.tabId != excludedWorkspaceId
+        }) {
+            _ = openTerminalNotification(notification)
+            return notification
         }
-#endif
-        guard let openedId = notificationNavigation.jumpToLatestUnread(
-            excludingNotificationId: excludedNotificationId,
-            excludingWorkspaceId: excludedWorkspaceId,
-            excludingWindowDockTarget: excludedWindowDockTarget
-        ) else {
-            return nil
+        for target in notificationStore.windowDockUnreadTargets where target != excludedWindowDockTarget {
+            if openNotification(tabId: target.windowId, surfaceId: target.surfaceId, notificationId: nil) {
+                return nil
+            }
         }
-        return notificationStore.notifications.first(where: { $0.id == openedId })
+        for workspaceId in notificationStore.workspaceUnreadIndicatorIds where workspaceId != excludedWorkspaceId {
+            if openNotification(tabId: workspaceId, surfaceId: nil, notificationId: nil) {
+                return nil
+            }
+        }
+        return nil
     }
 
-    /// Forwards to `notificationNavigation` (the extracted
-    /// `NotificationNavigationCoordinator` and its `FocusedNotificationMarker`).
-    /// The state machine and its workspace/store predicates now live in
-    /// `CmuxNotifications`, reached through the `FocusedNotificationResolving`
-    /// seam (see `AppDelegate+NotificationNavSeams.swift`). `preferredWindow` is
-    /// passed through as the opaque resolver token.
     @discardableResult
     func toggleFocusedNotificationUnread(
         preferredWindow: NSWindow? = nil
     ) -> Bool {
-        notificationNavigation.toggleFocusedNotificationUnread(preferredWindowToken: preferredWindow)
+        guard let notificationStore,
+              let manager = preferredWindow.flatMap({ contextForMainWindow($0)?.tabManager }) ?? tabManager,
+              let workspaceId = manager.selectedTabId else {
+            return false
+        }
+        if notificationStore.workspaceIsUnread(forTabId: workspaceId) {
+            notificationStore.markRead(forTabId: workspaceId)
+        } else {
+            notificationStore.markUnread(forTabId: workspaceId)
+        }
+        return true
     }
 
-    /// Forwards to `notificationNavigation`. The marker returns the opened
-    /// notification id, which we re-resolve to the current store snapshot
-    /// exactly as the legacy body did via `jumpToLatestUnread`.
     @discardableResult
     func markFocusedNotificationAsOldestUnreadAndJumpToNextLatestUnread(
         preferredWindow: NSWindow? = nil
     ) -> TerminalNotification? {
-        guard let openedId = notificationNavigation
-            .markFocusedNotificationAsOldestUnreadAndJumpToNextLatestUnread(preferredWindowToken: preferredWindow) else {
+        guard let notificationStore,
+              let manager = preferredWindow.flatMap({ contextForMainWindow($0)?.tabManager }) ?? tabManager,
+              let workspaceId = manager.selectedTabId else {
             return nil
         }
-        return notificationStore?.notifications.first(where: { $0.id == openedId })
+        notificationStore.markUnread(forTabId: workspaceId)
+        return jumpToLatestUnread(excludingWorkspaceId: workspaceId)
+    }
+
+    private func isNotificationTargetCurrentlyFocused(tabId: UUID, surfaceId: UUID?) -> Bool {
+        guard let keyWindow = NSApp.keyWindow,
+              let context = contextForMainWindow(keyWindow) else {
+            return false
+        }
+        if let surfaceId,
+           let dock = DockSplitStore.liveStore(containingPanel: surfaceId),
+           dock.workspaceId == tabId {
+            return dock.focusedPanelId == surfaceId
+        }
+        guard context.tabManager.selectedTabId == tabId else { return false }
+        guard let surfaceId else { return true }
+        return context.tabManager.focusedSurfaceId(for: tabId) == surfaceId
+            || context.tabManager.focusedPanelId(in: tabId) == surfaceId
     }
 
     /// Installs the production responder guards plus the test window-routing override.
@@ -15168,7 +15065,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
 
     private func configureUserNotifications() {
-        notificationDelivery.configureUserNotifications(delegate: self)
+        TerminalNotificationStore.shared.configureUserNotifications(delegate: self)
     }
 
     private func disableNativeTabbingShortcut() {
@@ -15383,9 +15280,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         didReceive response: UNNotificationResponse,
         withCompletionHandler completionHandler: @escaping () -> Void
     ) {
+        let userInfo = response.notification.request.content.userInfo
+        let tabIdString = userInfo[TerminalNotificationStore.userInfoTabIdKey] as? String
+        let surfaceIdString = userInfo[TerminalNotificationStore.userInfoSurfaceIdKey] as? String
+        let notificationIdString = userInfo[TerminalNotificationStore.userInfoNotificationIdKey] as? String
+        let retargets = (userInfo[TerminalNotificationStore.userInfoRetargetsKey] as? Bool) ?? true
+        let actionIdentifier = response.actionIdentifier
         Task { @MainActor [weak self] in
-            await self?.notificationDelivery.handleNotificationResponse(response)
-            completionHandler()
+            defer { completionHandler() }
+            guard let self, actionIdentifier != UNNotificationDismissActionIdentifier else { return }
+            NSRunningApplication.current.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+            if let notificationIdString, let id = UUID(uuidString: notificationIdString),
+               let existing = self.notificationStore?.notifications.first(where: { $0.id == id }) {
+                _ = self.openTerminalNotification(existing)
+            } else if let tabIdString, let tabId = UUID(uuidString: tabIdString) {
+                let surfaceId = surfaceIdString.flatMap(UUID.init(uuidString:))
+                let notificationId = notificationIdString.flatMap(UUID.init(uuidString:))
+                _ = self.openNotification(
+                    tabId: tabId,
+                    surfaceId: surfaceId,
+                    retargetsToLiveSurfaceOwner: retargets,
+                    notificationId: notificationId
+                )
+            }
         }
     }
 
@@ -15394,27 +15311,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         willPresent notification: UNNotification,
         withCompletionHandler completionHandler: @escaping (UNNotificationPresentationOptions) -> Void
     ) {
+        let hasSound = notification.request.content.sound != nil
+        let tabIdString = notification.request.content.userInfo[TerminalNotificationStore.userInfoTabIdKey] as? String
+        let surfaceIdString = notification.request.content.userInfo[TerminalNotificationStore.userInfoSurfaceIdKey] as? String
         Task { @MainActor [weak self] in
-            completionHandler(self?.foregroundPresentationOptions(for: notification.request.content) ?? [])
+            let isFocused: Bool
+            if let self, let tabIdString, let tabId = UUID(uuidString: tabIdString) {
+                isFocused = self.isNotificationTargetCurrentlyFocused(
+                    tabId: tabId,
+                    surfaceId: surfaceIdString.flatMap(UUID.init(uuidString:))
+                )
+            } else {
+                isFocused = false
+            }
+            var options: UNNotificationPresentationOptions = [.banner, .list]
+            if hasSound && (!isFocused || NotificationSoundSettings.soundWhenFocused()) {
+                options.insert(.sound)
+            }
+            completionHandler(options)
         }
-    }
-
-    /// Foreground presentation for a delivered banner. A banner whose pane became
-    /// focused after it was scheduled presents without sound.
-    func foregroundPresentationOptions(for content: UNNotificationContent) -> UNNotificationPresentationOptions {
-        let keepsSoundQuiet = notificationStore?.keepsPresentedNotificationQuiet(
-            userInfo: content.userInfo
-        ) ?? false
-        let options = notificationDelivery.presentationOptions(
-            for: content,
-            keepsSoundQuiet: keepsSoundQuiet
-        )
-#if DEBUG
-        cmuxDebugLog(
-            "notification.present hasSound=\(content.sound != nil ? 1 : 0) keepsSoundQuiet=\(keepsSoundQuiet ? 1 : 0) sound=\(options.contains(.sound) ? 1 : 0)"
-        )
-#endif
-        return options
     }
 
     /// Installs window focus routing and returns the registrations to its lifecycle owner.
@@ -15958,20 +15873,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     @discardableResult
     @MainActor
     func openTerminalNotification(_ notification: TerminalNotification) -> Bool {
-        notificationNavigation.openNotification(
-            notification.notificationNavigationSnapshot
+        if let clickAction = notification.clickAction {
+            return performTerminalNotificationClickAction(clickAction)
+        }
+        return openNotification(
+            tabId: notification.tabId,
+            surfaceId: notification.surfaceId,
+            panelId: notification.panelId,
+            retargetsToLiveSurfaceOwner: notification.retargetsToLiveSurfaceOwner,
+            notificationId: notification.id,
+            scrollPosition: notification.scrollPosition
         )
     }
-    /// Performs a notification click action. Forwards to the shared
-    /// `NotificationClickPerformer` (which owns the tilde-expansion and
-    /// file-vs-directory reveal logic); `AppDelegate` only supplies the
-    /// `NSWorkspace`/`FileManager` side effect through `FinderRevealing`. Both
-    /// the navigation coordinator and the `UNUserNotificationCenter` delegate
-    /// path reach reveal-in-Finder through this one performer.
+
     @discardableResult
     @MainActor
     func performTerminalNotificationClickAction(_ action: TerminalNotificationClickAction) -> Bool {
-        notificationClickPerformer.perform(action.notificationNavigationAction)
+        switch action {
+        case .openNotification(let tabId, let surfaceId):
+            return openNotification(
+                tabId: tabId,
+                surfaceId: surfaceId,
+                retargetsToLiveSurfaceOwner: true,
+                notificationId: nil
+            )
+        case .revealFile(let url):
+            NSWorkspace.shared.activateFileViewerSelecting([url])
+            return true
+        }
     }
 
 #if DEBUG

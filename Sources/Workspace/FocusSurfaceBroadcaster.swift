@@ -1,6 +1,181 @@
 import Foundation
 import OSLog
-import CmuxNotifications
+
+/// Coalesces and bounds main-actor focus broadcasts.
+@MainActor
+final class FocusSurfaceBroadcastCoalescer<Payload: Sendable> {
+    private let deliver: @MainActor @Sendable (Payload) -> Void
+    private let schedule: @MainActor @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void
+    private let maxCoalescedDeliveries: Int
+    private let maxConsecutiveBoundedFlushes: Int
+    private let maxConsecutiveCircuitDeliveries: Int
+    private let maxCircuitBreakerRecoveryDeliveries: Int
+    private let belongsToSameCircuit: @MainActor @Sendable (Payload, Payload) -> Bool
+    private let onDrainBoundExceeded: @MainActor @Sendable (Payload) -> Void
+    private let onCircuitBreakerTripped: @MainActor @Sendable (Payload) -> Void
+
+    private var pending: Payload?
+    private var flushScheduled = false
+    private var circuitBreakerOpen = false
+    private var isDelivering = false
+    private var consecutiveBoundedFlushes = 0
+    private var circuitDeliveryReference: Payload?
+    private var consecutiveCircuitDeliveries = 0
+    private var circuitBreakerReference: Payload?
+    private var circuitBreakerRecoveryDeliveriesRemaining = 0
+
+    init(
+        maxCoalescedDeliveries: Int = 8,
+        maxConsecutiveBoundedFlushes: Int = 4,
+        maxConsecutiveCircuitDeliveries: Int? = nil,
+        maxCircuitBreakerRecoveryDeliveries: Int? = nil,
+        belongsToSameCircuit: @escaping @MainActor @Sendable (Payload, Payload) -> Bool = { _, _ in false },
+        schedule: @escaping @MainActor @Sendable (@escaping @MainActor @Sendable () -> Void) -> Void,
+        onDrainBoundExceeded: @escaping @MainActor @Sendable (Payload) -> Void = { _ in },
+        onCircuitBreakerTripped: @escaping @MainActor @Sendable (Payload) -> Void = { _ in },
+        deliver: @escaping @MainActor @Sendable (Payload) -> Void
+    ) {
+        let coalescedDeliveryLimit = max(1, maxCoalescedDeliveries)
+        let boundedFlushLimit = max(1, maxConsecutiveBoundedFlushes)
+        let defaultCircuitDeliveryLimit = coalescedDeliveryLimit > Int.max / boundedFlushLimit
+            ? Int.max
+            : coalescedDeliveryLimit * boundedFlushLimit
+        self.maxCoalescedDeliveries = coalescedDeliveryLimit
+        self.maxConsecutiveBoundedFlushes = boundedFlushLimit
+        self.maxConsecutiveCircuitDeliveries = max(1, maxConsecutiveCircuitDeliveries ?? defaultCircuitDeliveryLimit)
+        self.maxCircuitBreakerRecoveryDeliveries = max(0, maxCircuitBreakerRecoveryDeliveries ?? coalescedDeliveryLimit)
+        self.belongsToSameCircuit = belongsToSameCircuit
+        self.schedule = schedule
+        self.onDrainBoundExceeded = onDrainBoundExceeded
+        self.onCircuitBreakerTripped = onCircuitBreakerTripped
+        self.deliver = deliver
+    }
+
+    func emit(_ payload: Payload) {
+        let isSameBreakerCircuit = isSameCircuit(as: circuitBreakerReference, payload)
+        pending = payload
+        if isDelivering { return }
+        if circuitBreakerOpen {
+            guard isSameBreakerCircuit else {
+                closeCircuitBreakerForExternalPayload()
+                scheduleImmediateFlush()
+                return
+            }
+            scheduleCircuitBreakerRecoveryIfPossible()
+            return
+        }
+        scheduleImmediateFlush()
+    }
+
+    func flush() {
+        flushScheduled = false
+        guard !isDelivering else { return }
+        if circuitBreakerOpen {
+            flushCircuitBreakerRecovery()
+            return
+        }
+        isDelivering = true
+        var iterations = 0
+        var hitDeliveryBound = false
+        var hitCircuitBreaker = false
+        while let next = pending {
+            pending = nil
+            iterations += 1
+            if iterations > maxCoalescedDeliveries {
+                hitDeliveryBound = true
+                consecutiveBoundedFlushes += 1
+                onDrainBoundExceeded(next)
+                if consecutiveBoundedFlushes >= maxConsecutiveBoundedFlushes {
+                    pending = next
+                    hitCircuitBreaker = true
+                    tripCircuitBreaker(with: next)
+                } else {
+                    pending = next
+                }
+                break
+            }
+            if shouldTripForConsecutiveCircuitDelivery(next) {
+                pending = next
+                hitCircuitBreaker = true
+                tripCircuitBreaker(with: next)
+                break
+            }
+            deliver(next)
+            recordCircuitDelivery(next)
+        }
+        isDelivering = false
+        if !hitDeliveryBound { consecutiveBoundedFlushes = 0 }
+        if pending != nil {
+            if hitCircuitBreaker { scheduleCircuitBreakerRecoveryIfPossible() }
+            else { scheduleImmediateFlush() }
+        }
+    }
+
+    private func flushCircuitBreakerRecovery() {
+        guard let next = pending, circuitBreakerRecoveryDeliveriesRemaining > 0 else { return }
+        pending = nil
+        circuitBreakerRecoveryDeliveriesRemaining -= 1
+        isDelivering = true
+        deliver(next)
+        recordCircuitDelivery(next)
+        isDelivering = false
+        consecutiveBoundedFlushes = 0
+        guard let remaining = pending else { return }
+        if isSameCircuit(as: circuitBreakerReference, remaining) {
+            scheduleCircuitBreakerRecoveryIfPossible()
+        } else {
+            closeCircuitBreakerForExternalPayload()
+            scheduleImmediateFlush()
+        }
+    }
+
+    private func scheduleImmediateFlush() {
+        guard !flushScheduled else { return }
+        flushScheduled = true
+        schedule { @Sendable [weak self] in self?.flush() }
+    }
+
+    private func scheduleCircuitBreakerRecoveryIfPossible() {
+        guard circuitBreakerRecoveryDeliveriesRemaining > 0 else { pending = nil; return }
+        scheduleImmediateFlush()
+    }
+
+    private func tripCircuitBreaker(with payload: Payload) {
+        circuitBreakerOpen = true
+        circuitBreakerReference = payload
+        circuitBreakerRecoveryDeliveriesRemaining = maxCircuitBreakerRecoveryDeliveries
+        consecutiveBoundedFlushes = 0
+        onCircuitBreakerTripped(payload)
+    }
+
+    private func closeCircuitBreakerForExternalPayload() {
+        circuitBreakerOpen = false
+        circuitBreakerReference = nil
+        circuitBreakerRecoveryDeliveriesRemaining = 0
+        consecutiveBoundedFlushes = 0
+        circuitDeliveryReference = nil
+        consecutiveCircuitDeliveries = 0
+    }
+
+    private func shouldTripForConsecutiveCircuitDelivery(_ payload: Payload) -> Bool {
+        guard let reference = circuitDeliveryReference, belongsToSameCircuit(reference, payload) else { return false }
+        return consecutiveCircuitDeliveries >= maxConsecutiveCircuitDeliveries
+    }
+
+    private func recordCircuitDelivery(_ payload: Payload) {
+        if isSameCircuit(as: circuitDeliveryReference, payload) {
+            consecutiveCircuitDeliveries += 1
+        } else {
+            circuitDeliveryReference = payload
+            consecutiveCircuitDeliveries = 1
+        }
+    }
+
+    private func isSameCircuit(as reference: Payload?, _ payload: Payload) -> Bool {
+        guard let reference else { return false }
+        return belongsToSameCircuit(reference, payload)
+    }
+}
 
 nonisolated private let focusSurfaceBroadcasterLogger = Logger(
     subsystem: "com.cmuxterm.app",

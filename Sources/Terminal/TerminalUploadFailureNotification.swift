@@ -137,8 +137,7 @@ enum TerminalUploadFailureNotification {
             subtitle: payload.subtitle,
             body: payload.body,
             cooldownKey: payload.cooldownKey,
-            cooldownInterval: cooldownInterval,
-            resolvedHooks: resolvedHooks
+            cooldownInterval: cooldownInterval
         )
         return outcome(
             notificationID: notificationID,

@@ -1,5 +1,4 @@
 import AppKit
-import CmuxNotifications
 import Foundation
 
 @MainActor
@@ -133,6 +132,22 @@ extension AppDelegate {
             notificationId: notificationId,
             scrollPosition: scrollPosition
         )
+    }
+
+    func openWindowDockUnread(_ target: WindowDockUnreadTarget) -> Bool {
+        guard let dock = windowDockForRegisteredOwner(target.windowId),
+              dock.containsPanel(target.surfaceId),
+              let manager = tabManagerForWindowDockOwner(target.windowId) else {
+            return false
+        }
+        guard TerminalController.shared.focusAndRevealWindowDock(
+            for: dock,
+            fallback: manager
+        ) else {
+            return false
+        }
+        dock.focusPanelFromDockInteraction(target.surfaceId, window: nil)
+        return dock.focusedPanelId == target.surfaceId
     }
 
     private func openNotificationInWindowDock(

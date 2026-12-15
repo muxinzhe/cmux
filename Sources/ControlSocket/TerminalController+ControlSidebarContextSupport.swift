@@ -1,8 +1,85 @@
 import CmuxControlSocket
+import CmuxRemoteSession
 import CmuxSidebar
 import CmuxTerminal
 import CmuxWorkspaces
 import Foundation
+
+enum TerminalMutationReplaceKey: Hashable, Sendable {
+    enum Kind: Hashable, Sendable {
+        case gitBranch
+        case directory
+        case portsKick(PortScanKickReason)
+    }
+
+    case scoped(tabId: UUID, surfaceId: UUID, kind: Kind)
+    case shellActivity(surfaceId: UUID)
+}
+
+/// Lightweight thread-safe main-actor coalescing dispatcher for passive sidebar metadata reports.
+final class TerminalMutationBus: @unchecked Sendable {
+    static let shared = TerminalMutationBus()
+
+    private let lock = NSLock()
+    private var pendingOrdered: [@MainActor () -> Void] = []
+    private var pendingKeyed: [TerminalMutationReplaceKey: @MainActor () -> Void] = [:]
+    private var drainScheduled = false
+
+    nonisolated func enqueueMainActorMutation(_ body: @escaping @MainActor () -> Void) {
+        lock.lock()
+        pendingOrdered.append(body)
+        let shouldSchedule = !drainScheduled
+        if shouldSchedule { drainScheduled = true }
+        lock.unlock()
+        if shouldSchedule { scheduleDrain() }
+    }
+
+    @discardableResult
+    nonisolated func enqueueReplacingMainActorMutation(
+        replaceKey: TerminalMutationReplaceKey,
+        admitting: () -> Bool = { true },
+        _ body: @escaping @MainActor () -> Void
+    ) -> Bool {
+        lock.lock()
+        guard admitting() else {
+            lock.unlock()
+            return false
+        }
+        pendingKeyed[replaceKey] = body
+        let shouldSchedule = !drainScheduled
+        if shouldSchedule { drainScheduled = true }
+        lock.unlock()
+        if shouldSchedule { scheduleDrain() }
+        return true
+    }
+
+    private nonisolated func scheduleDrain() {
+        DispatchQueue.main.async { [self] in
+            MainActor.assumeIsolated {
+                self.drainOnMain()
+            }
+        }
+    }
+
+    @MainActor
+    private func drainOnMain() {
+        while true {
+            lock.lock()
+            let ordered = pendingOrdered
+            let keyed = Array(pendingKeyed.values)
+            pendingOrdered.removeAll(keepingCapacity: true)
+            pendingKeyed.removeAll(keepingCapacity: true)
+            if ordered.isEmpty && keyed.isEmpty {
+                drainScheduled = false
+                lock.unlock()
+                return
+            }
+            lock.unlock()
+            for op in ordered { op() }
+            for op in keyed { op() }
+        }
+    }
+}
 
 /// Shared resolution/scheduling twins for the `ControlSidebarContext`
 /// conformance split (`+ControlSidebarContext.swift` / `2` / `3`): byte-faithful

@@ -3,7 +3,6 @@ import CmuxAppKitSupportUI
 import CmuxCommandPalette
 import CmuxCore
 import CmuxFoundation
-import CmuxNotifications
 import CmuxPanes
 import CmuxSettings
 import CmuxWorkspaces

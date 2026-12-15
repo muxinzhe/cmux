@@ -46,11 +46,6 @@ extension AppDelegate {
                 controller: RendererRealizationController.shared
             )
         )
-        if let notificationStore {
-            monitor.registry.register(
-                NotificationCacheMemoryPressureResponder(store: notificationStore)
-            )
-        }
         monitor.registry.register(UICacheMemoryPressureResponder())
         monitor.start()
     }

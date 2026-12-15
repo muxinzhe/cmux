@@ -18,7 +18,6 @@ import CmuxSettings
 import CmuxCommandPalette
 import CmuxPanes
 import CmuxSidebar
-import CmuxNotifications
 import Combine
 import CryptoKit
 import Darwin

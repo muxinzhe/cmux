@@ -2,7 +2,6 @@ import AppKit
 import CmuxAppKitSupportUI
 import CmuxCommandPalette
 import CmuxFoundation
-import CmuxNotifications
 import SwiftUI
 import CmuxSettings
 import CmuxWorkspaces

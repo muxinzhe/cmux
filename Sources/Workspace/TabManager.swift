@@ -6,7 +6,6 @@ import SwiftUI
 import Foundation
 import Bonsplit
 import CmuxGit
-import CmuxNotifications
 import CmuxPanes
 import CmuxRemoteSession
 import CmuxSettings

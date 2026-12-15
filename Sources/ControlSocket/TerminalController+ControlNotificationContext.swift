@@ -1,5 +1,4 @@
 import CmuxControlSocket
-import CmuxNotifications
 import Foundation
 
 /// The notification-domain witnesses are the byte-faithful bodies of the former
@@ -326,7 +325,7 @@ extension TerminalController: ControlNotificationContext {
     }
 
     func controlNotificationClear() {
-        TerminalMutationBus.shared.enqueueClearAllNotifications()
+        TerminalNotificationStore.shared.clearAll()
     }
 
     func controlNotificationClear(
