@@ -367,8 +367,10 @@ private struct FileExternalOpenHeaderMenuButton: View {
     var body: some View {
         Button(action: presentMenu) {
             PanelHeaderIconGlyph(systemName: "square.and.arrow.up")
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
         .foregroundColor(.secondary)
         .disabled(isDisabled)
         .help(helpText)

@@ -193,8 +193,10 @@ struct PanelHeaderIconButton: View {
     var body: some View {
         Button(action: action) {
             PanelHeaderIconGlyph(systemName: systemName)
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
         .foregroundColor(.secondary)
         .disabled(isDisabled)
         .help(label)
