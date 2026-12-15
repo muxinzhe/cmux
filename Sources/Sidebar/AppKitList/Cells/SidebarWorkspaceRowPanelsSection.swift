@@ -138,7 +138,9 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
     private var isHovered = false
     private var isCloseHovered = false
     private var isSelectedCard = false
+    private var isDirtyCard = false
     private var isDarkScheme = false
+    private var closeSymbolPointSize: CGFloat = 9.0
     private var accentColor: NSColor = .controlAccentColor
     private var onSelect: (() -> Void)?
     private var onClose: (() -> Void)?
@@ -215,8 +217,10 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
         self.onSelect = onSelect
         self.onClose = onClose
         self.isSelectedCard = isWorkspaceActive && item.isFocused
+        self.isDirtyCard = item.isDirty
         self.isDarkScheme = model.colorSchemeIsDark
         self.accentColor = palette.accentColor
+        self.closeSymbolPointSize = model.scaled(9.0)
         let subtitle = item.subtitle ?? ""
         self.preferredHeight = Self.cardHeight(
             hasSubtitle: !subtitle.isEmpty,
@@ -233,10 +237,13 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
             : NSColor.secondaryLabelColor.withAlphaComponent(0.85)
 
         titleField.stringValue = item.title
-        titleField.font = .monospacedSystemFont(
+        let baseTitleFont = NSFont.monospacedSystemFont(
             ofSize: model.scaled(11.5),
             weight: isSelectedCard ? .medium : .regular
         )
+        titleField.font = item.isPreview
+            ? NSFontManager.shared.convert(baseTitleFont, toHaveTrait: .italicFontMask)
+            : baseTitleFont
         titleField.textColor = primaryColor
 
         iconView.image = RenderableSystemSymbol.configuredAppKitImage(
@@ -304,11 +311,28 @@ private final class SidebarWorkspaceRowPanelCardView: NSView {
             : (isDarkScheme ? NSColor.white.withAlphaComponent(0.28) : NSColor.black.withAlphaComponent(0.22))
         statusDotView.layer?.backgroundColor = dotColor.cgColor
 
-        let showClose = isHovered || isSelectedCard
+        let showClose = isDirtyCard || isHovered || isSelectedCard
         closeButton.isHidden = !showClose
-        closeButton.contentTintColor = isDarkScheme
-            ? NSColor.white.withAlphaComponent(isCloseHovered ? 0.95 : (isHovered ? 0.65 : 0.42))
-            : NSColor.labelColor.withAlphaComponent(isCloseHovered ? 0.92 : (isHovered ? 0.58 : 0.36))
+        let showDirtyDot = isDirtyCard && !isCloseHovered
+        if showDirtyDot {
+            closeButton.image = RenderableSystemSymbol.configuredAppKitImage(
+                systemName: "circle.fill",
+                pointSize: max(6, closeSymbolPointSize * 0.72),
+                weight: .regular
+            )
+            closeButton.contentTintColor = isDarkScheme
+                ? NSColor.white.withAlphaComponent(0.82)
+                : NSColor.labelColor.withAlphaComponent(0.75)
+        } else {
+            closeButton.image = RenderableSystemSymbol.configuredAppKitImage(
+                systemName: "xmark",
+                pointSize: closeSymbolPointSize,
+                weight: .medium
+            )
+            closeButton.contentTintColor = isDarkScheme
+                ? NSColor.white.withAlphaComponent(isCloseHovered ? 0.95 : (isHovered ? 0.65 : 0.42))
+                : NSColor.labelColor.withAlphaComponent(isCloseHovered ? 0.92 : (isHovered ? 0.58 : 0.36))
+        }
         closeButton.layer?.backgroundColor = isCloseHovered
             ? (isDarkScheme ? NSColor.white.withAlphaComponent(0.16) : NSColor.black.withAlphaComponent(0.10)).cgColor
             : NSColor.clear.cgColor

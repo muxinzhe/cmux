@@ -572,6 +572,8 @@ struct SidebarWorkspaceSnapshotFactory {
                 iconName: iconName,
                 isFocused: panelId == focusedPanelId,
                 isRemote: isRemote,
+                isPreview: workspace.isEphemeralFilePreviewPanel(panelId),
+                isDirty: panel.isDirty,
                 tooltip: tooltipParts.joined(separator: "\n")
             )
         }

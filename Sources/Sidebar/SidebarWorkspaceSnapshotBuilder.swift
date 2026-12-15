@@ -52,6 +52,8 @@ struct SidebarWorkspaceSnapshotBuilder {
         let iconName: String
         let isFocused: Bool
         let isRemote: Bool
+        let isPreview: Bool
+        let isDirty: Bool
         let tooltip: String
     }
 

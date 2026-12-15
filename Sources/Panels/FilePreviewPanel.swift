@@ -1731,6 +1731,12 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
 
     @discardableResult
     func saveTextContent() -> Task<Void, Never>? {
+        // VS Code parity: pressing Cmd+S always promotes an ephemeral preview tab
+        // into a permanent tab even when the file has no unsaved edits.
+        AppDelegate.shared?
+            .workspaceContainingPanel(panelId: id, preferredWorkspaceId: workspaceId)?
+            .workspace
+            .pinFilePreviewPanel(id)
         guard cloudPreviewLease == nil else { return nil }
         guard previewMode == .text else { return nil }
         guard !isSaving else { return nil }

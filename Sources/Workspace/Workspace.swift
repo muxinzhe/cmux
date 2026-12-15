@@ -8020,11 +8020,30 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
     var ephemeralFilePreviewPanelIdByPane: [PaneID: UUID] = [:]
 
     func registerEphemeralFilePreviewPanel(_ panelId: UUID, inPane paneId: PaneID) {
+        if let oldId = ephemeralFilePreviewPanelIdByPane[paneId], oldId != panelId,
+           let oldTabId = surfaceIdFromPanelId(oldId) {
+            bonsplitController.updateTab(oldTabId, isPreview: false)
+        }
         ephemeralFilePreviewPanelIdByPane[paneId] = panelId
+        if let tabId = surfaceIdFromPanelId(panelId) {
+            bonsplitController.updateTab(tabId, isPreview: true)
+        }
+        objectWillChange.send()
     }
 
     func pinFilePreviewPanel(_ panelId: UUID) {
+        let wasEphemeral = ephemeralFilePreviewPanelIdByPane.values.contains(panelId)
         ephemeralFilePreviewPanelIdByPane = ephemeralFilePreviewPanelIdByPane.filter { $0.value != panelId }
+        if let tabId = surfaceIdFromPanelId(panelId) {
+            bonsplitController.updateTab(tabId, isPreview: false)
+        }
+        if wasEphemeral {
+            objectWillChange.send()
+        }
+    }
+
+    func isEphemeralFilePreviewPanel(_ panelId: UUID) -> Bool {
+        ephemeralFilePreviewPanelIdByPane.values.contains(panelId)
     }
 
     /// If `paneId` currently holds an unedited ephemeral preview panel for a different file,
@@ -11122,6 +11141,72 @@ extension Workspace: BonsplitDelegate {
             stageClosedBrowserRestoreSnapshotIfNeeded(for: tab, inPane: pane)
             recordPostCloseState()
             return true
+        }
+
+        // VS Code parity: prompt Save / Don't Save / Cancel when closing a dirty file editor tab.
+        if let previewPanel = panels[panelId] as? FilePreviewPanel,
+           previewPanel.isDirty {
+            clearStagedClosedBrowserRestoreSnapshot(for: tab.id)
+            if pendingCloseConfirmTabIds.contains(tab.id) {
+                return false
+            }
+            pendingCloseConfirmTabIds.insert(tab.id)
+            let tabId = tab.id
+            let fileName = previewPanel.displayTitle
+            DispatchQueue.main.async { [weak self, weak previewPanel] in
+                guard let self, let previewPanel else { return }
+                Task { @MainActor in
+                    defer { self.pendingCloseConfirmTabIds.remove(tabId) }
+                    guard self.panelIdFromSurfaceId(tabId) != nil else { return }
+
+                    let alert = NSAlert()
+                    alert.alertStyle = .warning
+                    alert.messageText = String(
+                        format: String(
+                            localized: "filePreview.closeDirty.title",
+                            defaultValue: "Do you want to save the changes made to \"%@\"?"
+                        ),
+                        fileName
+                    )
+                    alert.informativeText = String(
+                        localized: "filePreview.closeDirty.message",
+                        defaultValue: "Your changes will be lost if you don't save them."
+                    )
+                    alert.addButton(withTitle: String(localized: "filePreview.closeDirty.save", defaultValue: "Save"))
+                    alert.addButton(withTitle: String(localized: "filePreview.closeDirty.dontSave", defaultValue: "Don't Save"))
+                    alert.addButton(withTitle: String(localized: "filePreview.closeDirty.cancel", defaultValue: "Cancel"))
+
+                    let response: NSApplication.ModalResponse
+                    if let window = self.activationWindow(for: previewPanel) {
+                        response = await alert.beginSheetModal(for: window)
+                    } else {
+                        response = alert.runModal()
+                    }
+
+                    switch response {
+                    case .alertFirstButtonReturn:
+                        // Save, then close if save succeeded (no longer dirty).
+                        if let saveTask = previewPanel.saveTextContent() {
+                            await saveTask.value
+                        }
+                        guard !previewPanel.isDirty else { return }
+                        self.forceCloseTabIds.insert(tabId)
+                        if !self.bonsplitController.closeTab(tabId) {
+                            self.forceCloseTabIds.remove(tabId)
+                        }
+                    case .alertSecondButtonReturn:
+                        // Don't Save -> force close immediately.
+                        self.forceCloseTabIds.insert(tabId)
+                        if !self.bonsplitController.closeTab(tabId) {
+                            self.forceCloseTabIds.remove(tabId)
+                        }
+                    default:
+                        // Cancel -> keep tab open.
+                        self.clearCloseHistoryEligibility(tabId: tabId)
+                    }
+                }
+            }
+            return false
         }
 
         // If confirmation is required, Bonsplit will call into this delegate and we must return false.
