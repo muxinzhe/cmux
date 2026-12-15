@@ -270,7 +270,11 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                               let textView = self.textView,
                               let storage = textView.textStorage else { return }
                         let maxWidth = max(240, (textView.textContainer?.size.width ?? 760) - 24)
-                        let scaled = Self.scaledImage(rawImage, maxWidth: maxWidth)
+                        let scaled = Self.scaledImage(
+                            rawImage,
+                            maxWidth: min(maxWidth, request.maxDisplayWidth ?? maxWidth),
+                            maxHeight: request.maxDisplayHeight
+                        )
                         attachment.image = scaled
                         attachment.bounds = NSRect(origin: .zero, size: scaled.size)
                         if request.utf16Location < storage.length {
@@ -376,13 +380,22 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             }
         }
 
-        private static func scaledImage(_ image: NSImage, maxWidth: CGFloat) -> NSImage {
+        private static func scaledImage(
+            _ image: NSImage,
+            maxWidth: CGFloat,
+            maxHeight: CGFloat? = nil
+        ) -> NSImage {
             let original = image.size
             guard original.width > 0, original.height > 0 else { return image }
-            let targetWidth = min(original.width, maxWidth)
-            let scale = targetWidth / original.width
-            let targetSize = NSSize(width: floor(original.width * scale), height: floor(original.height * scale))
-            if abs(targetSize.width - original.width) < 1 {
+            var scale = min(1.0, maxWidth / original.width)
+            if let maxHeight, maxHeight > 0 {
+                scale = min(scale, maxHeight / original.height)
+            }
+            let targetSize = NSSize(
+                width: max(1, floor(original.width * scale)),
+                height: max(1, floor(original.height * scale))
+            )
+            if abs(targetSize.width - original.width) < 1 && abs(targetSize.height - original.height) < 1 {
                 return image
             }
             let copy = image.copy() as? NSImage ?? image
@@ -459,6 +472,59 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
                 )
                 let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
                 self.theme.inlineCodeBackground.setFill()
+                path.fill()
+            }
+        }
+
+        // 3b. <kbd> keycap rounded pills with border
+        storage.enumerateAttribute(.cmuxMarkdownKbd, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+                ?? NSFont.monospacedSystemFont(ofSize: theme.baseFontSize - 1.2, weight: .regular)
+            let glyphHeight = ceil(font.ascender - font.descender)
+            let padY: CGFloat = 2.5
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            self.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: container
+            ) { rect, _ in
+                let bubble = NSRect(
+                    x: rect.minX + origin.x,
+                    y: rect.maxY - glyphHeight - padY + origin.y,
+                    width: rect.width,
+                    height: glyphHeight + padY * 2
+                )
+                let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
+                self.theme.kbdBackground.setFill()
+                path.fill()
+                self.theme.kbdBorder.setStroke()
+                path.lineWidth = 1
+                path.stroke()
+            }
+        }
+
+        // 3c. <mark> highlighter background
+        storage.enumerateAttribute(.cmuxMarkdownMark, in: charRange, options: []) { value, range, _ in
+            guard value != nil else { return }
+            let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
+                ?? NSFont.systemFont(ofSize: theme.baseFontSize)
+            let glyphHeight = ceil(font.ascender - font.descender)
+            let padY: CGFloat = 2.0
+            let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
+            self.enumerateEnclosingRects(
+                forGlyphRange: glyphRange,
+                withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
+                in: container
+            ) { rect, _ in
+                let bubble = NSRect(
+                    x: rect.minX + origin.x,
+                    y: rect.maxY - glyphHeight - padY + origin.y,
+                    width: rect.width,
+                    height: glyphHeight + padY * 2
+                )
+                let path = NSBezierPath(roundedRect: bubble, xRadius: 3, yRadius: 3)
+                self.theme.markBackground.setFill()
                 path.fill()
             }
         }

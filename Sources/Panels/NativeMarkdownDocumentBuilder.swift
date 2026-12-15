@@ -24,6 +24,8 @@ struct NativeMarkdownImageRequest: Sendable {
     let source: String
     let altText: String
     let utf16Location: Int
+    let maxDisplayWidth: CGFloat?
+    let maxDisplayHeight: CGFloat?
 }
 
 struct NativeMarkdownRenderResult {
@@ -37,6 +39,8 @@ struct NativeMarkdownRenderResult {
 extension NSAttributedString.Key {
     static let cmuxMarkdownCodeBlock = NSAttributedString.Key("cmux.markdown.codeBlock")
     static let cmuxMarkdownInlineCode = NSAttributedString.Key("cmux.markdown.inlineCode")
+    static let cmuxMarkdownKbd = NSAttributedString.Key("cmux.markdown.kbd")
+    static let cmuxMarkdownMark = NSAttributedString.Key("cmux.markdown.mark")
     static let cmuxMarkdownBlockquoteDepth = NSAttributedString.Key("cmux.markdown.blockquoteDepth")
     static let cmuxMarkdownHorizontalRule = NSAttributedString.Key("cmux.markdown.horizontalRule")
     static let cmuxMarkdownHeadingUnderline = NSAttributedString.Key("cmux.markdown.headingUnderline")
@@ -52,6 +56,9 @@ struct NativeMarkdownTheme: Equatable, Sendable {
     var linkColor: NSColor { isDark ? NSColor(red: 0.38, green: 0.68, blue: 1.0, alpha: 1) : NSColor(red: 0.04, green: 0.41, blue: 0.85, alpha: 1) }
     var inlineCodeBackground: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.09) : NSColor(white: 0.0, alpha: 0.06) }
     var inlineCodeForeground: NSColor { isDark ? NSColor(red: 0.95, green: 0.64, blue: 0.56, alpha: 1) : NSColor(red: 0.72, green: 0.15, blue: 0.25, alpha: 1) }
+    var kbdBackground: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.10) : NSColor(white: 0.96, alpha: 1) }
+    var kbdBorder: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.24) : NSColor(white: 0.0, alpha: 0.20) }
+    var markBackground: NSColor { isDark ? NSColor(red: 0.95, green: 0.78, blue: 0.15, alpha: 0.28) : NSColor(red: 1.0, green: 0.91, blue: 0.35, alpha: 0.55) }
     var codeBlockBackground: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.055) : NSColor(white: 0.0, alpha: 0.035) }
     var codeBlockBorder: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.11) : NSColor(white: 0.0, alpha: 0.09) }
     var blockquoteBarColor: NSColor { isDark ? NSColor(white: 1.0, alpha: 0.24) : NSColor(white: 0.0, alpha: 0.20) }
@@ -223,7 +230,12 @@ private final class ASTWalker {
     struct InlineStyle {
         var isBold = false
         var isItalic = false
+        var isUnderline = false
         var isStrikethrough = false
+        var isInlineCode = false
+        var isKbd = false
+        var isMark = false
+        var baselineOffset: CGFloat = 0
         var linkURL: URL?
         var fontSize: CGFloat
         var textColor: NSColor
@@ -239,6 +251,7 @@ private final class ASTWalker {
         var blockquoteDepth: Int = 0
         var listDepth: Int = 0
         var tightList: Bool = false
+        var alignment: NSTextAlignment? = nil
         static let `default` = BlockContext()
     }
 
@@ -252,6 +265,8 @@ private final class ASTWalker {
     private var slugCounts: [String: Int] = [:]
     private var nextCodeBlockID = 0
     private var nextImageID = 0
+    private var blockAlignmentStack: [NSTextAlignment] = []
+    private var inlineHTMLStack: [InlineStyle] = []
 
     init(theme: NativeMarkdownTheme) {
         self.theme = theme
@@ -302,16 +317,8 @@ private final class ASTWalker {
             renderHorizontalRule(context: context)
         case CMARK_NODE_HTML_BLOCK:
             if let literal = cmark_node_get_literal(node) {
-                let raw = String(cString: literal).trimmingCharacters(in: .whitespacesAndNewlines)
-                if !raw.isEmpty {
-                    let style = makeParagraphStyle(context: context, spacingBefore: 4, spacingAfter: 8)
-                    let attrs: [NSAttributedString.Key: Any] = [
-                        .font: NSFont.monospacedSystemFont(ofSize: theme.baseFontSize - 1, weight: .regular),
-                        .foregroundColor: theme.secondaryTextColor,
-                        .paragraphStyle: style,
-                    ]
-                    output.append(NSAttributedString(string: raw + "\n", attributes: attrs))
-                }
+                let raw = String(cString: literal)
+                renderHTMLBlock(raw, context: context)
             }
         default:
             renderChildren(of: node, context: context)
@@ -720,10 +727,14 @@ private final class ASTWalker {
         style: inout InlineStyle,
         paragraphStyle: NSParagraphStyle
     ) {
+        let savedDepth = inlineHTMLStack.count
         var child = cmark_node_first_child(node)
         while let current = child {
             renderInline(current, style: &style, paragraphStyle: paragraphStyle)
             child = cmark_node_next(current)
+        }
+        if inlineHTMLStack.count > savedDepth {
+            inlineHTMLStack.removeSubrange(savedDepth...)
         }
     }
 
@@ -789,9 +800,7 @@ private final class ASTWalker {
         case CMARK_NODE_HTML_INLINE:
             if let literal = cmark_node_get_literal(node) {
                 let html = String(cString: literal)
-                if html.lowercased().hasPrefix("<br") {
-                    output.append(NSAttributedString(string: "\u{2028}", attributes: inlineAttributes(for: style, paragraphStyle: paragraphStyle)))
-                }
+                handleInlineHTML(html, style: &style, paragraphStyle: paragraphStyle)
             }
         default:
             renderInlines(of: node, style: &style, paragraphStyle: paragraphStyle)
@@ -812,6 +821,24 @@ private final class ASTWalker {
             child = cmark_node_next(current)
         }
         let altText = altParts.joined()
+        appendImage(
+            source: src,
+            altText: altText,
+            maxDisplayWidth: nil,
+            maxDisplayHeight: nil,
+            linkURL: nil,
+            paragraphStyle: paragraphStyle
+        )
+    }
+
+    private func appendImage(
+        source src: String,
+        altText: String,
+        maxDisplayWidth: CGFloat?,
+        maxDisplayHeight: CGFloat?,
+        linkURL: URL?,
+        paragraphStyle: NSParagraphStyle
+    ) {
         guard !src.isEmpty else { return }
 
         let imageID = nextImageID
@@ -819,9 +846,16 @@ private final class ASTWalker {
         let location = output.length
 
         let attachment = NSTextAttachment()
-        attachment.image = Self.makePlaceholderImage(altText: altText.isEmpty ? (src as NSString).lastPathComponent : altText, isDark: theme.isDark)
+        attachment.image = Self.makePlaceholderImage(
+            altText: altText.isEmpty ? (src as NSString).lastPathComponent : altText,
+            isDark: theme.isDark
+        )
         let attachStr = NSMutableAttributedString(attachment: attachment)
-        attachStr.addAttribute(.paragraphStyle, value: paragraphStyle, range: NSRange(location: 0, length: attachStr.length))
+        let fullRange = NSRange(location: 0, length: attachStr.length)
+        attachStr.addAttribute(.paragraphStyle, value: paragraphStyle, range: fullRange)
+        if let linkURL {
+            attachStr.addAttribute(.link, value: linkURL, range: fullRange)
+        }
         output.append(attachStr)
 
         imageAttachments[imageID] = attachment
@@ -829,7 +863,9 @@ private final class ASTWalker {
             id: imageID,
             source: src,
             altText: altText,
-            utf16Location: location
+            utf16Location: location,
+            maxDisplayWidth: maxDisplayWidth,
+            maxDisplayHeight: maxDisplayHeight
         ))
     }
 
@@ -923,6 +959,9 @@ private final class ASTWalker {
         style.paragraphSpacingBefore = spacingBefore
         style.paragraphSpacing = spacingAfter
         style.lineHeightMultiple = lineHeightMultiple
+        if let alignment = context.alignment ?? blockAlignmentStack.last {
+            style.alignment = alignment
+        }
         return style
     }
 
@@ -930,18 +969,41 @@ private final class ASTWalker {
         for style: InlineStyle,
         paragraphStyle: NSParagraphStyle
     ) -> [NSAttributedString.Key: Any] {
-        var font = NSFont.systemFont(ofSize: style.fontSize, weight: style.isBold ? .semibold : .regular)
-        if style.isItalic {
-            font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+        var font: NSFont
+        if style.isInlineCode || style.isKbd {
+            font = NSFont.monospacedSystemFont(
+                ofSize: max(10.5, style.fontSize - 1.2),
+                weight: style.isBold ? .semibold : .regular
+            )
+        } else {
+            font = NSFont.systemFont(ofSize: style.fontSize, weight: style.isBold ? .semibold : .regular)
+            if style.isItalic {
+                font = NSFontManager.shared.convert(font, toHaveTrait: .italicFontMask)
+            }
         }
         var attrs: [NSAttributedString.Key: Any] = [
             .font: font,
-            .foregroundColor: style.textColor,
+            .foregroundColor: style.isInlineCode && style.linkURL == nil ? theme.inlineCodeForeground : style.textColor,
             .paragraphStyle: paragraphStyle,
         ]
+        if style.isUnderline {
+            attrs[.underlineStyle] = NSUnderlineStyle.single.rawValue
+        }
         if style.isStrikethrough {
             attrs[.strikethroughStyle] = NSUnderlineStyle.single.rawValue
             attrs[.foregroundColor] = theme.secondaryTextColor
+        }
+        if style.isInlineCode {
+            attrs[.cmuxMarkdownInlineCode] = true
+        }
+        if style.isKbd {
+            attrs[.cmuxMarkdownKbd] = true
+        }
+        if style.isMark {
+            attrs[.cmuxMarkdownMark] = true
+        }
+        if style.baselineOffset != 0 {
+            attrs[.baselineOffset] = style.baselineOffset
         }
         if let link = style.linkURL {
             attrs[.link] = link
@@ -1003,5 +1065,489 @@ private final class ASTWalker {
             s = s.replacingOccurrences(of: k, with: v)
         }
         return s.replacingOccurrences(of: "{", with: "").replacingOccurrences(of: "}", with: "")
+    }
+
+    // MARK: - Native HTML Rich-Text Rendering (via system libxml2)
+
+    private func handleInlineHTML(
+        _ rawHTML: String,
+        style: inout InlineStyle,
+        paragraphStyle: NSParagraphStyle
+    ) {
+        let trimmed = rawHTML.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !trimmed.hasPrefix("<!--") else { return }
+
+        if trimmed.hasPrefix("</") {
+            if let restored = inlineHTMLStack.popLast() {
+                style = restored
+            }
+            return
+        }
+
+        // Parse single tag via libxml2 to extract tag name & decoded attributes reliably.
+        let nodes = NativeMarkdownHTMLParser.parseFragment(trimmed)
+        guard case let .element(name, attrs, _) = nodes.first?.kind else { return }
+
+        switch name {
+        case "br":
+            output.append(NSAttributedString(string: "\u{2028}", attributes: inlineAttributes(for: style, paragraphStyle: paragraphStyle)))
+        case "img":
+            let src = attrs["src"] ?? ""
+            let alt = attrs["alt"] ?? ""
+            let width = NativeMarkdownHTMLParser.parseDimension(attrs["width"])
+            let height = NativeMarkdownHTMLParser.parseDimension(attrs["height"])
+            appendImage(
+                source: src,
+                altText: alt,
+                maxDisplayWidth: width,
+                maxDisplayHeight: height,
+                linkURL: style.linkURL,
+                paragraphStyle: paragraphStyle
+            )
+        default:
+            // Self-closing void tags don't push onto the style stack.
+            if trimmed.hasSuffix("/>") { return }
+            inlineHTMLStack.append(style)
+            applyHTMLInlineTag(name: name, attrs: attrs, to: &style)
+        }
+    }
+
+    private func applyHTMLInlineTag(name: String, attrs: [String: String], to style: inout InlineStyle) {
+        switch name {
+        case "b", "strong":
+            style.isBold = true
+        case "i", "em", "cite", "var":
+            style.isItalic = true
+        case "u", "ins":
+            style.isUnderline = true
+        case "s", "del", "strike":
+            style.isStrikethrough = true
+        case "code", "tt":
+            style.isInlineCode = true
+        case "kbd":
+            style.isKbd = true
+        case "mark":
+            style.isMark = true
+        case "sup":
+            style.fontSize = max(9, style.fontSize * 0.78)
+            style.baselineOffset = 4
+        case "sub":
+            style.fontSize = max(9, style.fontSize * 0.78)
+            style.baselineOffset = -3
+        case "small":
+            style.fontSize = max(10, style.fontSize * 0.85)
+        case "a":
+            if let href = attrs["href"], !href.isEmpty {
+                style.linkURL = URL(string: href)
+                    ?? href.addingPercentEncoding(withAllowedCharacters: .urlQueryAllowed).flatMap(URL.init(string:))
+                style.textColor = theme.linkColor
+            }
+        case "span", "font":
+            if let color = NativeMarkdownHTMLParser.parseColor(from: attrs) {
+                style.textColor = color
+            }
+        default:
+            if let color = NativeMarkdownHTMLParser.parseColor(from: attrs) {
+                style.textColor = color
+            }
+        }
+    }
+
+    private func renderHTMLBlock(_ rawHTML: String, context: BlockContext) {
+        let trimmed = rawHTML.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return }
+
+        // Pure HTML comment: hide silently.
+        if trimmed.hasPrefix("<!--"), trimmed.hasSuffix("-->") {
+            return
+        }
+
+        // Cross-block alignment container (e.g. `<div align="center">` followed by blank line + Markdown + `</div>`).
+        if let align = NativeMarkdownHTMLParser.standaloneContainerAlignmentOpen(trimmed) {
+            blockAlignmentStack.append(align)
+            return
+        }
+        if NativeMarkdownHTMLParser.isStandaloneContainerClose(trimmed) {
+            _ = blockAlignmentStack.popLast()
+            return
+        }
+
+        let nodes = NativeMarkdownHTMLParser.parseFragment(trimmed)
+        renderHTMLNodesAsBlocks(nodes, context: context)
+    }
+
+    private func renderHTMLNodesAsBlocks(_ nodes: [NativeMarkdownHTMLParser.Node], context: BlockContext) {
+        var pendingInlines: [NativeMarkdownHTMLParser.Node] = []
+
+        func flushPendingInlines() {
+            guard !pendingInlines.isEmpty else { return }
+            let hasVisible = pendingInlines.contains { node in
+                switch node.kind {
+                case .text(let s): return !s.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                case .element: return true
+                }
+            }
+            if hasVisible {
+                let style = makeParagraphStyle(context: context, spacingBefore: 2, spacingAfter: 8, lineHeightMultiple: 1.52)
+                var inline = InlineStyle(
+                    fontSize: theme.baseFontSize,
+                    textColor: context.blockquoteDepth > 0 ? theme.secondaryTextColor : theme.textColor,
+                    blockquoteDepth: context.blockquoteDepth,
+                    listIndent: listIndent(for: context)
+                )
+                renderHTMLInlines(pendingInlines, style: inline, paragraphStyle: style)
+                output.append(NSAttributedString(string: "\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: theme.baseFontSize),
+                    .paragraphStyle: style,
+                ]))
+            }
+            pendingInlines.removeAll(keepingCapacity: true)
+        }
+
+        for node in nodes {
+            switch node.kind {
+            case .text:
+                pendingInlines.append(node)
+            case .element(let name, let attrs, let children):
+                if Self.isHTMLBlockTag(name) {
+                    flushPendingInlines()
+                    renderHTMLBlockElement(name: name, attrs: attrs, children: children, context: context)
+                } else {
+                    pendingInlines.append(node)
+                }
+            }
+        }
+        flushPendingInlines()
+    }
+
+    private static func isHTMLBlockTag(_ name: String) -> Bool {
+        switch name {
+        case "div", "p", "center", "section", "article", "header", "footer", "main", "aside", "nav",
+             "h1", "h2", "h3", "h4", "h5", "h6",
+             "ul", "ol", "li", "blockquote", "pre", "hr",
+             "table", "details", "summary", "figure", "figcaption":
+            return true
+        default:
+            return false
+        }
+    }
+
+    private func renderHTMLBlockElement(
+        name: String,
+        attrs: [String: String],
+        children: [NativeMarkdownHTMLParser.Node],
+        context: BlockContext
+    ) {
+        var childCtx = context
+        if name == "center" {
+            childCtx.alignment = .center
+        } else if let align = NativeMarkdownHTMLParser.parseAlignment(from: attrs) {
+            childCtx.alignment = align
+        }
+
+        switch name {
+        case "h1", "h2", "h3", "h4", "h5", "h6":
+            let level = Int(String(name.dropFirst())) ?? 2
+            let sizeScale: [CGFloat] = [1.80, 1.48, 1.24, 1.08, 1.00, 0.92]
+            let fontSize = round(theme.baseFontSize * sizeScale[max(0, min(5, level - 1))])
+            let startLocation = output.length
+            let paragraphStyle = makeParagraphStyle(
+                context: childCtx,
+                spacingBefore: level <= 2 ? 18 : 14,
+                spacingAfter: level <= 2 ? 10 : 6,
+                lineHeightMultiple: 1.28
+            )
+            let inline = InlineStyle(
+                isBold: true,
+                fontSize: fontSize,
+                textColor: level == 6 ? theme.secondaryTextColor : theme.textColor,
+                blockquoteDepth: childCtx.blockquoteDepth,
+                listIndent: listIndent(for: childCtx)
+            )
+            let titleStart = output.length
+            renderHTMLInlines(children, style: inline, paragraphStyle: paragraphStyle)
+            let titleText = (output.string as NSString)
+                .substring(with: NSRange(location: titleStart, length: output.length - titleStart))
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            output.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: fontSize, weight: .semibold),
+                .foregroundColor: inline.textColor,
+                .paragraphStyle: paragraphStyle,
+            ]))
+            if level <= 2, output.length > startLocation {
+                output.addAttribute(.cmuxMarkdownHeadingUnderline, value: true, range: NSRange(location: startLocation, length: output.length - startLocation))
+            }
+            if !titleText.isEmpty {
+                let baseSlug = Self.slugify(titleText)
+                let count = slugCounts[baseSlug, default: 0]
+                slugCounts[baseSlug] = count + 1
+                let uniqueSlug = count == 0 ? baseSlug : "\(baseSlug)-\(count)"
+                headings.append(NativeMarkdownHeading(
+                    id: "\(startLocation)-\(uniqueSlug)",
+                    level: level,
+                    title: titleText,
+                    slug: uniqueSlug,
+                    utf16Location: startLocation
+                ))
+            }
+
+        case "hr":
+            renderHorizontalRule(context: childCtx)
+
+        case "blockquote":
+            childCtx.blockquoteDepth += 1
+            let start = output.length
+            renderHTMLNodesAsBlocks(children, context: childCtx)
+            if output.length > start {
+                output.addAttribute(.cmuxMarkdownBlockquoteDepth, value: childCtx.blockquoteDepth, range: NSRange(location: start, length: output.length - start))
+            }
+
+        case "details":
+            var summaryNodes: [NativeMarkdownHTMLParser.Node] = []
+            var bodyNodes: [NativeMarkdownHTMLParser.Node] = []
+            for child in children {
+                if case let .element(childName, _, grandChildren) = child.kind, childName == "summary" {
+                    summaryNodes.append(contentsOf: grandChildren)
+                } else {
+                    bodyNodes.append(child)
+                }
+            }
+            let summaryStyle = makeParagraphStyle(context: childCtx, spacingBefore: 6, spacingAfter: 4, lineHeightMultiple: 1.4)
+            let titleInline = InlineStyle(isBold: true, fontSize: theme.baseFontSize, textColor: theme.textColor)
+            output.append(NSAttributedString(string: "▾ ", attributes: [
+                .font: NSFont.systemFont(ofSize: theme.baseFontSize, weight: .semibold),
+                .foregroundColor: theme.secondaryTextColor,
+                .paragraphStyle: summaryStyle,
+            ]))
+            if summaryNodes.isEmpty {
+                output.append(NSAttributedString(string: "Details", attributes: inlineAttributes(for: titleInline, paragraphStyle: summaryStyle)))
+            } else {
+                renderHTMLInlines(summaryNodes, style: titleInline, paragraphStyle: summaryStyle)
+            }
+            output.append(NSAttributedString(string: "\n", attributes: [
+                .font: NSFont.systemFont(ofSize: theme.baseFontSize),
+                .paragraphStyle: summaryStyle,
+            ]))
+            var bodyCtx = childCtx
+            bodyCtx.blockquoteDepth += 1
+            let bodyStart = output.length
+            renderHTMLNodesAsBlocks(bodyNodes, context: bodyCtx)
+            if output.length > bodyStart {
+                output.addAttribute(.cmuxMarkdownBlockquoteDepth, value: bodyCtx.blockquoteDepth, range: NSRange(location: bodyStart, length: output.length - bodyStart))
+            }
+
+        case "summary":
+            let style = makeParagraphStyle(context: childCtx, spacingBefore: 6, spacingAfter: 4)
+            let inline = InlineStyle(isBold: true, fontSize: theme.baseFontSize, textColor: theme.textColor)
+            renderHTMLInlines(children, style: inline, paragraphStyle: style)
+            output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: theme.baseFontSize), .paragraphStyle: style]))
+
+        case "ul", "ol":
+            let isOrdered = (name == "ol")
+            var index = 1
+            for child in children {
+                guard case let .element(childName, _, itemChildren) = child.kind, childName == "li" else { continue }
+                var itemCtx = childCtx
+                itemCtx.listDepth += 1
+                itemCtx.tightList = true
+                let indent = listIndent(for: itemCtx)
+                let marker = isOrdered ? "\(index). " : "• "
+                index += 1
+                let style = makeParagraphStyle(context: itemCtx, spacingBefore: 1, spacingAfter: 4, lineHeightMultiple: 1.48)
+                style.firstLineHeadIndent = max(0, indent - 18)
+                style.headIndent = indent
+                output.append(NSAttributedString(string: marker, attributes: [
+                    .font: NSFont.systemFont(ofSize: theme.baseFontSize, weight: .medium),
+                    .foregroundColor: theme.secondaryTextColor,
+                    .paragraphStyle: style,
+                ]))
+                let inline = InlineStyle(fontSize: theme.baseFontSize, textColor: theme.textColor, listIndent: indent)
+                renderHTMLInlines(itemChildren, style: inline, paragraphStyle: style)
+                output.append(NSAttributedString(string: "\n", attributes: [.font: NSFont.systemFont(ofSize: theme.baseFontSize), .paragraphStyle: style]))
+            }
+
+        case "pre":
+            let rawCode = Self.plainText(from: children)
+            let trimmedCode = rawCode.hasSuffix("\n") ? String(rawCode.dropLast()) : rawCode
+            let codeFontSize = max(11, theme.baseFontSize - 1.5)
+            let codeFont = NSFont.monospacedSystemFont(ofSize: codeFontSize, weight: .regular)
+            let codeParagraph = NSMutableParagraphStyle()
+            codeParagraph.firstLineHeadIndent = 14
+            codeParagraph.headIndent = 14
+            codeParagraph.tailIndent = -14
+            codeParagraph.lineHeightMultiple = 1.38
+            let blockID = nextCodeBlockID
+            nextCodeBlockID += 1
+            let start = output.length
+            output.append(NSAttributedString(string: trimmedCode + "\n", attributes: [
+                .font: codeFont,
+                .foregroundColor: theme.textColor,
+                .paragraphStyle: codeParagraph,
+                .cmuxMarkdownCodeBlock: blockID,
+            ]))
+            codeBlocks.append(NativeMarkdownCodeBlock(
+                id: blockID,
+                language: "",
+                code: trimmedCode,
+                utf16Range: NSRange(location: start, length: output.length - start)
+            ))
+
+        case "table":
+            renderHTMLTable(children, context: childCtx)
+
+        default:
+            renderHTMLNodesAsBlocks(children, context: childCtx)
+        }
+    }
+
+    private func renderHTMLTable(_ children: [NativeMarkdownHTMLParser.Node], context: BlockContext) {
+        // Collect all <tr> rows across <thead>, <tbody>, <tfoot>, or direct children.
+        var rows: [(isHeader: Bool, cells: [(isHeader: Bool, attrs: [String: String], children: [NativeMarkdownHTMLParser.Node])])] = []
+        func collectRows(from nodes: [NativeMarkdownHTMLParser.Node], inHeaderSection: Bool) {
+            for node in nodes {
+                guard case let .element(name, _, sub) = node.kind else { continue }
+                switch name {
+                case "thead": collectRows(from: sub, inHeaderSection: true)
+                case "tbody", "tfoot": collectRows(from: sub, inHeaderSection: false)
+                case "tr":
+                    var cells: [(Bool, [String: String], [NativeMarkdownHTMLParser.Node])] = []
+                    for cell in sub {
+                        guard case let .element(cName, cAttrs, cChildren) = cell.kind,
+                              cName == "th" || cName == "td" else { continue }
+                        cells.append((cName == "th" || inHeaderSection, cAttrs, cChildren))
+                    }
+                    if !cells.isEmpty {
+                        rows.append((inHeaderSection || cells.allSatisfy(\.0), cells))
+                    }
+                default: break
+                }
+            }
+        }
+        collectRows(from: children, inHeaderSection: false)
+        guard !rows.isEmpty else { return }
+
+        let columnCount = rows.map { row in
+            row.cells.reduce(0) { acc, cell in
+                acc + max(1, Int(cell.attrs["colspan"] ?? "1") ?? 1)
+            }
+        }.max() ?? 1
+        guard columnCount > 0 else { return }
+
+        let textTable = NSTextTable()
+        textTable.numberOfColumns = columnCount
+        textTable.collapsesBorders = true
+        textTable.hidesEmptyCells = false
+        textTable.setContentWidth(100, type: .percentageValueType)
+
+        for (rowIndex, row) in rows.enumerated() {
+            var colCursor = 0
+            for cell in row.cells where colCursor < columnCount {
+                let colSpan = min(columnCount - colCursor, max(1, Int(cell.attrs["colspan"] ?? "1") ?? 1))
+                let rowSpan = max(1, Int(cell.attrs["rowspan"] ?? "1") ?? 1)
+                let block = NSTextTableBlock(
+                    table: textTable,
+                    startingRow: rowIndex,
+                    rowSpan: rowSpan,
+                    startingColumn: colCursor,
+                    columnSpan: colSpan
+                )
+                block.setWidth(1, type: .absoluteValueType, for: .border)
+                block.setBorderColor(theme.tableBorderColor)
+                block.setWidth(8, type: .absoluteValueType, for: .padding, edge: .minX)
+                block.setWidth(8, type: .absoluteValueType, for: .padding, edge: .maxX)
+                block.setWidth(5, type: .absoluteValueType, for: .padding, edge: .minY)
+                block.setWidth(5, type: .absoluteValueType, for: .padding, edge: .maxY)
+
+                if cell.isHeader {
+                    block.backgroundColor = theme.tableHeaderBackground
+                } else if rowIndex % 2 == 0 {
+                    block.backgroundColor = theme.tableAltRowBackground
+                }
+
+                let cellStyle = NSMutableParagraphStyle()
+                cellStyle.textBlocks = [block]
+                cellStyle.alignment = NativeMarkdownHTMLParser.parseAlignment(from: cell.attrs) ?? .left
+                cellStyle.lineHeightMultiple = 1.38
+
+                let inline = InlineStyle(
+                    isBold: cell.isHeader,
+                    fontSize: theme.baseFontSize - 0.5,
+                    textColor: theme.textColor
+                )
+                let beforeLen = output.length
+                renderHTMLInlines(cell.children, style: inline, paragraphStyle: cellStyle)
+                if output.length == beforeLen {
+                    output.append(NSAttributedString(string: " ", attributes: [
+                        .font: NSFont.systemFont(ofSize: theme.baseFontSize - 0.5),
+                        .paragraphStyle: cellStyle,
+                    ]))
+                }
+                output.append(NSAttributedString(string: "\n", attributes: [
+                    .font: NSFont.systemFont(ofSize: theme.baseFontSize - 0.5),
+                    .paragraphStyle: cellStyle,
+                ]))
+                colCursor += colSpan
+            }
+        }
+
+        let spacer = NSMutableParagraphStyle()
+        spacer.minimumLineHeight = 10
+        spacer.maximumLineHeight = 10
+        output.append(NSAttributedString(string: "\n", attributes: [
+            .font: NSFont.systemFont(ofSize: 6),
+            .paragraphStyle: spacer,
+        ]))
+    }
+
+    private func renderHTMLInlines(
+        _ nodes: [NativeMarkdownHTMLParser.Node],
+        style: InlineStyle,
+        paragraphStyle: NSParagraphStyle
+    ) {
+        for node in nodes {
+            switch node.kind {
+            case .text(let raw):
+                // Collapse HTML source newlines/indentation into single spaces like browsers do.
+                let normalized = raw.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+                guard !normalized.isEmpty else { continue }
+                if style.isInlineCode || style.isKbd {
+                    output.append(NSAttributedString(string: " \(normalized.trimmingCharacters(in: .whitespaces)) ", attributes: inlineAttributes(for: style, paragraphStyle: paragraphStyle)))
+                } else {
+                    appendTextWithInlineMath(normalized, style: style, paragraphStyle: paragraphStyle)
+                }
+            case .element(let name, let attrs, let children):
+                if name == "br" {
+                    output.append(NSAttributedString(string: "\u{2028}", attributes: inlineAttributes(for: style, paragraphStyle: paragraphStyle)))
+                } else if name == "img" {
+                    let src = attrs["src"] ?? ""
+                    let alt = attrs["alt"] ?? ""
+                    let width = NativeMarkdownHTMLParser.parseDimension(attrs["width"])
+                    let height = NativeMarkdownHTMLParser.parseDimension(attrs["height"])
+                    appendImage(
+                        source: src,
+                        altText: alt,
+                        maxDisplayWidth: width,
+                        maxDisplayHeight: height,
+                        linkURL: style.linkURL,
+                        paragraphStyle: paragraphStyle
+                    )
+                } else {
+                    var nested = style
+                    applyHTMLInlineTag(name: name, attrs: attrs, to: &nested)
+                    renderHTMLInlines(children, style: nested, paragraphStyle: paragraphStyle)
+                }
+            }
+        }
+    }
+
+    private static func plainText(from nodes: [NativeMarkdownHTMLParser.Node]) -> String {
+        var out = ""
+        for node in nodes {
+            switch node.kind {
+            case .text(let s): out += s
+            case .element(_, _, let children): out += plainText(from: children)
+            }
+        }
+        return out
     }
 }
