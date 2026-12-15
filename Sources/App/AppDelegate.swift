@@ -1540,14 +1540,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         }
 #endif
 
-        // `DisableTelemetry` (MDM) also stops the remote feature-flag fetch: it
-        // carries the same anonymous install id, and flags then use their
-        // built-in defaults.
-        if !isRunningUnderXCTest, !ManagedDevicePolicy().isEnforced(.disableTelemetry) {
-            CmuxFeatureFlags.shared.start()
-        } else if !isRunningUnderXCTest {
-            // Still load local overrides into the off-main snapshot that
-            // `false` reads before session restore.
+        // cmuxlite is a local-only fork: skip remote PostHog feature-flag polling
+        // (avoids spawning URLSession/NSURLConnectionLoader threads & network calls)
+        // and rely on built-in defaults plus local overrides.
+        if !isRunningUnderXCTest {
             _ = CmuxFeatureFlags.shared
         }
 

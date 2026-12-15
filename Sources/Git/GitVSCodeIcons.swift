@@ -345,6 +345,14 @@ final class VSCodeIconsRegistry {
     private var didAttemptLoad = false
     private var manifest: Manifest?
     private var bitmapCache: [String: CachedIcon] = [:]
+    private static let maxBitmapCacheEntries = 192
+
+    @discardableResult
+    func clearBitmapCache() -> Int {
+        let count = bitmapCache.count
+        bitmapCache.removeAll(keepingCapacity: false)
+        return count
+    }
 
     func icon(forFileName name: String, isLight: Bool) -> CachedIcon? {
         ensureLoaded()
@@ -411,9 +419,10 @@ final class VSCodeIconsRegistry {
         let svgURL = manifest.iconsDirectory.appendingPathComponent(svgFileName)
         guard let rawImage = NSImage(contentsOf: svgURL) else { return nil }
 
-        // Rasterize once to an explicit 32x32 @2x (64x64 px) bitmap CGImage.
-        let pointSize: CGFloat = 32
-        let pixelSize = 64
+        // Rasterize once to 16x16pt @2x (32x32 px) — exact 1:1 Retina backing
+        // for 14-16pt sidebar/tab icons, cutting per-icon bitmap memory by 75%.
+        let pointSize: CGFloat = 16
+        let pixelSize = 32
         guard let rep = NSBitmapImageRep(
             bitmapDataPlanes: nil,
             pixelsWide: pixelSize,
@@ -445,6 +454,9 @@ final class VSCodeIconsRegistry {
         let nsImage = NSImage(cgImage: cgImage, size: NSSize(width: pointSize, height: pointSize))
         nsImage.isTemplate = false
         let entry = CachedIcon(cgImage: cgImage, nsImage: nsImage)
+        if bitmapCache.count >= Self.maxBitmapCacheEntries {
+            bitmapCache.removeAll(keepingCapacity: true)
+        }
         bitmapCache[svgFileName] = entry
         return entry
     }
@@ -453,54 +465,56 @@ final class VSCodeIconsRegistry {
         guard !didAttemptLoad else { return }
         didAttemptLoad = true
         guard let (manifestURL, iconsDir) = locatePack() else { return }
-        guard let data = try? Data(contentsOf: manifestURL),
-              let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
-            return
-        }
+        autoreleasepool {
+            guard let data = try? Data(contentsOf: manifestURL),
+                  let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else {
+                return
+            }
 
-        var iconPaths: [String: String] = [:]
-        if let defs = json["iconDefinitions"] as? [String: Any] {
-            iconPaths.reserveCapacity(defs.count)
-            for (key, value) in defs {
-                if let dict = value as? [String: Any],
-                   let rawPath = dict["iconPath"] as? String {
-                    let fileName = (rawPath as NSString).lastPathComponent
-                    if !fileName.isEmpty {
-                        iconPaths[key] = fileName
+            var iconPaths: [String: String] = [:]
+            if let defs = json["iconDefinitions"] as? [String: Any] {
+                iconPaths.reserveCapacity(defs.count)
+                for (key, value) in defs {
+                    if let dict = value as? [String: Any],
+                       let rawPath = dict["iconPath"] as? String {
+                        let fileName = (rawPath as NSString).lastPathComponent
+                        if !fileName.isEmpty {
+                            iconPaths[key] = fileName
+                        }
                     }
                 }
             }
-        }
 
-        func lowerMap(_ dict: Any?) -> [String: String] {
-            guard let raw = dict as? [String: String] else { return [:] }
-            var out: [String: String] = [:]
-            out.reserveCapacity(raw.count)
-            for (k, v) in raw {
-                out[k.lowercased()] = v
+            func lowerMap(_ dict: Any?) -> [String: String] {
+                guard let raw = dict as? [String: String] else { return [:] }
+                var out: [String: String] = [:]
+                out.reserveCapacity(raw.count)
+                for (k, v) in raw {
+                    out[k.lowercased()] = v
+                }
+                return out
             }
-            return out
-        }
 
-        let light = json["light"] as? [String: Any]
-        manifest = Manifest(
-            iconsDirectory: iconsDir,
-            iconPaths: iconPaths,
-            defaultFile: (json["file"] as? String) ?? "_file",
-            defaultFolder: (json["folder"] as? String) ?? "_folder",
-            defaultFolderExpanded: (json["folderExpanded"] as? String) ?? "_folder_open",
-            fileNames: lowerMap(json["fileNames"]),
-            fileExtensions: lowerMap(json["fileExtensions"]),
-            folderNames: lowerMap(json["folderNames"]),
-            folderNamesExpanded: lowerMap(json["folderNamesExpanded"]),
-            lightDefaultFile: light?["file"] as? String,
-            lightDefaultFolder: light?["folder"] as? String,
-            lightDefaultFolderExpanded: light?["folderExpanded"] as? String,
-            lightFileNames: lowerMap(light?["fileNames"]),
-            lightFileExtensions: lowerMap(light?["fileExtensions"]),
-            lightFolderNames: lowerMap(light?["folderNames"]),
-            lightFolderNamesExpanded: lowerMap(light?["folderNamesExpanded"])
-        )
+            let light = json["light"] as? [String: Any]
+            manifest = Manifest(
+                iconsDirectory: iconsDir,
+                iconPaths: iconPaths,
+                defaultFile: (json["file"] as? String) ?? "_file",
+                defaultFolder: (json["folder"] as? String) ?? "_folder",
+                defaultFolderExpanded: (json["folderExpanded"] as? String) ?? "_folder_open",
+                fileNames: lowerMap(json["fileNames"]),
+                fileExtensions: lowerMap(json["fileExtensions"]),
+                folderNames: lowerMap(json["folderNames"]),
+                folderNamesExpanded: lowerMap(json["folderNamesExpanded"]),
+                lightDefaultFile: light?["file"] as? String,
+                lightDefaultFolder: light?["folder"] as? String,
+                lightDefaultFolderExpanded: light?["folderExpanded"] as? String,
+                lightFileNames: lowerMap(light?["fileNames"]),
+                lightFileExtensions: lowerMap(light?["fileExtensions"]),
+                lightFolderNames: lowerMap(light?["folderNames"]),
+                lightFolderNamesExpanded: lowerMap(light?["folderNamesExpanded"])
+            )
+        }
     }
 
     private func locatePack() -> (manifestURL: URL, iconsDir: URL)? {

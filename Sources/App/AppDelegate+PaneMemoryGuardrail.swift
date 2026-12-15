@@ -1,18 +1,33 @@
+import CmuxMemoryPressure
 import Foundation
 
+@MainActor
+private final class UICacheMemoryPressureResponder: MemoryPressureResponder {
+    let memoryPressureResponderID = "ui-icon-and-preview-caches"
+    let memoryPressureMinimumSeverity: MemoryPressureSeverity = .warning
+    let memoryPressurePriority = 15
+
+    func shedMemory(for snapshot: MemoryPressureSnapshot) -> MemoryPressureShedResult {
+        var count = 0
+        count += VSCodeIconsRegistry.shared.clearBitmapCache()
+        count += FileExplorerIconResolver.clearFinderIconCache()
+        NativeMarkdownPreviewView.clearImageCache()
+        return MemoryPressureShedResult(
+            reclaimedItemCount: count,
+            detail: "ui-icon-and-preview-caches"
+        )
+    }
+}
+
 extension AppDelegate {
-    /// Starts the per-pane runaway-memory guardrail and the central
-    /// memory-pressure monitor. The pane guardrail keeps its existing
-    /// process-tree accounting timer; global pressure is handled through
-    /// responder registration. Aggregate pressure is intentionally isolated to
-    /// its idle-agent-hibernation responder. Resource diagnostics never enter
-    /// the user notification pipeline.
+    /// Starts the central memory-pressure monitor.
+    ///
+    /// The legacy per-pane runaway-memory guardrail timer (`PaneMemoryGuardrail`)
+    /// had its user-facing UI removed in upstream #6614 and previously scanned
+    /// every OS process every 4 seconds solely for DEBUG logs; cmuxlite skips
+    /// starting that background poller to avoid constant CPU wakeups and ~1 MB
+    /// of resident process-table cache.
     func startPaneMemoryGuardrailIfNeeded() {
-        let guardrail = PaneMemoryGuardrail.shared
-        guardrail.paneProvider = { [weak self] in
-            self?.paneMemoryGuardrailDescriptors() ?? []
-        }
-        guardrail.start()
         startMemoryPressureMonitorIfNeeded()
     }
 
@@ -36,6 +51,7 @@ extension AppDelegate {
                 NotificationCacheMemoryPressureResponder(store: notificationStore)
             )
         }
+        monitor.registry.register(UICacheMemoryPressureResponder())
         monitor.start()
     }
 

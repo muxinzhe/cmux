@@ -70,7 +70,7 @@ final class MemoryPressureMonitor {
         aggregatePolicy: MemoryPressureAggregatePolicy = .default,
         thresholds: MemoryPressureFootprintThresholds = .default,
         criticalPersistenceDuration: TimeInterval = 60,
-        sampleInterval: TimeInterval = 30,
+        sampleInterval: TimeInterval = 60,
         systemPressureHoldDuration: TimeInterval = 120
     ) {
         self.registry = registry ?? MemoryPressureResponderRegistry()
@@ -93,12 +93,15 @@ final class MemoryPressureMonitor {
 
     private func scheduleSampling() {
         guard initialSamplingTask == nil else { return }
+        let shouldSampleAggregate = currentSeverity >= .warning
+            || activeSystemSeverity >= .warning
+            || (physicalFootprintBytes ?? 0) >= 768 * 1024 * 1024
         initialSamplingTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let sampledAt = Date.now
             let sample = await Self.captureFootprintSample(
                 footprintSampler: self.footprintSampler,
-                aggregateSampler: self.aggregateSampler,
+                aggregateSampler: shouldSampleAggregate ? self.aggregateSampler : nil,
                 at: sampledAt
             )
             guard !Task.isCancelled, self.initialSamplingTask != nil else { return }
@@ -155,12 +158,15 @@ final class MemoryPressureMonitor {
     #endif
     nonisolated private static func captureFootprintSample(
         footprintSampler: any MemoryPressureFootprintSampling,
-        aggregateSampler: any MemoryPressureAggregateSampling,
+        aggregateSampler: (any MemoryPressureAggregateSampling)?,
         at sampledAt: Date
-    ) async -> (footprint: UInt64?, aggregate: MemoryPressureAggregateSample) {
+    ) async -> (footprint: UInt64?, aggregate: MemoryPressureAggregateSample?) {
         async let footprint = footprintSampler.physicalFootprintBytes()
-        let aggregate = await captureAggregateSample(using: aggregateSampler, at: sampledAt)
-        return (await footprint, aggregate)
+        if let aggregateSampler {
+            let aggregate = await captureAggregateSample(using: aggregateSampler, at: sampledAt)
+            return (await footprint, aggregate)
+        }
+        return (await footprint, nil)
     }
 
     func recordSystemPressure(_ severity: MemoryPressureSeverity, at sampledAt: Date = .now) {

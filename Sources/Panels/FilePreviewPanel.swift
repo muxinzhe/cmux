@@ -1402,6 +1402,11 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         // never ghost or overlap behind a newly revealed Ghostty terminal portal.
         textView?.enclosingScrollView?.isHidden = true
         markdownTextView?.enclosingScrollView?.isHidden = true
+        textView?.undoManager?.removeAllActions()
+        textView?.textStorage?.setAttributedString(NSAttributedString())
+        markdownTextView?.textStorage?.setAttributedString(NSAttributedString())
+        textContent = ""
+        originalTextContent = ""
         cloudPreviewLease = nil
         remotePreviewRefresh = nil
         remoteSignatureChecker = nil
@@ -1858,6 +1863,8 @@ struct FilePreviewPanelView: View {
         appearance.foregroundColor
     }
 
+    @State private var hasMountedMarkdownSource = false
+
     private var contentBackgroundColor: NSColor {
         appearance.contentBackgroundColor
     }
@@ -1942,9 +1949,10 @@ struct FilePreviewPanelView: View {
                         return (rgb.redComponent * 0.299 + rgb.greenComponent * 0.587 + rgb.blueComponent * 0.114) < 0.5
                     }()
                     let showPreview = panel.isMarkdownPreviewMode
-                    // Keep both preview and source views alive inside a ZStack so toggling
-                    // between Preview and Source is an instant 0ms flip without tearing down
-                    // and recreating NSTextView / re-parsing Markdown on every click.
+                    let mountSource = !showPreview || hasMountedMarkdownSource
+                    // Lazily mount the Markdown source editor on first switch to Source so
+                    // read-only Markdown tabs don't allocate a second hidden NSTextView +
+                    // Tree-sitter buffer; once mounted, keep both alive for 0ms toggling.
                     ZStack {
                         NativeMarkdownPreviewView(
                             panel: panel,
@@ -1974,18 +1982,25 @@ struct FilePreviewPanelView: View {
                         .opacity(showPreview ? 1 : 0)
                         .allowsHitTesting(showPreview)
 
-                        FilePreviewTextEditor(
-                            panel: panel,
-                            isVisibleInUI: isVisibleInUI && !showPreview,
-                            themeBackgroundColor: contentBackgroundColor,
-                            themeForegroundColor: themeForegroundColor,
-                            drawsBackground: appearance.drawsContentBackground,
-                            gutterBackgroundColor: appearance.backgroundColor,
-                            wordWrap: fileEditorWordWrap,
-                            filePath: panel.displayFilePath
-                        )
-                        .opacity(showPreview ? 0 : 1)
-                        .allowsHitTesting(!showPreview)
+                        if mountSource {
+                            FilePreviewTextEditor(
+                                panel: panel,
+                                isVisibleInUI: isVisibleInUI && !showPreview,
+                                themeBackgroundColor: contentBackgroundColor,
+                                themeForegroundColor: themeForegroundColor,
+                                drawsBackground: appearance.drawsContentBackground,
+                                gutterBackgroundColor: appearance.backgroundColor,
+                                wordWrap: fileEditorWordWrap,
+                                filePath: panel.displayFilePath
+                            )
+                            .opacity(showPreview ? 0 : 1)
+                            .allowsHitTesting(!showPreview)
+                        }
+                    }
+                    .onChange(of: panel.isMarkdownPreviewMode) { _, previewMode in
+                        if !previewMode && !hasMountedMarkdownSource {
+                            hasMountedMarkdownSource = true
+                        }
                     }
                 } else {
                     FilePreviewTextEditor(

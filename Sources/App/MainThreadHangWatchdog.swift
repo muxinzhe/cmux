@@ -22,7 +22,7 @@ final class MainThreadHangWatchdog: @unchecked Sendable {
 
     init(
         stallThreshold: TimeInterval = 8,
-        heartbeatInterval: TimeInterval = 1,
+        heartbeatInterval: TimeInterval = 5,
         uptime: @escaping @Sendable () -> TimeInterval,
         date: @escaping @Sendable () -> Date,
         capture: @escaping @Sendable (Date, TimeInterval) -> Void
@@ -46,7 +46,7 @@ final class MainThreadHangWatchdog: @unchecked Sendable {
             timer.schedule(
                 deadline: .now() + heartbeatInterval,
                 repeating: heartbeatInterval,
-                leeway: .milliseconds(100)
+                leeway: .seconds(1)
             )
             timer.setEventHandler { [weak self] in
                 self?.tick()

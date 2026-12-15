@@ -131,6 +131,14 @@ enum FileExplorerIconResolver {
     private static let maxFinderIconCacheEntries = 256
     private static var cachedFinderFolderIcon: NSImage?
 
+    @discardableResult
+    static func clearFinderIconCache() -> Int {
+        let count = finderIconCache.count + (cachedFinderFolderIcon == nil ? 0 : 1)
+        finderIconCache.removeAll(keepingCapacity: false)
+        cachedFinderFolderIcon = nil
+        return count
+    }
+
     static func resolveSpec(
         name: String,
         isDirectory: Bool,

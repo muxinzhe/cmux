@@ -15,6 +15,10 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
     let onRequestPanelFocus: () -> Void
     let onOpenRelativePath: (String) -> Void
 
+    static func clearImageCache() {
+        Coordinator.clearImageCache()
+    }
+
     func makeCoordinator() -> Coordinator {
         Coordinator(
             panel: panel,
@@ -112,11 +116,16 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         private var headings: [NativeMarkdownHeading] = []
         private var resizeObserver: NSObjectProtocol?
 
-        private static let imageCache: NSCache<NSString, NSImage> = {
-            let cache = NSCache<NSString, NSImage>()
-            cache.countLimit = 80
+        private static let imageCache: NSCache<NSString, NSData> = {
+            let cache = NSCache<NSString, NSData>()
+            cache.countLimit = 48
+            cache.totalCostLimit = 24 * 1024 * 1024
             return cache
         }()
+
+        static func clearImageCache() {
+            imageCache.removeAllObjects()
+        }
 
         init(
             panel: FilePreviewPanel,
@@ -386,13 +395,12 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             if let url = URL(string: source),
                let scheme = url.scheme?.lowercased(),
                scheme == "http" || scheme == "https" {
-                if let cached = imageCache.object(forKey: source as NSString),
-                   let tiff = cached.tiffRepresentation {
-                    return tiff
+                if let cached = imageCache.object(forKey: source as NSString) {
+                    return cached as Data
                 }
                 if let (data, _) = try? await URLSession.shared.data(from: url) {
-                    if let img = NSImage(data: data) {
-                        imageCache.setObject(img, forKey: source as NSString)
+                    if data.count <= 8 * 1024 * 1024 {
+                        imageCache.setObject(data as NSData, forKey: source as NSString, cost: data.count)
                     }
                     return data
                 }
