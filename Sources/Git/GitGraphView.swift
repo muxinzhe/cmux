@@ -15,6 +15,7 @@ struct GitGraphView: View {
     @State private var tagSheetTargetHash: String?
     @State private var newTagName: String = ""
     @State private var pendingReset: (hash: String, mode: String)?
+    @State private var isUncommittedExpanded = false
 
     var body: some View {
         VStack(spacing: 0) {
@@ -52,17 +53,23 @@ struct GitGraphView: View {
                     selectedCommitHash: store.selectedCommitHash,
                     selectedCommitDetail: store.selectedCommitDetail,
                     isLoadingCommitDetail: store.isLoadingCommitDetail,
+                    isUncommittedExpanded: isUncommittedExpanded,
                     commitFilesViewAsTree: commitFilesViewAsTree,
                     hasMoreCommits: store.hasMoreCommits,
                     fontRevision: fontScale.revision,
                     onSelectCommit: { commit in
+                        isUncommittedExpanded = false
                         store.selectCommit(commit)
                     },
                     onSelectCommitByHash: { hash in
+                        isUncommittedExpanded = false
                         store.selectCommitByHash(hash)
                     },
                     onCloseCommitDetails: {
                         store.selectCommit(nil)
+                    },
+                    onCloseUncommittedDetails: {
+                        isUncommittedExpanded = false
                     },
                     onToggleFilesViewMode: { asTree in
                         commitFilesViewAsTree = asTree
@@ -99,8 +106,31 @@ struct GitGraphView: View {
                             )
                         }
                     },
+                    onOpenWorkingTreeDiff: { entry in
+                        let fileName = (entry.path as NSString).lastPathComponent
+                        let fullPath = (summary.repoRoot as NSString).appendingPathComponent(entry.path)
+                        let repoRoot = summary.repoRoot
+                        let service = store.currentService
+                        let suffix = entry.section == .staged ? "Index" : "Working Tree"
+                        onOpenDiffTab?(
+                            "wt:\(repoRoot):\(entry.id)",
+                            "\(fileName) (\(suffix))",
+                            fullPath
+                        ) {
+                            try await service.loadWorkingTreeDiff(
+                                repoRoot: repoRoot,
+                                entry: entry
+                            )
+                        }
+                    },
+                    onOpenSourceControl: onSwitchToSourceControl,
                     onClickUncommitted: {
-                        onSwitchToSourceControl?()
+                        if isUncommittedExpanded {
+                            isUncommittedExpanded = false
+                        } else {
+                            store.selectCommit(nil)
+                            isUncommittedExpanded = true
+                        }
                     },
                     onLoadMore: {
                         store.loadMoreCommits()
@@ -935,6 +965,7 @@ private enum CommitFileTreeBuilder {
 
 private enum GitGraphTableRowKind {
     case uncommitted(totalCount: Int, formattedNow: String)
+    case uncommittedDetails(summary: GitRepoSummary)
     case commit(GitGraphRowLayout, followedByDetails: Bool)
     case commitDetails(commit: GitGraphCommit, outgoingRails: [GitGraphRail], detail: GitCommitDetail?, isLoading: Bool)
     case loadMore
@@ -1011,15 +1042,19 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
     let selectedCommitHash: String?
     let selectedCommitDetail: GitCommitDetail?
     let isLoadingCommitDetail: Bool
+    let isUncommittedExpanded: Bool
     let commitFilesViewAsTree: Bool
     let hasMoreCommits: Bool
     let fontRevision: UInt64
     let onSelectCommit: (GitGraphCommit?) -> Void
     let onSelectCommitByHash: (String) -> Void
     let onCloseCommitDetails: () -> Void
+    let onCloseUncommittedDetails: () -> Void
     let onToggleFilesViewMode: (Bool) -> Void
     let onOpenCommitFileDiff: (String, String) -> Void
     let onOpenCommitFullDiff: (GitGraphCommit) -> Void
+    let onOpenWorkingTreeDiff: (GitChangeEntry) -> Void
+    let onOpenSourceControl: (() -> Void)?
     let onClickUncommitted: () -> Void
     let onLoadMore: () -> Void
     let onCreateBranch: (String) -> Void
@@ -1054,6 +1089,8 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
         private var lastRows: [GitGraphRowLayout] = []
         private var lastHasChanges: Bool = false
         private var lastChangeCount: Int = 0
+        private var lastUncommittedExpanded: Bool = false
+        private var lastSummary: GitRepoSummary?
         private var lastHasMore: Bool = false
         private var lastSelectedHash: String?
         private var lastDetail: GitCommitDetail?
@@ -1079,6 +1116,8 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
             let detailChanged = rep.selectedCommitDetail != lastDetail
                 || rep.isLoadingCommitDetail != lastIsLoadingDetail
                 || rep.commitFilesViewAsTree != lastViewAsTree
+                || rep.isUncommittedExpanded != lastUncommittedExpanded
+                || (rep.isUncommittedExpanded && rep.summary != lastSummary)
             let dataChanged = rep.rows != lastRows
                 || rep.summary.hasChanges != lastHasChanges
                 || rep.summary.totalChangeCount != lastChangeCount
@@ -1090,6 +1129,8 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
                 lastRows = rep.rows
                 lastHasChanges = rep.summary.hasChanges
                 lastChangeCount = rep.summary.totalChangeCount
+                lastUncommittedExpanded = rep.isUncommittedExpanded
+                lastSummary = rep.summary
                 lastHasMore = rep.hasMoreCommits
                 lastSelectedHash = rep.selectedCommitHash
                 lastDetail = rep.selectedCommitDetail
@@ -1098,12 +1139,15 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
                 lastFontRevision = rep.fontRevision
 
                 var built: [GitGraphTableRowKind] = []
-                built.reserveCapacity(rep.rows.count + 3)
+                built.reserveCapacity(rep.rows.count + 4)
                 if rep.summary.hasChanges {
                     built.append(.uncommitted(
                         totalCount: rep.summary.totalChangeCount,
                         formattedNow: Self.nowFormatter.string(from: Date())
                     ))
+                    if rep.isUncommittedExpanded {
+                        built.append(.uncommittedDetails(summary: rep.summary))
+                    }
                 }
                 for row in rep.rows {
                     let isExpanded = rep.selectedCommitHash == row.commit.id
@@ -1163,22 +1207,48 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
 
         func tableView(_ tableView: NSTableView, heightOfRow row: Int) -> CGFloat {
             guard row >= 0, row < items.count else { return GitGraphColumnMetrics.rowHeight }
-            if case .commitDetails = items[row] {
+            switch items[row] {
+            case .commitDetails, .uncommittedDetails:
                 return GitGraphColumnMetrics.detailsRowHeight
+            default:
+                return GitGraphColumnMetrics.rowHeight
             }
-            return GitGraphColumnMetrics.rowHeight
         }
 
         func tableView(_ tableView: NSTableView, shouldSelectRow row: Int) -> Bool {
             guard row >= 0, row < items.count else { return false }
-            if case .commitDetails = items[row] {
+            switch items[row] {
+            case .commitDetails, .uncommittedDetails:
                 return false
+            default:
+                return true
             }
-            return true
         }
 
         func tableView(_ tableView: NSTableView, viewFor tableColumn: NSTableColumn?, row: Int) -> NSView? {
             let item = items[row]
+            if case .uncommittedDetails(let summary) = item {
+                let id = NSUserInterfaceItemIdentifier("GitGraphInlineDetailCell")
+                let cell = (tableView.makeView(withIdentifier: id, owner: self) as? GitGraphInlineDetailCellView)
+                    ?? GitGraphInlineDetailCellView(identifier: id)
+                let detailsView = GitInlineUncommittedDetailsView(
+                    summary: summary,
+                    onOpenWorkingTreeDiff: { [weak self] entry in
+                        self?.parent.onOpenWorkingTreeDiff(entry)
+                    },
+                    onOpenSourceControl: parent.onOpenSourceControl,
+                    onClose: { [weak self] in
+                        self?.parent.onCloseUncommittedDetails()
+                    }
+                )
+                .cmuxFontMagnificationEnvironment()
+                cell.configure(
+                    graphWidth: graphColumnWidth,
+                    outgoingRails: [],
+                    content: detailsView
+                )
+                return cell
+            }
             if case .commitDetails(let commit, let outgoingRails, let detail, let isLoading) = item {
                 let id = NSUserInterfaceItemIdentifier("GitGraphInlineDetailCell")
                 let cell = (tableView.makeView(withIdentifier: id, owner: self) as? GitGraphInlineDetailCellView)
@@ -1230,7 +1300,7 @@ private struct GitGraphTableRepresentable: NSViewRepresentable {
                 parent.onClickUncommitted()
             case .commit(let layout, _):
                 parent.onSelectCommit(layout.commit)
-            case .commitDetails:
+            case .commitDetails, .uncommittedDetails:
                 break
             case .loadMore:
                 sender.deselectAll(nil)
@@ -1701,7 +1771,7 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
             title.draw(at: NSPoint(x: (bounds.width - size.width) / 2, y: (bounds.height - size.height) / 2), withAttributes: attrs)
         case .commit(let row, let followedByDetails):
             drawCommitRow(ctx: ctx, row: row, followedByDetails: followedByDetails, layout: layout, isEmphasized: isEmphasized)
-        case .commitDetails:
+        case .commitDetails, .uncommittedDetails:
             break
         }
     }
@@ -2068,5 +2138,207 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
             }
         }
         ctx.restoreGState()
+    }
+}
+
+// MARK: - Inline Uncommitted Changes Details Panel
+
+private struct GitInlineUncommittedDetailsView: View {
+    let summary: GitRepoSummary
+    let onOpenWorkingTreeDiff: (GitChangeEntry) -> Void
+    let onOpenSourceControl: (() -> Void)?
+    let onClose: () -> Void
+
+    var body: some View {
+        HStack(spacing: 0) {
+            // Left summary column
+            VStack(alignment: .leading, spacing: 8) {
+                Text("Uncommitted Changes")
+                    .cmuxFont(size: 12.5, weight: .semibold)
+                    .foregroundStyle(.primary)
+
+                VStack(alignment: .leading, spacing: 4) {
+                    if !summary.mergeConflicts.isEmpty {
+                        statRow(label: "Merge Conflicts", count: summary.mergeConflicts.count, color: .red)
+                    }
+                    statRow(label: "Staged Changes", count: summary.stagedChanges.count, color: .green)
+                    statRow(label: "Changes", count: summary.unstagedChanges.count, color: .orange)
+                }
+
+                Spacer(minLength: 6)
+
+                if let onOpenSourceControl {
+                    Button {
+                        onOpenSourceControl()
+                    } label: {
+                        HStack(spacing: 5) {
+                            Image(systemName: "arrow.triangle.branch")
+                                .cmuxFont(size: 10.5, weight: .medium)
+                            Text("Open in Source Control")
+                                .cmuxFont(size: 11, weight: .medium)
+                        }
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 4)
+                    }
+                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
+                }
+            }
+            .padding(12)
+            .frame(width: 220, alignment: .topLeading)
+
+            Divider()
+
+            // Right file list column
+            VStack(spacing: 0) {
+                HStack(spacing: 6) {
+                    Text("\(summary.totalChangeCount) changed file\(summary.totalChangeCount == 1 ? "" : "s")")
+                        .cmuxFont(size: 11, weight: .semibold)
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(action: onClose) {
+                        Image(systemName: "xmark")
+                            .cmuxFont(size: 10, weight: .semibold)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 20, height: 20)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4))
+                    .help("Close")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 5)
+
+                Divider()
+
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 2) {
+                        if !summary.mergeConflicts.isEmpty {
+                            sectionHeader("MERGE CONFLICTS", count: summary.mergeConflicts.count)
+                            ForEach(summary.mergeConflicts) { entry in
+                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
+                            }
+                        }
+                        if !summary.stagedChanges.isEmpty {
+                            sectionHeader("STAGED CHANGES", count: summary.stagedChanges.count)
+                            ForEach(summary.stagedChanges) { entry in
+                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
+                            }
+                        }
+                        if !summary.unstagedChanges.isEmpty {
+                            sectionHeader("CHANGES", count: summary.unstagedChanges.count)
+                            ForEach(summary.unstagedChanges) { entry in
+                                UncommittedFileRowView(entry: entry, onTap: { onOpenWorkingTreeDiff(entry) })
+                            }
+                        }
+                    }
+                    .padding(.vertical, 6)
+                    .padding(.horizontal, 6)
+                }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity)
+        }
+        .background(Color(nsColor: .textBackgroundColor).opacity(0.65))
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.5)),
+            alignment: .top
+        )
+        .overlay(
+            Rectangle()
+                .frame(height: 1)
+                .foregroundStyle(Color(nsColor: .separatorColor).opacity(0.5)),
+            alignment: .bottom
+        )
+    }
+
+    private func statRow(label: String, count: Int, color: Color) -> some View {
+        HStack(spacing: 6) {
+            Circle()
+                .fill(color.opacity(0.85))
+                .frame(width: 6, height: 6)
+            Text(label)
+                .cmuxFont(size: 11)
+                .foregroundStyle(.secondary)
+            Spacer()
+            Text("\(count)")
+                .cmuxFont(size: 11, weight: .semibold, design: .monospaced)
+                .foregroundStyle(.primary)
+        }
+    }
+
+    private func sectionHeader(_ title: String, count: Int) -> some View {
+        HStack(spacing: 6) {
+            Text(title)
+                .cmuxFont(size: 10, weight: .semibold)
+                .foregroundStyle(.secondary)
+            Text("\(count)")
+                .cmuxFont(size: 10, weight: .medium, design: .monospaced)
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 5)
+                .padding(.vertical, 1)
+                .background(Capsule().fill(Color.primary.opacity(0.08)))
+            Spacer()
+        }
+        .padding(.horizontal, 6)
+        .padding(.top, 6)
+        .padding(.bottom, 2)
+    }
+}
+
+private struct UncommittedFileRowView: View {
+    let entry: GitChangeEntry
+    let onTap: () -> Void
+    @State private var isHovered = false
+    @Environment(\.colorScheme) private var colorScheme
+
+    private var statusCode: GitPorcelainCode {
+        entry.section == .staged ? entry.indexStatus : entry.workTreeStatus
+    }
+
+    private var badgeColor: Color {
+        switch statusCode {
+        case .added, .untracked: return .green
+        case .deleted: return .red
+        case .renamed, .copied: return .blue
+        default: return entry.section == .mergeConflicts ? .purple : .orange
+        }
+    }
+
+    var body: some View {
+        Button(action: onTap) {
+            HStack(spacing: 6) {
+                VSCodeFileIconView(fileName: entry.displayFileName, size: 14)
+
+                Text(entry.displayFileName)
+                    .cmuxFont(size: 11.5, weight: .medium)
+                    .foregroundStyle(.primary)
+                    .lineLimit(1)
+
+                if !entry.displayDirectory.isEmpty {
+                    Text(entry.displayDirectory)
+                        .cmuxFont(size: 10.5)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
+
+                Spacer(minLength: 6)
+
+                Text(statusCode.rawValue)
+                    .cmuxFont(size: 10.5, weight: .bold, design: .monospaced)
+                    .foregroundStyle(badgeColor)
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 3.5)
+            .background(
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(isHovered ? Color.primary.opacity(0.08) : Color.clear)
+            )
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .modifier(VSCodePointingHandHoverModifier { isHovered = $0 })
+        .help(entry.path)
     }
 }
