@@ -360,6 +360,10 @@ protocol SSHFileExplorerTransport: AnyObject {
         path: String,
         connection: SSHFileExplorerConnection
     ) async throws -> Int64?
+    nonisolated func statFileSignature(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> String?
     nonisolated func readFileData(
         path: String,
         connection: SSHFileExplorerConnection
@@ -428,6 +432,15 @@ extension SSHFileExplorerTransport {
         path: String,
         connection: SSHFileExplorerConnection
     ) async throws -> Int64? {
+        _ = path
+        _ = connection
+        return nil
+    }
+
+    nonisolated func statFileSignature(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> String? {
         _ = path
         _ = connection
         return nil
@@ -796,6 +809,13 @@ final class SSHFileExplorerProvider: RemoteFileExplorerProvider, @unchecked Send
         return try await transport.statFileSize(path: path, connection: connection)
     }
 
+    func statFileSignature(path: String) async throws -> String? {
+        guard isAvailable else {
+            throw FileExplorerError.providerUnavailable
+        }
+        return try await transport.statFileSignature(path: path, connection: connection)
+    }
+
     func readFileData(path: String) async throws -> Data {
         guard isAvailable else {
             throw FileExplorerError.providerUnavailable
@@ -908,6 +928,17 @@ final class ProcessSSHFileExplorerTransport: SSHFileExplorerTransport {
         let output = try await Self.runSSHCommand(connection: connection, command: cmd)
         let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
         return Int64(trimmed)
+    }
+
+    nonisolated func statFileSignature(
+        path: String,
+        connection: SSHFileExplorerConnection
+    ) async throws -> String? {
+        let escapedPath = Self.remoteShellPathWord(path)
+        let cmd = "test -f \(escapedPath) && (stat -c '%Y:%s' -- \(escapedPath) 2>/dev/null || stat -f '%m:%z' -- \(escapedPath) 2>/dev/null)"
+        let output = try await Self.runSSHCommand(connection: connection, command: cmd)
+        let trimmed = output.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
     }
 
     nonisolated func readFileData(

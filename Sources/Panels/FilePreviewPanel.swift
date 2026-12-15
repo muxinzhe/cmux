@@ -1304,6 +1304,10 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     var cloudPreviewProviderIdentity: String?
     var isInMemoryRemoteFile: Bool = false
     var remotePreviewRefresh: (@MainActor () -> Void)?
+    var remoteSignatureChecker: (@Sendable () async -> String?)?
+    private var lastObservedRemoteSignature: String?
+    private var lastRemoteSyncCheckAt: Date = .distantPast
+    private var remoteSyncTask: Task<Void, Never>?
     var displayFilePath: String { cloudPreviewRemotePath ?? filePath }
     var cloudPreviewLease: CloudFilePreviewLease? {
         didSet {
@@ -1396,6 +1400,9 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     func close() {
         cloudPreviewLease = nil
         remotePreviewRefresh = nil
+        remoteSignatureChecker = nil
+        remoteSyncTask?.cancel()
+        remoteSyncTask = nil
         cloudPreviewProviderIdentity = nil
         isClosed = true
         unbindTabMetadata()
@@ -1412,6 +1419,53 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     }
 
     func refreshRemotePreview() { if let remotePreviewRefresh { remotePreviewRefresh() } else { _ = reloadFromDisk() } }
+
+    /// Captures the initial remote `mtime:size` signature right after opening an SSH file.
+    func primeRemoteSignatureInBackground() {
+        guard isInMemoryRemoteFile, let checker = remoteSignatureChecker else { return }
+        remoteSyncTask?.cancel()
+        remoteSyncTask = Task { [weak self] in
+            let sig = await checker()
+            guard !Task.isCancelled else { return }
+            await MainActor.run { [weak self] in
+                guard let self, !self.isClosed else { return }
+                if let sig {
+                    self.lastObservedRemoteSignature = sig
+                    self.lastRemoteSyncCheckAt = Date()
+                }
+            }
+        }
+    }
+
+    /// Lightweight background `mtime:size` check for SSH files (runs off-main over the
+    /// multiplexed ControlMaster socket in ~15–30ms; never blocks tab switching).
+    func checkRemoteModificationInBackgroundIfNeeded() {
+        guard isInMemoryRemoteFile,
+              !isClosed,
+              !isDirty,
+              !isSaving,
+              let checker = remoteSignatureChecker else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastRemoteSyncCheckAt) >= 1.5 else { return }
+        lastRemoteSyncCheckAt = now
+
+        remoteSyncTask?.cancel()
+        remoteSyncTask = Task { [weak self] in
+            let sig = await checker()
+            guard !Task.isCancelled, let sig else { return }
+            await MainActor.run { [weak self] in
+                guard let self, !self.isClosed, !self.isDirty, !self.isSaving else { return }
+                if let previous = self.lastObservedRemoteSignature {
+                    if previous != sig {
+                        self.lastObservedRemoteSignature = sig
+                        _ = self.loadTextContent(replacingDirtyContent: false)
+                    }
+                } else {
+                    self.lastObservedRemoteSignature = sig
+                }
+            }
+        }
+    }
 
     func readSurfaceSelection() async -> SurfaceSelectionReadResult {
         guard previewMode == .text else { return .unsupported }
@@ -1811,6 +1865,16 @@ struct FilePreviewPanelView: View {
         .onChange(of: panel.focusFlashToken) {
             triggerFocusFlashAnimation()
         }
+        .onChange(of: isVisibleInUI) { _, visible in
+            if visible {
+                panel.checkRemoteModificationInBackgroundIfNeeded()
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            if isVisibleInUI {
+                panel.checkRemoteModificationInBackgroundIfNeeded()
+            }
+        }
     }
 
     private var header: some View {
@@ -1819,50 +1883,22 @@ struct FilePreviewPanelView: View {
             filePath: panel.displayFilePath,
             foregroundColor: themeForegroundColor
         ) {
-            if panel.previewMode == .text {
-                if panel.isMarkdownFile {
-                    Button {
-                        panel.setMarkdownPreviewMode(!panel.isMarkdownPreviewMode)
-                    } label: {
-                        Image(systemName: panel.isMarkdownPreviewMode ? "doc.richtext" : "doc.richtext")
-                            .cmuxFont(size: 11, weight: panel.isMarkdownPreviewMode ? .semibold : .regular)
-                            .foregroundStyle(panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
-                            .frame(width: 22, height: 22)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: panel.isMarkdownPreviewMode))
-                    .help(
-                        panel.isMarkdownPreviewMode
-                            ? String(localized: "markdown.mode.switchToSource", defaultValue: "Switch to Source")
-                            : String(localized: "markdown.mode.switchToPreview", defaultValue: "Switch to Preview")
-                    )
+            if panel.previewMode == .text && panel.isMarkdownFile {
+                Button {
+                    panel.setMarkdownPreviewMode(!panel.isMarkdownPreviewMode)
+                } label: {
+                    Image(systemName: "doc.richtext")
+                        .cmuxFont(size: 11, weight: panel.isMarkdownPreviewMode ? .semibold : .regular)
+                        .foregroundStyle(panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
                 }
-
-                if !panel.isMarkdownPreviewMode {
-                    PanelHeaderIconButton(
-                        systemName: "arrow.counterclockwise",
-                        label: String(localized: "filePreview.revert", defaultValue: "Revert"),
-                        isDisabled: !panel.isDirty,
-                        action: { panel.loadTextContent() }
-                    )
-
-                    PanelHeaderIconButton(
-                        systemName: "square.and.arrow.down",
-                        label: String(localized: "filePreview.save", defaultValue: "Save"),
-                        isDisabled: !panel.isDirty || panel.isSaving,
-                        action: { panel.saveTextContent() }
-                    )
-                }
-            }
-
-            PanelHeaderIconButton(
-                systemName: "arrow.clockwise",
-                label: String(localized: "filePreview.refresh", defaultValue: "Refresh"),
-                action: { panel.refreshRemotePreview() }
-            )
-
-            if !panel.isInMemoryRemoteFile {
-                FileExternalOpenMenu(fileURL: panel.fileURL, isDisabled: panel.isFileUnavailable)
+                .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: panel.isMarkdownPreviewMode))
+                .help(
+                    panel.isMarkdownPreviewMode
+                        ? String(localized: "markdown.mode.switchToSource", defaultValue: "Switch to Source")
+                        : String(localized: "markdown.mode.switchToPreview", defaultValue: "Switch to Preview")
+                )
             }
         }
     }

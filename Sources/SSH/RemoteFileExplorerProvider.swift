@@ -14,6 +14,8 @@ protocol RemoteFileExplorerProvider: FileExplorerProvider, Sendable {
     nonisolated func downloadFile(path: String, to localURL: URL) async throws
     /// Returns the remote file size in bytes without reading file contents, or `nil` if unavailable.
     nonisolated func statFileSize(path: String) async throws -> Int64?
+    /// Returns a lightweight `mtime:size` signature for change detection, or `nil` if unavailable.
+    nonisolated func statFileSignature(path: String) async throws -> String?
     /// Reads the remote file directly into memory without writing any local temporary file.
     nonisolated func readFileData(path: String) async throws -> Data
     /// Single-round-trip read: returns file bytes immediately when `size <= maxBytes`,
@@ -25,6 +27,11 @@ protocol RemoteFileExplorerProvider: FileExplorerProvider, Sendable {
 
 extension RemoteFileExplorerProvider {
     nonisolated func statFileSize(path: String) async throws -> Int64? {
+        _ = path
+        return nil
+    }
+
+    nonisolated func statFileSignature(path: String) async throws -> String? {
         _ = path
         return nil
     }

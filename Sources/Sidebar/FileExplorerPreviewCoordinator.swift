@@ -27,7 +27,7 @@ struct FileExplorerPreviewCoordinator {
         let providerIdentity = remoteProvider.remoteIdentity
 
         // Fast synchronous path on MainActor: if this remote text file is already open,
-        // focus it immediately without even spawning a Task.
+        // focus it immediately (0ms) and check for remote edits silently in the background.
         if let existingText = Self.findExistingInMemoryRemoteTextPanel(
             path: path,
             providerIdentity: providerIdentity,
@@ -35,6 +35,7 @@ struct FileExplorerPreviewCoordinator {
         ) {
             workspace.focusPanel(existingText.id)
             workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
+            existingText.checkRemoteModificationInBackgroundIfNeeded()
             return
         }
 
@@ -125,6 +126,10 @@ struct FileExplorerPreviewCoordinator {
                             panel.remotePreviewRefresh = { [weak panel] in
                                 _ = panel?.loadTextContent(replacingDirtyContent: true)
                             }
+                            panel.remoteSignatureChecker = {
+                                try? await remoteProvider.statFileSignature(path: path)
+                            }
+                            panel.primeRemoteSignatureInBackground()
                             panel.remoteBinaryDataLoader = { remotePath in
                                 try await remoteProvider.readFileData(path: remotePath)
                             }
