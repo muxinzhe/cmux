@@ -1846,32 +1846,21 @@ struct FilePreviewPanelView: View {
                         .help(String(localized: "markdown.outline", defaultValue: "Table of Contents"))
                     }
 
-                    HStack(spacing: 2) {
-                        Button {
-                            panel.setMarkdownPreviewMode(true)
-                        } label: {
-                            Image(systemName: "doc.richtext")
-                                .cmuxFont(size: 11, weight: panel.isMarkdownPreviewMode ? .semibold : .regular)
-                                .foregroundStyle(panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
-                                .frame(width: 22, height: 22)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: panel.isMarkdownPreviewMode))
-                        .help(String(localized: "markdown.mode.preview", defaultValue: "Preview Markdown"))
-
-                        Button {
-                            panel.setMarkdownPreviewMode(false)
-                        } label: {
-                            Image(systemName: "chevron.left.forwardslash.chevron.right")
-                                .cmuxFont(size: 11, weight: !panel.isMarkdownPreviewMode ? .semibold : .regular)
-                                .foregroundStyle(!panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
-                                .frame(width: 22, height: 22)
-                                .contentShape(Rectangle())
-                        }
-                        .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: !panel.isMarkdownPreviewMode))
-                        .help(String(localized: "markdown.mode.source", defaultValue: "Edit Markdown Source"))
+                    Button {
+                        panel.setMarkdownPreviewMode(!panel.isMarkdownPreviewMode)
+                    } label: {
+                        Image(systemName: panel.isMarkdownPreviewMode ? "doc.richtext" : "doc.richtext")
+                            .cmuxFont(size: 11, weight: panel.isMarkdownPreviewMode ? .semibold : .regular)
+                            .foregroundStyle(panel.isMarkdownPreviewMode ? Color.accentColor : .secondary)
+                            .frame(width: 22, height: 22)
+                            .contentShape(Rectangle())
                     }
-                    .padding(.trailing, 4)
+                    .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 4, isActive: panel.isMarkdownPreviewMode))
+                    .help(
+                        panel.isMarkdownPreviewMode
+                            ? String(localized: "markdown.mode.switchToSource", defaultValue: "Switch to Source")
+                            : String(localized: "markdown.mode.switchToPreview", defaultValue: "Switch to Preview")
+                    )
                 }
 
                 if !panel.isMarkdownPreviewMode {
