@@ -50,6 +50,8 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         textView.isIncrementalSearchingEnabled = true
         textView.drawsBackground = drawsBackground
         textView.backgroundColor = drawsBackground ? backgroundColor : .clear
+        textView.minSize = NSSize(width: 0, height: 0)
+        textView.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         textView.isVerticallyResizable = true
         textView.isHorizontallyResizable = false
         textView.autoresizingMask = [.width]
@@ -156,13 +158,27 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         func updateReadableInsets() {
             guard let scrollView, let textView else { return }
             let availableWidth = scrollView.contentView.bounds.width
+            guard availableWidth > 0 else { return }
             let maxReadableWidth: CGFloat = 860
             let horizontalInset: CGFloat = availableWidth > maxReadableWidth + 64
                 ? floor((availableWidth - maxReadableWidth) / 2)
                 : 28
             let target = NSSize(width: max(20, horizontalInset), height: 24)
-            if textView.textContainerInset != target {
+            let insetsChanged = textView.textContainerInset != target
+            if insetsChanged {
                 textView.textContainerInset = target
+            }
+            if abs(textView.frame.width - availableWidth) > 0.5 || insetsChanged {
+                textView.setFrameSize(NSSize(width: availableWidth, height: max(textView.frame.height, scrollView.contentView.bounds.height)))
+                if let tc = textView.textContainer, let lm = textView.layoutManager {
+                    let containerWidth = max(120, availableWidth - target.width * 2)
+                    tc.size = NSSize(width: containerWidth, height: CGFloat.greatestFiniteMagnitude)
+                    lm.ensureLayout(for: tc)
+                    textView.sizeToFit()
+                    if textView.frame.width != availableWidth {
+                        textView.setFrameSize(NSSize(width: availableWidth, height: max(textView.frame.height, scrollView.contentView.bounds.height)))
+                    }
+                }
             }
         }
 
@@ -244,6 +260,15 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             textView.codeBlocks = result.codeBlocks
 
             updateReadableInsets()
+            if let tc = textView.textContainer, let lm = textView.layoutManager {
+                lm.ensureLayout(for: tc)
+                textView.sizeToFit()
+                if let scrollView {
+                    let width = max(scrollView.contentView.bounds.width, textView.frame.width)
+                    let minHeight = scrollView.contentView.bounds.height
+                    textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, minHeight)))
+                }
+            }
             if let scrollView {
                 let clipView = scrollView.contentView
                 let constrained = clipView.constrainBoundsRect(
