@@ -1262,8 +1262,6 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     @Published private(set) var focusFlashToken = 0
     @Published private(set) var previewMode: FilePreviewMode
     @Published private(set) var isMarkdownPreviewMode: Bool
-    @Published var markdownHeadings: [NativeMarkdownHeading] = []
-    var markdownScrollToLocation: ((Int) -> Void)?
     weak var markdownTextView: NSTextView?
     var remoteBinaryDataLoader: (@Sendable (String) async throws -> Data)?
     var onOpenRelativeMarkdownLink: (@MainActor (String) -> Void)?
@@ -1407,7 +1405,6 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
         selectionReader.close()
         nativeViewSessions.closeAll()
         markdownTextView = nil
-        markdownScrollToLocation = nil
         remoteBinaryDataLoader = nil
         onOpenRelativeMarkdownLink = nil
         textView = nil
@@ -1824,28 +1821,6 @@ struct FilePreviewPanelView: View {
         ) {
             if panel.previewMode == .text {
                 if panel.isMarkdownFile {
-                    if panel.isMarkdownPreviewMode && !panel.markdownHeadings.isEmpty {
-                        Menu {
-                            ForEach(panel.markdownHeadings) { heading in
-                                Button {
-                                    panel.markdownScrollToLocation?(heading.utf16Location)
-                                } label: {
-                                    Text(String(repeating: "  ", count: max(0, heading.level - 1)) + heading.title)
-                                }
-                            }
-                        } label: {
-                            Image(systemName: "list.bullet.indent")
-                                .cmuxFont(size: 11, weight: .regular)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 22, height: 22)
-                                .contentShape(Rectangle())
-                        }
-                        .menuStyle(.borderlessButton)
-                        .menuIndicator(.hidden)
-                        .fixedSize()
-                        .help(String(localized: "markdown.outline", defaultValue: "Table of Contents"))
-                    }
-
                     Button {
                         panel.setMarkdownPreviewMode(!panel.isMarkdownPreviewMode)
                     } label: {

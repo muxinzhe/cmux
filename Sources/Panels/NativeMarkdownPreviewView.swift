@@ -199,9 +199,6 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 textView.drawsBackground = drawsBackground
                 textView.backgroundColor = drawsBackground ? backgroundColor : .clear
                 panel.markdownTextView = textView
-                panel.markdownScrollToLocation = { [weak self] utf16Location in
-                    self?.scrollTo(utf16Location: utf16Location)
-                }
             }
 
             // Skip work while hidden (e.g. switched to Source mode or another tab).
@@ -265,7 +262,6 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             storage.endEditing()
 
             self.headings = result.headings
-            panel?.markdownHeadings = result.headings
             textView.codeBlocks = result.codeBlocks
 
             updateReadableInsets()
