@@ -4,8 +4,12 @@ public enum TokenRole: Sendable, Equatable, Hashable {
     case foreground
     /// Comments and quotes.
     case comment
-    /// Keywords, tags, literals (`true`, `func`, JSX tags).
+    /// Keywords, tags, literals (`true`, `func`, `struct`, `let`, JSX tags).
     case keyword
+    /// Control-flow & import keywords (`if`, `else`, `for`, `return`, `import`).
+    case controlKeyword
+    /// Function and method identifiers.
+    case function
     /// Types, class names, builtins.
     case type
     /// String literals.

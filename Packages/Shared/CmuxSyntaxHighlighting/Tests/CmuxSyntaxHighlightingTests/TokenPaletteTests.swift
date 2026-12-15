@@ -3,25 +3,29 @@ import Testing
 
 @Suite("Cmux token palette")
 struct TokenPaletteTests {
-    @Test("Dark keywords use published product blue")
+    @Test("Dark keywords use VS Code Dark+ palette")
     func darkKeywordIsProductBlue() {
-        #expect(TokenPalette.cmuxDark.keyword.hexString == "#0091FF")
+        #expect(TokenPalette.cmuxDark.keyword.hexString == "#569CD6")
+        #expect(TokenPalette.cmuxDark.controlKeyword.hexString == "#C586C0")
+        #expect(TokenPalette.cmuxDark.function.hexString == "#DCDCAA")
         #expect(TokenTheme.dark.palette.keyword == TokenPalette.cmuxDark.keyword)
     }
 
-    @Test("Light keywords use product-blue-on-foreground")
+    @Test("Light keywords use VS Code Light+ palette")
     func lightKeywordIsReadableProductBlue() {
-        #expect(TokenPalette.cmuxLight.keyword.hexString == "#006DC1")
-        #expect(TokenPalette.cmuxLight.type.hexString == "#0073D9")
-        #expect(TokenPalette.cmuxLight.regexp.hexString == "#0088FF")
+        #expect(TokenPalette.cmuxLight.keyword.hexString == "#0000FF")
+        #expect(TokenPalette.cmuxLight.controlKeyword.hexString == "#AF00DB")
+        #expect(TokenPalette.cmuxLight.function.hexString == "#795E26")
+        #expect(TokenPalette.cmuxLight.type.hexString == "#267F99")
+        #expect(TokenPalette.cmuxLight.regexp.hexString == "#811F3F")
         #expect(TokenTheme.light.palette.keyword == TokenPalette.cmuxLight.keyword)
     }
 
-    @Test("Surfaces keep brand neutrals")
+    @Test("Surfaces keep VS Code foreground and comments")
     func neutralsMatchMarketingTokens() {
-        #expect(TokenPalette.cmuxDark.foreground.hexString == "#EDEDED")
-        #expect(TokenPalette.cmuxLight.foreground.hexString == "#171717")
-        #expect(TokenPalette.cmuxLight.comment.hexString == "#737373")
+        #expect(TokenPalette.cmuxDark.foreground.hexString == "#D4D4D4")
+        #expect(TokenPalette.cmuxLight.foreground.hexString == "#000000")
+        #expect(TokenPalette.cmuxLight.comment.hexString == "#008000")
     }
 
     @Test("Parses hash and bare hex")

@@ -40,7 +40,7 @@ struct HighlightrSyntaxEngineTests {
             effectiveRange: nil
         )
         #expect(
-            HighlightColorRemapper(theme: .dark).hexKey(from: color as Any) == "0091FF"
+            HighlightColorRemapper(theme: .dark).hexKey(from: color as Any) == "569CD6"
         )
     }
 #endif

@@ -338,6 +338,8 @@ public actor TreeSitterSyntaxEngine: SyntaxHighlightingEngine {
             .foreground: makePlatformColor(palette.foreground),
             .comment: makePlatformColor(palette.comment),
             .keyword: makePlatformColor(palette.keyword),
+            .controlKeyword: makePlatformColor(palette.controlKeyword),
+            .function: makePlatformColor(palette.function),
             .type: makePlatformColor(palette.type),
             .string: makePlatformColor(palette.string),
             .number: makePlatformColor(palette.number),
@@ -356,13 +358,23 @@ public actor TreeSitterSyntaxEngine: SyntaxHighlightingEngine {
         while ts_query_cursor_next_capture(cursor, &match, &captureIndex) {
             let cap = match.captures[Int(captureIndex)]
             let cid = Int(cap.index)
-            guard cid < roleByCapture.count, let role = roleByCapture[cid],
-                  let color = colorByRole[role] else {
+            guard cid < roleByCapture.count, var role = roleByCapture[cid] else {
                 continue
             }
             let startByte = Int(ts_node_start_byte(cap.node))
             let endByte = Int(ts_node_end_byte(cap.node))
             guard startByte >= 0, endByte > startByte, endByte <= utf8.count else { continue }
+
+            // Refine generic `@keyword` captures into VS Code's distinct control-flow purple
+            // (`if`, `else`, `for`, `while`, `return`, `import`, `#include`, etc.).
+            if role == .keyword, endByte - startByte <= 16 {
+                let tokenText = String(decoding: utf8[startByte..<endByte], as: UTF8.self)
+                if Self.controlFlowKeywords.contains(tokenText) {
+                    role = .controlKeyword
+                }
+            }
+
+            guard let color = colorByRole[role] else { continue }
             let startU16 = byteToUTF16[startByte]
             let endU16 = byteToUTF16[endByte]
             guard endU16 > startU16, endU16 <= utf16Length else { continue }
@@ -408,27 +420,46 @@ public actor TreeSitterSyntaxEngine: SyntaxHighlightingEngine {
         return map
     }
 
+    private nonisolated static let controlFlowKeywords: Set<String> = [
+        "if", "else", "elif", "elsif", "switch", "case", "default", "match",
+        "for", "while", "do", "loop", "repeat", "until", "in", "of",
+        "return", "break", "continue", "goto", "fallthrough", "yield", "await",
+        "try", "catch", "finally", "throw", "throws", "rethrows", "except", "raise", "defer", "guard",
+        "import", "from", "export", "as", "package", "use", "require", "include",
+        "#include", "#import", "#if", "#ifdef", "#ifndef", "#else", "#elif", "#endif", "#pragma",
+        "begin", "end", "endcase", "endfunction", "endmodule", "endtask", "generate", "endgenerate",
+        "always", "always_ff", "always_comb", "always_latch", "assign",
+        "then", "fi", "done", "esac", "with", "pass", "assert",
+    ]
+
     private nonisolated static func tokenRole(forCaptureName name: String) -> TokenRole? {
         if name == "constant.builtin" {
             return .keyword
+        }
+        if name.hasPrefix("keyword.control") || name.hasPrefix("keyword.return") || name.hasPrefix("keyword.import") || name.hasPrefix("keyword.directive") {
+            return .controlKeyword
         }
         let prefix = name.split(separator: ".").first.map(String.init) ?? name
         switch prefix {
         case "comment":
             return .comment
-        case "keyword", "conditional", "repeat", "include", "exception", "storageclass", "preproc", "tag", "boolean":
+        case "conditional", "repeat", "include", "exception", "preproc":
+            return .controlKeyword
+        case "keyword", "storageclass", "tag", "boolean":
             return .keyword
+        case "function", "method":
+            return .function
         case "type", "constructor", "namespace", "module", "class":
             return .type
-        case "string", "character", "escape":
+        case "string", "character":
             return .string
-        case "number", "float", "constant":
+        case "number", "float":
             return .number
-        case "function", "method", "attribute", "property", "field", "label", "decorator", "macro":
+        case "attribute", "property", "field", "label", "decorator", "macro", "constant":
             return .attribute
         case "variable", "parameter":
             return .variable
-        case "regexp", "regex", "operator":
+        case "regexp", "regex", "escape":
             return .regexp
         default:
             return nil

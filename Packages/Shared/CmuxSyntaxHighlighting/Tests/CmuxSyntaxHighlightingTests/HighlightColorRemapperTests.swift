@@ -31,7 +31,7 @@ struct HighlightColorRemapperTests {
             effectiveRange: nil
         )
         let hex = try #require(HighlightColorRemapper(theme: .dark).hexKey(from: color as Any))
-        #expect(hex == "0091FF")
+        #expect(hex == "569CD6")
     }
 
     @Test("Xcode light keyword becomes readable product blue")
@@ -56,7 +56,7 @@ struct HighlightColorRemapperTests {
             effectiveRange: nil
         )
         let hex = try #require(HighlightColorRemapper(theme: .light).hexKey(from: color as Any))
-        #expect(hex == "006DC1")
+        #expect(hex == "0000FF")
     }
 #endif
 
@@ -106,7 +106,7 @@ struct HighlightColorRemapperTests {
 
         let remapped = remapper.remap(source)
         let color = remapped.attribute(.foregroundColor, at: 0, effectiveRange: nil)
-        #expect(remapper.hexKey(from: color as Any) == "0091FF")
+        #expect(remapper.hexKey(from: color as Any) == "569CD6")
     }
 
     @Test("Source-map lookup retains uppercase hex-key matching")
@@ -151,17 +151,17 @@ struct HighlightColorRemapperTests {
         let trueRange = ns.range(of: "true")
         #expect(trueRange.location != NSNotFound)
         let trueHex = hex(in: highlighted.value, at: trueRange.location)
-        #expect(trueHex == "0091FF")
+        #expect(trueHex == "569CD6")
 
         let stringRange = ns.range(of: "\"cmux\"")
         #expect(stringRange.location != NSNotFound)
         let stringHex = hex(in: highlighted.value, at: stringRange.location + 1)
-        #expect(stringHex == "E0B86A")
+        #expect(stringHex == "CE9178")
 
         let numberRange = ns.range(of: "3")
         #expect(numberRange.location != NSNotFound)
         let numberHex = hex(in: highlighted.value, at: numberRange.location)
-        #expect(numberHex == "5ED0C8")
+        #expect(numberHex == "B5CEA8")
 
         #expect(!containsHex(highlighted.value, "FC5FA3"))
         #expect(!containsHex(highlighted.value, "FC6A5D"))
@@ -178,7 +178,7 @@ struct HighlightColorRemapperTests {
         let trueRange = ns.range(of: "true")
         #expect(trueRange.location != NSNotFound)
         let trueHex = hex(in: highlighted.value, at: trueRange.location)
-        #expect(trueHex == "006DC1")
+        #expect(trueHex == "0000FF")
         #expect(!containsHex(highlighted.value, "AA0D91"))
     }
 
