@@ -634,7 +634,7 @@ private final class NativeMarkdownTextView: NSTextView {
         addSubview(btn)
         return btn
     }()
-    private var resetCopyTitleWork: DispatchWorkItem?
+    private var resetCopyTitleGeneration: UInt64 = 0
 
     override func updateTrackingAreas() {
         super.updateTrackingAreas()
@@ -703,11 +703,11 @@ private final class NativeMarkdownTextView: NSTextView {
         guard let block = hoveredBlock else { return }
         onCopyCodeBlock?(block.code)
         copyButton.title = "Copied"
-        resetCopyTitleWork?.cancel()
-        let work = DispatchWorkItem { [weak self] in
-            self?.copyButton.title = "Copy"
+        resetCopyTitleGeneration &+= 1
+        let gen = resetCopyTitleGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2) { [weak self] in
+            guard let self, self.resetCopyTitleGeneration == gen else { return }
+            self.copyButton.title = "Copy"
         }
-        resetCopyTitleWork = work
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.2, execute: work)
     }
 }

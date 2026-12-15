@@ -61,9 +61,6 @@
          location = "group:CmuxMemoryPressure">
       </FileRef>
       <FileRef
-         location = "group:CmuxNotifications">
-      </FileRef>
-      <FileRef
          location = "group:CmuxPanes">
       </FileRef>
       <FileRef
@@ -104,9 +101,6 @@
       </FileRef>
       <FileRef
          location = "group:CmuxTextActions">
-      </FileRef>
-      <FileRef
-         location = "group:CmuxWebPreview">
       </FileRef>
       <FileRef
          location = "group:CmuxWindowing">
