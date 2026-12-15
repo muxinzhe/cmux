@@ -18,10 +18,10 @@ final class FileExplorerHeaderView: NSView {
     private let iconView = CmuxResolvedIconImageView()
     private let pathLabel = NSTextField(labelWithString: "")
     private let actionsStack = NSStackView()
-    private let newFileButton = NSButton()
-    private let newFolderButton = NSButton()
-    private let refreshButton = NSButton()
-    private let collapseAllButton = NSButton()
+    private let newFileButton = FileExplorerHoverIconButton()
+    private let newFolderButton = FileExplorerHoverIconButton()
+    private let refreshButton = FileExplorerHoverIconButton()
+    private let collapseAllButton = FileExplorerHoverIconButton()
 
     private var actions = Actions()
     private var pathTrailingToActionsConstraint: NSLayoutConstraint?
@@ -148,8 +148,8 @@ final class FileExplorerHeaderView: NSView {
         button.setAccessibilityLabel(tooltip)
         button.setAccessibilityIdentifier(accessibilityIdentifier)
         NSLayoutConstraint.activate([
-            button.widthAnchor.constraint(equalToConstant: 20),
-            button.heightAnchor.constraint(equalToConstant: 20),
+            button.widthAnchor.constraint(equalToConstant: 22),
+            button.heightAnchor.constraint(equalToConstant: 22),
         ])
     }
 
@@ -229,6 +229,103 @@ final class FileExplorerHeaderView: NSView {
             ))
             pathLabel.stringValue = displayPath
             pathLabel.toolTip = displayPath
+        }
+    }
+}
+
+/// AppKit icon button with VS Code-style rounded hover highlight, press feedback,
+/// and pointing-hand cursor.
+private final class FileExplorerHoverIconButton: NSButton {
+    private var trackingAreaRef: NSTrackingArea?
+    private var isHovered = false
+    private var didPushCursor = false
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+        layer?.cornerRadius = 4
+        layer?.cornerCurve = .continuous
+    }
+
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    override var isEnabled: Bool {
+        didSet {
+            if !isEnabled {
+                isHovered = false
+                updateCursor(false)
+            }
+            updateHoverChrome()
+        }
+    }
+
+    override func updateTrackingAreas() {
+        super.updateTrackingAreas()
+        if let trackingAreaRef {
+            removeTrackingArea(trackingAreaRef)
+        }
+        let area = NSTrackingArea(
+            rect: bounds,
+            options: [.activeInKeyWindow, .inVisibleRect, .mouseEnteredAndExited],
+            owner: self,
+            userInfo: nil
+        )
+        addTrackingArea(area)
+        trackingAreaRef = area
+    }
+
+    override func mouseEntered(with event: NSEvent) {
+        super.mouseEntered(with: event)
+        guard isEnabled else { return }
+        isHovered = true
+        updateCursor(true)
+        updateHoverChrome()
+    }
+
+    override func mouseExited(with event: NSEvent) {
+        super.mouseExited(with: event)
+        isHovered = false
+        updateCursor(false)
+        updateHoverChrome()
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window == nil {
+            isHovered = false
+            updateCursor(false)
+            updateHoverChrome()
+        }
+    }
+
+    override func mouseDown(with event: NSEvent) {
+        guard isEnabled else { return }
+        layer?.backgroundColor = NSColor.labelColor.withAlphaComponent(0.16).cgColor
+        super.mouseDown(with: event)
+        updateHoverChrome()
+    }
+
+    private func updateHoverChrome() {
+        guard isEnabled else {
+            layer?.backgroundColor = NSColor.clear.cgColor
+            contentTintColor = .secondaryLabelColor
+            return
+        }
+        layer?.backgroundColor = isHovered
+            ? NSColor.labelColor.withAlphaComponent(0.10).cgColor
+            : NSColor.clear.cgColor
+        contentTintColor = isHovered ? .labelColor : .secondaryLabelColor
+    }
+
+    private func updateCursor(_ active: Bool) {
+        if active && !didPushCursor {
+            NSCursor.pointingHand.push()
+            didPushCursor = true
+        } else if !active && didPushCursor {
+            NSCursor.pop()
+            didPushCursor = false
         }
     }
 }
