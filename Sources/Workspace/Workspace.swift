@@ -8125,6 +8125,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         if let targetIndex {
             _ = bonsplitController.reorderTab(newTabId, toIndex: targetIndex)
         }
+        filePreviewPanel.bindTabMetadata(to: self)
         publishCmuxSurfaceCreated(
             filePreviewPanel.id,
             paneId: paneId,
