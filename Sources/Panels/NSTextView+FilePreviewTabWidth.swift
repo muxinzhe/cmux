@@ -32,6 +32,8 @@ extension NSTextView {
             paragraphStyle.setParagraphStyle(defaultParagraphStyle)
         }
         paragraphStyle.defaultTabInterval = interval
+        // Match VS Code's comfortable ~1.42x editor line height so lines breathe cleanly.
+        paragraphStyle.lineHeightMultiple = 1.42
         // Explicit stops override `defaultTabInterval`; clear them so the
         // editor and indent-guide overlay share one tab geometry.
         paragraphStyle.tabStops = []

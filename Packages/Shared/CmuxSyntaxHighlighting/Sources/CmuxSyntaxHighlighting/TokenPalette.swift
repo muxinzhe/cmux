@@ -50,9 +50,9 @@ public struct TokenPalette: Sendable, Equatable {
         variable: TokenColor(red: 0x9C, green: 0xDC, blue: 0xFE),
         regexp: TokenColor(red: 0xD1, green: 0x69, blue: 0x69),
         currentLine: TokenColor(red: 0x00, green: 0x91, blue: 0xFF),
-        currentLineAlpha: 0.12,
+        currentLineAlpha: 0.10,
         indentGuide: TokenColor(red: 0xA3, green: 0xA3, blue: 0xA3),
-        indentGuideAlpha: 0.35
+        indentGuideAlpha: 0.18
     )
 
     /// VS Code Light+ palette.
@@ -69,9 +69,9 @@ public struct TokenPalette: Sendable, Equatable {
         variable: TokenColor(red: 0x00, green: 0x10, blue: 0x80),
         regexp: TokenColor(red: 0x81, green: 0x1F, blue: 0x3F),
         currentLine: TokenColor(red: 0x00, green: 0x88, blue: 0xFF),
-        currentLineAlpha: 0.08,
+        currentLineAlpha: 0.06,
         indentGuide: TokenColor(red: 0x73, green: 0x73, blue: 0x73),
-        indentGuideAlpha: 0.35
+        indentGuideAlpha: 0.16
     )
 
     /// Color assigned to `role` in this palette.

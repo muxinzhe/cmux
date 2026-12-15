@@ -445,7 +445,7 @@ public actor TreeSitterSyntaxEngine: SyntaxHighlightingEngine {
             return .comment
         case "conditional", "repeat", "include", "exception", "preproc":
             return .controlKeyword
-        case "keyword", "storageclass", "tag", "boolean":
+        case "keyword", "storageclass", "tag", "boolean", "attribute", "decorator":
             return .keyword
         case "function", "method":
             return .function
@@ -455,7 +455,7 @@ public actor TreeSitterSyntaxEngine: SyntaxHighlightingEngine {
             return .string
         case "number", "float":
             return .number
-        case "attribute", "property", "field", "label", "decorator", "macro", "constant":
+        case "property", "field", "label", "macro", "constant":
             return .attribute
         case "variable", "parameter":
             return .variable

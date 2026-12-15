@@ -159,16 +159,16 @@ final class FilePreviewSyntaxStyler {
     ) -> Bool {
         guard let storage = textView.textStorage else { return false }
         let selectedRanges = textView.selectedRanges
-        let effectivePointSize = (textView.font
-            ?? NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)).pointSize
-        let fonts = SyntaxFonts(pointSize: effectivePointSize)
+        let baseFont = textView.font ?? CmuxCodeFontResolver.terminalFont(weight: .regular)
+        let paragraphStyle = textView.defaultParagraphStyle
+        let fonts = SyntaxFonts(baseFont: baseFont)
         storage.beginEditing()
         let appliedHighlighted: Bool
         if let highlighted, highlighted.value.length == storage.length {
             let full = NSRange(location: 0, length: highlighted.value.length)
             highlighted.value.enumerateAttributes(in: full, options: []) { attributes, range, _ in
                 storage.setAttributes(
-                    Self.normalized(attributes, fonts: fonts),
+                    Self.normalized(attributes, fonts: fonts, paragraphStyle: paragraphStyle),
                     range: range
                 )
             }
@@ -177,6 +177,9 @@ final class FilePreviewSyntaxStyler {
             let full = NSRange(location: 0, length: storage.length)
             storage.addAttribute(.foregroundColor, value: defaultColor, range: full)
             storage.addAttribute(.font, value: fonts.regular, range: full)
+            if let paragraphStyle {
+                storage.addAttribute(.paragraphStyle, value: paragraphStyle, range: full)
+            }
             storage.removeAttribute(.backgroundColor, range: full)
             appliedHighlighted = false
         }
@@ -222,10 +225,10 @@ final class FilePreviewSyntaxStyler {
         let italic: NSFont
         let boldItalic: NSFont
 
-        init(pointSize: CGFloat) {
-            regular = NSFont.monospacedSystemFont(ofSize: pointSize, weight: .regular)
-            bold = NSFont.monospacedSystemFont(ofSize: pointSize, weight: .bold)
-            italic = NSFontManager.shared.convert(regular, toHaveTrait: .italicFontMask)
+        init(baseFont: NSFont) {
+            regular = baseFont
+            bold = NSFontManager.shared.convert(baseFont, toHaveTrait: .boldFontMask)
+            italic = NSFontManager.shared.convert(baseFont, toHaveTrait: .italicFontMask)
             boldItalic = NSFontManager.shared.convert(bold, toHaveTrait: .italicFontMask)
         }
 
@@ -241,12 +244,16 @@ final class FilePreviewSyntaxStyler {
 
     private static func normalized(
         _ attributes: [NSAttributedString.Key: Any],
-        fonts: SyntaxFonts
+        fonts: SyntaxFonts,
+        paragraphStyle: NSParagraphStyle?
     ) -> [NSAttributedString.Key: Any] {
         var normalized = attributes
         normalized.removeValue(forKey: .backgroundColor)
         let traits = (attributes[.font] as? NSFont)?.fontDescriptor.symbolicTraits ?? []
         normalized[.font] = fonts.font(for: traits)
+        if let paragraphStyle {
+            normalized[.paragraphStyle] = paragraphStyle
+        }
         return normalized
     }
 }
