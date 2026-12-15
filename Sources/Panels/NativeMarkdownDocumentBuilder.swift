@@ -50,6 +50,27 @@ extension NSAttributedString.Key {
 struct NativeMarkdownTheme: Equatable, Sendable {
     let isDark: Bool
     let baseFontSize: CGFloat
+    let codeFontFamily: String
+
+    init(isDark: Bool, baseFontSize: CGFloat, codeFontFamily: String = "") {
+        self.isDark = isDark
+        self.baseFontSize = baseFontSize
+        self.codeFontFamily = codeFontFamily
+    }
+
+    func codeFont(size: CGFloat, weight: NSFont.Weight = .regular) -> NSFont {
+        let trimmed = codeFontFamily.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !trimmed.isEmpty {
+            let base = NSFontDescriptor(fontAttributes: [.family: trimmed])
+            let desc = weight != .regular
+                ? base.addingAttributes([.traits: [NSFontDescriptor.TraitKey.weight: weight]])
+                : base
+            if let resolved = NSFont(descriptor: desc, size: size) {
+                return resolved
+            }
+        }
+        return NSFont.monospacedSystemFont(ofSize: size, weight: weight)
+    }
 
     var textColor: NSColor { isDark ? NSColor(white: 0.90, alpha: 1) : NSColor(white: 0.13, alpha: 1) }
     var secondaryTextColor: NSColor { isDark ? NSColor(white: 0.62, alpha: 1) : NSColor(white: 0.42, alpha: 1) }
@@ -76,18 +97,18 @@ final class NativeMarkdownDocumentBuilder {
         cmark_gfm_core_extensions_ensure_registered()
     }()
 
-    fileprivate static func highlightCode(_ code: String, language: String, isDark: Bool, fontSize: CGFloat) -> NSAttributedString? {
+    fileprivate static func highlightCode(_ code: String, language: String, theme: NativeMarkdownTheme, fontSize: CGFloat) -> NSAttributedString? {
         guard !code.isEmpty, code.utf8.count <= 256 * 1024 else { return nil }
-        let theme: TokenTheme = isDark ? .dark : .light
+        let tokenTheme: TokenTheme = theme.isDark ? .dark : .light
         guard let raw = TreeSitterSyntaxEngine.highlightSync(
             text: code,
             language: language.isEmpty ? nil : language,
-            theme: theme
+            theme: tokenTheme
         ) else {
             return nil
         }
         let mutable = NSMutableAttributedString(attributedString: raw)
-        let font = NSFont.monospacedSystemFont(ofSize: fontSize, weight: .regular)
+        let font = theme.codeFont(size: fontSize, weight: .regular)
         mutable.addAttribute(.font, value: font, range: NSRange(location: 0, length: mutable.length))
         return mutable
     }
@@ -510,8 +531,8 @@ private final class ASTWalker {
             return
         }
 
-        let codeFontSize = max(11, theme.baseFontSize - 1.5)
-        let codeFont = NSFont.monospacedSystemFont(ofSize: codeFontSize, weight: .regular)
+        let codeFontSize = max(10, theme.baseFontSize - 0.5)
+        let codeFont = theme.codeFont(size: codeFontSize, weight: .regular)
         let codeParagraph = NSMutableParagraphStyle()
         let baseIndent = listIndent(for: context) + CGFloat(context.blockquoteDepth) * 16
         codeParagraph.firstLineHeadIndent = baseIndent + 14
@@ -533,7 +554,7 @@ private final class ASTWalker {
             langStyle.paragraphSpacingBefore = 8
             langStyle.paragraphSpacing = 4
             output.append(NSAttributedString(string: language + "\n", attributes: [
-                .font: NSFont.monospacedSystemFont(ofSize: max(10, codeFontSize - 1.5), weight: .medium),
+                .font: theme.codeFont(size: max(10, codeFontSize - 1.5), weight: .medium),
                 .foregroundColor: theme.secondaryTextColor,
                 .paragraphStyle: langStyle,
                 .cmuxMarkdownCodeBlock: blockID,
@@ -544,7 +565,7 @@ private final class ASTWalker {
         if let colored = NativeMarkdownDocumentBuilder.highlightCode(
             trimmedCode,
             language: language,
-            isDark: theme.isDark,
+            theme: theme,
             fontSize: codeFontSize
         ) {
             let mutable = NSMutableAttributedString(attributedString: colored)
@@ -758,7 +779,7 @@ private final class ASTWalker {
         case CMARK_NODE_CODE:
             if let literal = cmark_node_get_literal(node) {
                 let code = String(cString: literal)
-                let codeFont = NSFont.monospacedSystemFont(ofSize: max(11, style.fontSize - 1.2), weight: .regular)
+                let codeFont = theme.codeFont(size: max(10, style.fontSize - 0.5), weight: .regular)
                 var attrs: [NSAttributedString.Key: Any] = [
                     .font: codeFont,
                     .foregroundColor: style.linkURL != nil ? theme.linkColor : theme.inlineCodeForeground,
@@ -955,8 +976,8 @@ private final class ASTWalker {
     ) -> [NSAttributedString.Key: Any] {
         var font: NSFont
         if style.isInlineCode || style.isKbd {
-            font = NSFont.monospacedSystemFont(
-                ofSize: max(10.5, style.fontSize - 1.2),
+            font = theme.codeFont(
+                size: max(10, style.fontSize - 0.5),
                 weight: style.isBold ? .semibold : .regular
             )
         } else {
@@ -1353,8 +1374,8 @@ private final class ASTWalker {
         case "pre":
             let rawCode = Self.plainText(from: children)
             let trimmedCode = rawCode.hasSuffix("\n") ? String(rawCode.dropLast()) : rawCode
-            let codeFontSize = max(11, theme.baseFontSize - 1.5)
-            let codeFont = NSFont.monospacedSystemFont(ofSize: codeFontSize, weight: .regular)
+            let codeFontSize = max(10, theme.baseFontSize - 0.5)
+            let codeFont = theme.codeFont(size: codeFontSize, weight: .regular)
             let codeParagraph = NSMutableParagraphStyle()
             codeParagraph.firstLineHeadIndent = 14
             codeParagraph.headIndent = 14

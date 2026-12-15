@@ -103,7 +103,7 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         private weak var layoutManager: NativeMarkdownLayoutManager?
 
         private var lastRenderedRevision: Int?
-        private var lastRenderedIsDark: Bool?
+        private var lastRenderedTheme: NativeMarkdownTheme?
         private var lastRenderedPanelID: UUID?
         private var renderTask: Task<Void, Never>?
         private var imageTasks: [Task<Void, Never>] = []
@@ -204,19 +204,26 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 }
             }
 
-            let theme = NativeMarkdownTheme(isDark: isDark, baseFontSize: 14)
+            let terminalFont = CmuxCodeFontResolver.terminalFont(weight: .regular)
+            let configuredFamily = GhosttyConfig.loadForCmux().fontFamily
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            let theme = NativeMarkdownTheme(
+                isDark: isDark,
+                baseFontSize: terminalFont.pointSize,
+                codeFontFamily: configuredFamily
+            )
             layoutManager?.theme = theme
 
             // 0ms fast path: skip re-render when panel, content revision, and theme match.
             if lastRenderedPanelID == panel.id,
                lastRenderedRevision == panel.textContentRevision,
-               lastRenderedIsDark == isDark {
+               lastRenderedTheme == theme {
                 return
             }
 
             lastRenderedPanelID = panel.id
             lastRenderedRevision = panel.textContentRevision
-            lastRenderedIsDark = isDark
+            lastRenderedTheme = theme
 
             let markdown = panel.textContent
             let basePath = panel.displayFilePath

@@ -552,7 +552,8 @@ final class SavingTextView: NSTextView {
     }
 
     override func smartMagnify(with event: NSEvent) {
-        if previewFontSize == Self.defaultPreviewFontSize {
+        let defaultSize = CmuxCodeFontResolver.terminalBaseFontSize
+        if previewFontSize == defaultSize {
             _ = setPreviewFontSize(18)
         } else {
             _ = resetPreviewFontSize()
