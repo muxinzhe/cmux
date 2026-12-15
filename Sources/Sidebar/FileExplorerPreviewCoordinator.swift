@@ -1,6 +1,30 @@
 import AppKit
 import Bonsplit
 
+/// Tracks whether the next sidebar file open is a VS Code-style ephemeral preview
+/// (single-click) or a permanent pinned open (double-click / explicit open).
+@MainActor
+final class FilePreviewOpenIntentCoordinator {
+    static let shared = FilePreviewOpenIntentCoordinator()
+    private var nextIsPreview = false
+
+    private init() {}
+
+    func markNextOpenPreview() {
+        nextIsPreview = true
+    }
+
+    func markNextOpenPinned() {
+        nextIsPreview = false
+    }
+
+    func consumeNextIsPreview() -> Bool {
+        let value = nextIsPreview
+        nextIsPreview = false
+        return value
+    }
+}
+
 /// Opens local files directly and remote SSH files using a split strategy:
 /// - Text / code / Markdown files: loaded and edited 100% in memory over SSH
 ///   (`⌘S` writes back directly to the remote host — zero `/var/folders` temp files).
@@ -17,10 +41,36 @@ struct FileExplorerPreviewCoordinator {
         guard store.workspaceRootIdentity == workspace.id, let provider = store.provider,
               provider.isAvailable else { return }
         let context = store.resourceContextID
+        let isPreviewOpen = FilePreviewOpenIntentCoordinator.shared.consumeNextIsPreview()
+        let canonicalTargetPath = (path as NSString).standardizingPath
+
         if provider is LocalFileExplorerProvider {
             guard !workspace.usesRemoteDirectoryProvenance else { return }
-            _ = workspace.openFileSurfaces(inPane: pane, filePaths: [path], focus: true,
-                                          reuseExisting: true, duplicateWhenFocused: false)
+            if let existing = Self.findExistingLocalFilePreviewPanel(path: path, workspace: workspace) {
+                workspace.focusPanel(existing.id)
+                if !isPreviewOpen {
+                    workspace.pinFilePreviewPanel(existing.id)
+                }
+                workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existing)
+                return
+            }
+            let targetIndex: Int? = isPreviewOpen
+                ? workspace.consumeEphemeralPreviewReplacementSlot(
+                    inPane: pane,
+                    excludingCanonicalPath: canonicalTargetPath
+                )
+                : nil
+            let opened = workspace.openFileSurfaces(
+                inPane: pane,
+                filePaths: [path],
+                focus: true,
+                targetIndex: targetIndex,
+                reuseExisting: true,
+                duplicateWhenFocused: false
+            )
+            if isPreviewOpen, let preview = opened.first as? FilePreviewPanel {
+                workspace.registerEphemeralFilePreviewPanel(preview.id, inPane: pane)
+            }
             return
         }
         guard let remoteProvider = provider as? any RemoteFileExplorerProvider else { return }
@@ -34,6 +84,9 @@ struct FileExplorerPreviewCoordinator {
             workspace: workspace
         ) {
             workspace.focusPanel(existingText.id)
+            if !isPreviewOpen {
+                workspace.pinFilePreviewPanel(existingText.id)
+            }
             workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
             existingText.checkRemoteModificationInBackgroundIfNeeded()
             return
@@ -89,9 +142,18 @@ struct FileExplorerPreviewCoordinator {
                             workspace: workspace
                         ) {
                             workspace.focusPanel(existingText.id)
+                            if !isPreviewOpen {
+                                workspace.pinFilePreviewPanel(existingText.id)
+                            }
                             workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
                             return
                         }
+                        let targetIndex: Int? = isPreviewOpen
+                            ? workspace.consumeEphemeralPreviewReplacementSlot(
+                                inPane: pane,
+                                excludingCanonicalPath: canonicalTargetPath
+                            )
+                            : nil
                         let loader: @Sendable (URL) async -> FilePreviewTextLoader.Result = { _ in
                             do {
                                 let freshData = try await remoteProvider.readFileData(path: path)
@@ -121,8 +183,12 @@ struct FileExplorerPreviewCoordinator {
                             initialTextResult: .loaded(content: decoded.text, encoding: decoded.encoding),
                             textLoader: loader,
                             textSaver: saver,
-                            focus: true
+                            focus: true,
+                            targetIndex: targetIndex
                         ) {
+                            if isPreviewOpen {
+                                workspace.registerEphemeralFilePreviewPanel(panel.id, inPane: pane)
+                            }
                             panel.remotePreviewRefresh = { [weak panel] in
                                 _ = panel?.loadTextContent(replacingDirtyContent: true)
                             }
@@ -181,6 +247,20 @@ struct FileExplorerPreviewCoordinator {
                 Self.present(error, window: AppDelegate.shared?.mainWindowContainingWorkspace(workspace.id))
             }
         }
+    }
+
+    private static func findExistingLocalFilePreviewPanel(
+        path: String,
+        workspace: Workspace
+    ) -> FilePreviewPanel? {
+        let canonical = (path as NSString).resolvingSymlinksInPath
+        return workspace.panels.values
+            .compactMap { $0 as? FilePreviewPanel }
+            .first {
+                !$0.isClosed &&
+                    !$0.isInMemoryRemoteFile &&
+                    ($0.filePath as NSString).resolvingSymlinksInPath == canonical
+            }
     }
 
     private static func findExistingInMemoryRemoteTextPanel(

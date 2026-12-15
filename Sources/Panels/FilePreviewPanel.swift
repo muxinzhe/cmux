@@ -1796,6 +1796,12 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     private func setTabMetadataDirtyState(_ nextValue: Bool) {
         guard isDirty != nextValue else { return }
         isDirty = nextValue
+        if nextValue {
+            AppDelegate.shared?
+                .workspaceContainingPanel(panelId: id, preferredWorkspaceId: workspaceId)?
+                .workspace
+                .pinFilePreviewPanel(id)
+        }
         publishTabMetadataUpdate()
     }
 

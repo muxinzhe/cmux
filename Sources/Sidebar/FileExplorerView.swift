@@ -914,16 +914,25 @@ struct FileExplorerPanelView: NSViewRepresentable {
         @MainActor
         @objc func handleSingleClick(_ sender: NSOutlineView) {
             guard sender.editedRow < 0 else { return }
-            let flags = NSApp.currentEvent?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
+            let event = NSApp.currentEvent
+            let flags = event?.modifierFlags.intersection(.deviceIndependentFlagsMask) ?? []
             guard flags.intersection([.command, .shift, .option, .control]).isEmpty else { return }
             let row = sender.clickedRow
             guard row >= 0 else { return }
+            // Single-click opens in the reusable VS Code-style preview tab;
+            // double-click (handled below) promotes it to a permanent tab.
+            if (event?.clickCount ?? 1) >= 2 {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPinned()
+            } else {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
+            }
             openNode(in: sender, at: row)
         }
 
         @MainActor
         @objc func handleDoubleClick(_ sender: NSOutlineView) {
             let row = sender.clickedRow >= 0 ? sender.clickedRow : sender.selectedRow
+            FilePreviewOpenIntentCoordinator.shared.markNextOpenPinned()
             openNode(in: sender, at: row)
         }
 
@@ -1422,7 +1431,7 @@ final class FileExplorerContainerView: NSView {
             coordinator?.prepareForNativeDragBoundary(on: outlineView)
         }
         outlineView.action = #selector(FileExplorerPanelView.Coordinator.handleSingleClick(_:))
-        outlineView.doubleAction = nil
+        outlineView.doubleAction = #selector(FileExplorerPanelView.Coordinator.handleDoubleClick(_:))
         outlineView.setDraggingSourceOperationMask(.move, forLocal: true)
         coordinator.outlineView = outlineView
         outlineView.onContextMenuDidClose = { [weak coordinator] in

@@ -8014,6 +8014,49 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         )
     }
 
+    /// Tracks at most one VS Code-style ephemeral preview tab per pane.
+    /// Single-clicking files in the explorer reuses this slot; double-clicking
+    /// or editing pins the panel so subsequent single-clicks open a new slot.
+    var ephemeralFilePreviewPanelIdByPane: [PaneID: UUID] = [:]
+
+    func registerEphemeralFilePreviewPanel(_ panelId: UUID, inPane paneId: PaneID) {
+        ephemeralFilePreviewPanelIdByPane[paneId] = panelId
+    }
+
+    func pinFilePreviewPanel(_ panelId: UUID) {
+        ephemeralFilePreviewPanelIdByPane = ephemeralFilePreviewPanelIdByPane.filter { $0.value != panelId }
+    }
+
+    /// If `paneId` currently holds an unedited ephemeral preview panel for a different file,
+    /// closes it and returns its tab index so the newly opened file replaces it in place.
+    func consumeEphemeralPreviewReplacementSlot(
+        inPane paneId: PaneID,
+        excludingCanonicalPath canonicalPath: String
+    ) -> Int? {
+        guard let oldPanelId = ephemeralFilePreviewPanelIdByPane[paneId] else { return nil }
+        guard let oldPanel = panels[oldPanelId] as? FilePreviewPanel,
+              !oldPanel.isClosed else {
+            ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+            return nil
+        }
+        // Never overwrite an edited file — automatically promote it to permanent.
+        if oldPanel.isDirty {
+            ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+            return nil
+        }
+        let oldCanonical = (oldPanel.displayFilePath as NSString).standardizingPath
+        if oldCanonical == canonicalPath {
+            return nil
+        }
+        let replacementIndex: Int? = {
+            guard let oldTabId = surfaceIdFromPanelId(oldPanelId) else { return nil }
+            return bonsplitController.tabs(inPane: paneId).firstIndex(where: { $0.id == oldTabId })
+        }()
+        ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+        _ = closePanel(oldPanelId, force: true)
+        return replacementIndex
+    }
+
     @discardableResult
     func newInMemoryRemoteTextPreviewSurface(
         inPane paneId: PaneID,
@@ -8022,7 +8065,8 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         initialTextResult: FilePreviewTextLoader.Result,
         textLoader: @escaping @Sendable (URL) async -> FilePreviewTextLoader.Result,
         textSaver: @escaping @Sendable (String, URL, String.Encoding) async -> FilePreviewTextSaveResult,
-        focus: Bool = true
+        focus: Bool = true,
+        targetIndex: Int? = nil
     ) -> FilePreviewPanel? {
         guard !isRetiredFromOwningTabManager else { return nil }
         let filePreviewPanel = FilePreviewPanel(
@@ -8058,6 +8102,9 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         }
 
         bindSurface(newTabId, toPanelId: filePreviewPanel.id)
+        if let targetIndex {
+            _ = bonsplitController.reorderTab(newTabId, toIndex: targetIndex)
+        }
         publishCmuxSurfaceCreated(
             filePreviewPanel.id,
             paneId: paneId,
