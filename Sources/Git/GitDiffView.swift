@@ -564,6 +564,128 @@ struct GitDiffView: View {
     }
 }
 
+// MARK: - Diff Layout Metrics
+
+private struct GitDiffLayoutMetrics {
+    let codeRowHeight: CGFloat
+    let hunkRowHeight: CGFloat
+    let bannerRowHeight: CGFloat
+    let truncatedRowHeight: CGFloat
+    let inlineWidth: CGFloat
+    let leftWidth: CGFloat
+    let rightWidth: CGFloat
+
+    static func measure(
+        items: [GitDiffDisplayItem],
+        font: NSFont,
+        isTruncated: Bool
+    ) -> GitDiffLayoutMetrics {
+        let lineHeight = ceil(font.ascender - font.descender + font.leading)
+        let codeRowHeight = max(16, lineHeight + 2)
+        let hunkRowHeight = max(18, lineHeight + 4)
+        let bannerRowHeight: CGFloat = 22
+        let truncatedRowHeight = max(24, lineHeight + 16)
+
+        let attrs: [NSAttributedString.Key: Any] = [.font: font]
+        let inlineGutterWidth = ("0000 0000 + " as NSString).size(withAttributes: attrs).width
+        let sideGutterWidth = ("0000 + " as NSString).size(withAttributes: attrs).width
+        let horizontalPadding: CGFloat = 12
+        let trailingBuffer: CGFloat = 24
+
+        var inlineCandidates: [(score: Int, text: String, prefixWidth: CGFloat)] = []
+        var leftCandidates: [(score: Int, text: String, prefixWidth: CGFloat)] = []
+        var rightCandidates: [(score: Int, text: String, prefixWidth: CGFloat)] = []
+
+        func consider(
+            _ text: String,
+            prefixWidth: CGFloat,
+            into candidates: inout [(score: Int, text: String, prefixWidth: CGFloat)]
+        ) {
+            let score = estimatedDisplayColumns(text)
+            if candidates.count < 4 {
+                candidates.append((score, text, prefixWidth))
+                candidates.sort { $0.score > $1.score }
+            } else if let last = candidates.last, score > last.score {
+                candidates[candidates.count - 1] = (score, text, prefixWidth)
+                candidates.sort { $0.score > $1.score }
+            }
+        }
+
+        for item in items {
+            switch item {
+            case .meta(let line):
+                consider(line.text, prefixWidth: inlineGutterWidth, into: &inlineCandidates)
+                consider(line.text, prefixWidth: 4, into: &leftCandidates)
+            case .hunkHeader(let line):
+                consider(line.text, prefixWidth: inlineGutterWidth, into: &inlineCandidates)
+                consider(line.text, prefixWidth: 4, into: &leftCandidates)
+            case .unchangedPlaceholder:
+                break
+            case .inlineLine(let line, _, _):
+                let body: String
+                if line.text.first == "+" || line.text.first == "-" || line.text.first == " " {
+                    body = String(line.text.dropFirst())
+                } else {
+                    body = line.text
+                }
+                consider(body, prefixWidth: inlineGutterWidth, into: &inlineCandidates)
+            case .sideBySideRow(let left, let right):
+                if let left {
+                    consider(left.text, prefixWidth: sideGutterWidth, into: &leftCandidates)
+                }
+                if let right {
+                    consider(right.text, prefixWidth: sideGutterWidth, into: &rightCandidates)
+                }
+            }
+        }
+
+        if isTruncated {
+            let notice = "… diff truncated for performance …"
+            consider(notice, prefixWidth: 4, into: &inlineCandidates)
+            consider(notice, prefixWidth: 4, into: &leftCandidates)
+        }
+
+        func maxMeasuredWidth(_ candidates: [(score: Int, text: String, prefixWidth: CGFloat)]) -> CGFloat {
+            var maxWidth: CGFloat = 0
+            for candidate in candidates {
+                let expanded = candidate.text.contains("\t")
+                    ? candidate.text.replacingOccurrences(of: "\t", with: "        ")
+                    : candidate.text
+                let textWidth = ceil((expanded as NSString).size(withAttributes: attrs).width)
+                let total = candidate.prefixWidth + textWidth + horizontalPadding + trailingBuffer
+                if total > maxWidth {
+                    maxWidth = total
+                }
+            }
+            return maxWidth
+        }
+
+        return GitDiffLayoutMetrics(
+            codeRowHeight: codeRowHeight,
+            hunkRowHeight: hunkRowHeight,
+            bannerRowHeight: bannerRowHeight,
+            truncatedRowHeight: truncatedRowHeight,
+            inlineWidth: maxMeasuredWidth(inlineCandidates),
+            leftWidth: maxMeasuredWidth(leftCandidates),
+            rightWidth: maxMeasuredWidth(rightCandidates)
+        )
+    }
+
+    private static func estimatedDisplayColumns(_ text: String) -> Int {
+        var columns = 0
+        for scalar in text.unicodeScalars {
+            if scalar.value == 9 { // tab
+                columns += 8
+            } else if scalar.value < 128 {
+                columns += 1
+            } else {
+                columns += 2
+            }
+        }
+        return columns
+    }
+}
+
 // MARK: - Inline Diff Renderer
 
 private struct GitInlineDiffView: View {
@@ -575,54 +697,78 @@ private struct GitInlineDiffView: View {
     @ObservedObject private var fontScale = CmuxSidebarFontScaleObserver.shared
 
     var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            LazyVStack(alignment: .leading, spacing: 0) {
-                ForEach(Array(model.items.enumerated()), id: \.offset) { _, item in
-                    switch item {
-                    case .meta(let line):
-                        Text("          \(line.text)")
-                            .font(codeFont)
-                            .foregroundStyle(.secondary)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 1)
-                    case .hunkHeader(let line):
-                        Text("          \(line.text)")
-                            .font(codeFont)
-                            .foregroundStyle(GitDiffPalette.hunkFg)
-                            .padding(.horizontal, 6)
-                            .padding(.vertical, 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .background(GitDiffPalette.hunkBg)
-                    case .unchangedPlaceholder(let id, let count):
-                        GitDiffCollapsedRegionBanner(count: count) {
-                            onExpandRegion(id)
+        let nsFont = CmuxCodeFontResolver.terminalFont(weight: .regular)
+        let font = Font(nsFont)
+        let metrics = GitDiffLayoutMetrics.measure(
+            items: model.items,
+            font: nsFont,
+            isTruncated: isTruncated
+        )
+
+        GeometryReader { proxy in
+            let contentWidth = max(proxy.size.width, metrics.inlineWidth)
+            ScrollView([.vertical, .horizontal]) {
+                LazyVStack(alignment: .leading, spacing: 0) {
+                    ForEach(Array(model.items.enumerated()), id: \.offset) { _, item in
+                        switch item {
+                        case .meta(let line):
+                            Text("          \(line.text)")
+                                .font(font)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 6)
+                                .frame(width: contentWidth, height: metrics.codeRowHeight, alignment: .leading)
+                        case .hunkHeader(let line):
+                            Text("          \(line.text)")
+                                .font(font)
+                                .lineLimit(1)
+                                .fixedSize(horizontal: true, vertical: false)
+                                .foregroundStyle(GitDiffPalette.hunkFg)
+                                .padding(.horizontal, 6)
+                                .frame(width: contentWidth, height: metrics.hunkRowHeight, alignment: .leading)
+                                .background(GitDiffPalette.hunkBg)
+                        case .unchangedPlaceholder(let id, let count):
+                            GitDiffCollapsedRegionBanner(count: count) {
+                                onExpandRegion(id)
+                            }
+                            .frame(width: contentWidth, height: metrics.bannerRowHeight, alignment: .leading)
+                        case .inlineLine(let line, let effectiveKind, let highlightRange):
+                            inlineRow(
+                                line: line,
+                                effectiveKind: effectiveKind,
+                                highlightRange: highlightRange,
+                                font: font,
+                                contentWidth: contentWidth,
+                                rowHeight: metrics.codeRowHeight
+                            )
+                        case .sideBySideRow:
+                            EmptyView()
                         }
-                    case .inlineLine(let line, let effectiveKind, let highlightRange):
-                        inlineRow(line: line, effectiveKind: effectiveKind, highlightRange: highlightRange)
-                    case .sideBySideRow:
-                        EmptyView()
+                    }
+                    if isTruncated {
+                        Text("… diff truncated for performance …")
+                            .font(font)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
+                            .foregroundStyle(.secondary)
+                            .padding(.horizontal, 8)
+                            .frame(width: contentWidth, height: metrics.truncatedRowHeight, alignment: .leading)
                     }
                 }
-                if isTruncated {
-                    Text("… diff truncated for performance …")
-                        .font(codeFont)
-                        .foregroundStyle(.secondary)
-                        .padding(8)
-                }
+                .frame(width: contentWidth, alignment: .leading)
+                .textSelection(.enabled)
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .textSelection(.enabled)
         }
-    }
-
-    private var codeFont: Font {
-        Font(CmuxCodeFontResolver.terminalFont(weight: .regular))
     }
 
     private func inlineRow(
         line: GitDiffLine,
         effectiveKind: GitDiffLine.Kind,
-        highlightRange: NSRange?
+        highlightRange: NSRange?,
+        font: Font,
+        contentWidth: CGFloat,
+        rowHeight: CGFloat
     ) -> some View {
         let oldStr = line.oldLineNumber.map { String(format: "%4d", $0) } ?? "    "
         let newStr = line.newLineNumber.map { String(format: "%4d", $0) } ?? "    "
@@ -638,7 +784,9 @@ private struct GitInlineDiffView: View {
 
         return HStack(spacing: 0) {
             Text("\(oldStr) \(newStr) \(marker) ")
-                .font(codeFont)
+                .font(font)
+                .lineLimit(1)
+                .fixedSize(horizontal: true, vertical: false)
                 .foregroundStyle(GitDiffPalette.gutterColor)
             Text(GitDiffLineHighlighter.attributedText(
                 body: body,
@@ -646,16 +794,136 @@ private struct GitInlineDiffView: View {
                 highlightRange: highlightRange,
                 showWhitespaceMarkers: showWhitespaceMarkers
             ))
-            .font(codeFont)
+            .font(font)
+            .lineLimit(1)
+            .fixedSize(horizontal: true, vertical: false)
             Spacer(minLength: 0)
         }
         .padding(.horizontal, 6)
-        .padding(.vertical, 1)
+        .frame(width: contentWidth, height: rowHeight, alignment: .leading)
         .background(GitDiffPalette.lineBackground(for: effectiveKind))
     }
 }
 
 // MARK: - Side-by-Side Diff Renderer
+
+@MainActor
+private final class GitSideBySideScrollSyncCoordinator: NSObject, ObservableObject {
+    private weak var leftScrollView: NSScrollView?
+    private weak var rightScrollView: NSScrollView?
+    private var isSyncing = false
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func register(scrollView: NSScrollView, isLeft: Bool) {
+        if isLeft {
+            guard leftScrollView !== scrollView else { return }
+            if let oldClip = leftScrollView?.contentView {
+                NotificationCenter.default.removeObserver(
+                    self,
+                    name: NSView.boundsDidChangeNotification,
+                    object: oldClip
+                )
+            }
+            leftScrollView = scrollView
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleLeftBoundsChanged(_:)),
+                name: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView
+            )
+        } else {
+            guard rightScrollView !== scrollView else { return }
+            if let oldClip = rightScrollView?.contentView {
+                NotificationCenter.default.removeObserver(
+                    self,
+                    name: NSView.boundsDidChangeNotification,
+                    object: oldClip
+                )
+            }
+            rightScrollView = scrollView
+            scrollView.contentView.postsBoundsChangedNotifications = true
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleRightBoundsChanged(_:)),
+                name: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView
+            )
+        }
+    }
+
+    @objc private func handleLeftBoundsChanged(_ notification: Notification) {
+        syncVerticalOffset(fromLeft: true)
+    }
+
+    @objc private func handleRightBoundsChanged(_ notification: Notification) {
+        syncVerticalOffset(fromLeft: false)
+    }
+
+    private func syncVerticalOffset(fromLeft: Bool) {
+        guard !isSyncing else { return }
+        guard let source = fromLeft ? leftScrollView : rightScrollView,
+              let target = fromLeft ? rightScrollView : leftScrollView else { return }
+
+        let sourceY = source.contentView.bounds.origin.y
+        let targetOrigin = target.contentView.bounds.origin
+        let maxTargetY: CGFloat
+        if let docView = target.documentView {
+            maxTargetY = max(0, docView.frame.height - target.contentView.bounds.height)
+        } else {
+            maxTargetY = sourceY
+        }
+        let clampedY = min(max(0, sourceY), maxTargetY)
+        guard abs(targetOrigin.y - clampedY) > 0.5 else { return }
+
+        isSyncing = true
+        target.contentView.scroll(to: NSPoint(x: targetOrigin.x, y: clampedY))
+        target.reflectScrolledClipView(target.contentView)
+        isSyncing = false
+    }
+}
+
+private struct GitSideBySideScrollViewProbe: NSViewRepresentable {
+    let coordinator: GitSideBySideScrollSyncCoordinator
+    let isLeft: Bool
+
+    func makeNSView(context: Context) -> ProbeView {
+        let view = ProbeView()
+        view.onAttach = { [weak coordinator] scrollView in
+            coordinator?.register(scrollView: scrollView, isLeft: isLeft)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: ProbeView, context: Context) {
+        nsView.onAttach = { [weak coordinator] scrollView in
+            coordinator?.register(scrollView: scrollView, isLeft: isLeft)
+        }
+        nsView.attachIfPossible()
+    }
+
+    final class ProbeView: NSView {
+        var onAttach: ((NSScrollView) -> Void)?
+
+        override func viewDidMoveToSuperview() {
+            super.viewDidMoveToSuperview()
+            attachIfPossible()
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            attachIfPossible()
+        }
+
+        func attachIfPossible() {
+            guard let scrollView = enclosingScrollView else { return }
+            onAttach?(scrollView)
+        }
+    }
+}
 
 private struct GitSideBySideDiffView: View {
     let model: GitDiffRenderModel
@@ -664,68 +932,141 @@ private struct GitSideBySideDiffView: View {
     let onExpandRegion: (Int) -> Void
 
     @ObservedObject private var fontScale = CmuxSidebarFontScaleObserver.shared
+    @StateObject private var scrollCoordinator = GitSideBySideScrollSyncCoordinator()
+    @State private var hoveredRegionID: Int?
 
     var body: some View {
-        ScrollView(.vertical) {
+        let nsFont = CmuxCodeFontResolver.terminalFont(weight: .regular)
+        let font = Font(nsFont)
+        let metrics = GitDiffLayoutMetrics.measure(
+            items: model.items,
+            font: nsFont,
+            isTruncated: isTruncated
+        )
+
+        GeometryReader { proxy in
+            let dividerWidth: CGFloat = 1
+            let leftViewportWidth = max(0, floor((proxy.size.width - dividerWidth) / 2))
+            let rightViewportWidth = max(0, proxy.size.width - dividerWidth - leftViewportWidth)
+            let leftContentWidth = max(leftViewportWidth, metrics.leftWidth)
+            let rightContentWidth = max(rightViewportWidth, metrics.rightWidth)
+
+            HStack(spacing: 0) {
+                sidePane(
+                    isLeft: true,
+                    font: font,
+                    metrics: metrics,
+                    contentWidth: leftContentWidth
+                )
+                .scrollIndicators(.hidden, axes: .vertical)
+                .frame(width: leftViewportWidth, height: proxy.size.height)
+
+                Rectangle()
+                    .fill(Color.primary.opacity(0.12))
+                    .frame(width: dividerWidth, height: proxy.size.height)
+
+                sidePane(
+                    isLeft: false,
+                    font: font,
+                    metrics: metrics,
+                    contentWidth: rightContentWidth
+                )
+                .frame(width: rightViewportWidth, height: proxy.size.height)
+            }
+        }
+    }
+
+    private func sidePane(
+        isLeft: Bool,
+        font: Font,
+        metrics: GitDiffLayoutMetrics,
+        contentWidth: CGFloat
+    ) -> some View {
+        ScrollView([.vertical, .horizontal]) {
             LazyVStack(alignment: .leading, spacing: 0) {
                 ForEach(Array(model.items.enumerated()), id: \.offset) { _, item in
                     switch item {
                     case .meta(let line):
-                        Text(line.text)
-                            .font(codeFont)
+                        Text(isLeft ? line.text : " ")
+                            .font(font)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(.secondary)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(width: contentWidth, height: metrics.codeRowHeight, alignment: .leading)
                     case .hunkHeader(let line):
-                        Text(line.text)
-                            .font(codeFont)
+                        Text(isLeft ? line.text : " ")
+                            .font(font)
+                            .lineLimit(1)
+                            .fixedSize(horizontal: true, vertical: false)
                             .foregroundStyle(GitDiffPalette.hunkFg)
                             .padding(.horizontal, 8)
-                            .padding(.vertical, 2)
-                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .frame(width: contentWidth, height: metrics.hunkRowHeight, alignment: .leading)
                             .background(GitDiffPalette.hunkBg)
                     case .unchangedPlaceholder(let id, let count):
-                        GitDiffCollapsedRegionBanner(count: count) {
+                        GitDiffCollapsedRegionBanner(
+                            count: count,
+                            showLabel: isLeft,
+                            externalHover: hoveredRegionID == id,
+                            onHoverChanged: { hovering in
+                                if hovering {
+                                    hoveredRegionID = id
+                                } else if hoveredRegionID == id {
+                                    hoveredRegionID = nil
+                                }
+                            }
+                        ) {
                             onExpandRegion(id)
                         }
+                        .frame(width: contentWidth, height: metrics.bannerRowHeight, alignment: .leading)
                     case .sideBySideRow(let left, let right):
-                        HStack(spacing: 0) {
-                            sideCellView(left, isLeft: true)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                            Rectangle()
-                                .fill(Color.primary.opacity(0.12))
-                                .frame(width: 1)
-                            sideCellView(right, isLeft: false)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                        }
+                        sideCellView(
+                            isLeft ? left : right,
+                            font: font,
+                            contentWidth: contentWidth,
+                            rowHeight: metrics.codeRowHeight
+                        )
                     case .inlineLine:
                         EmptyView()
                     }
                 }
                 if isTruncated {
-                    Text("… diff truncated for performance …")
-                        .font(codeFont)
+                    Text(isLeft ? "… diff truncated for performance …" : " ")
+                        .font(font)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
                         .foregroundStyle(.secondary)
-                        .padding(8)
+                        .padding(.horizontal, 8)
+                        .frame(width: contentWidth, height: metrics.truncatedRowHeight, alignment: .leading)
                 }
             }
+            .frame(width: contentWidth, alignment: .leading)
             .textSelection(.enabled)
+            .background(
+                GitSideBySideScrollViewProbe(
+                    coordinator: scrollCoordinator,
+                    isLeft: isLeft
+                )
+                .frame(width: 0, height: 0)
+            )
         }
     }
 
-    private var codeFont: Font {
-        Font(CmuxCodeFontResolver.terminalFont(weight: .regular))
-    }
-
     @ViewBuilder
-    private func sideCellView(_ cell: GitDiffDisplayItem.SideCell?, isLeft: Bool) -> some View {
+    private func sideCellView(
+        _ cell: GitDiffDisplayItem.SideCell?,
+        font: Font,
+        contentWidth: CGFloat,
+        rowHeight: CGFloat
+    ) -> some View {
         if let cell {
             let lineStr = cell.lineNumber.map { String(format: "%4d", $0) } ?? "    "
             let prefix = cell.kind == .deletion ? "-" : (cell.kind == .addition ? "+" : " ")
             HStack(spacing: 0) {
                 Text("\(lineStr) \(prefix) ")
-                    .font(codeFont)
+                    .font(font)
+                    .lineLimit(1)
+                    .fixedSize(horizontal: true, vertical: false)
                     .foregroundStyle(GitDiffPalette.gutterColor)
                 Text(GitDiffLineHighlighter.attributedText(
                     body: cell.text,
@@ -733,23 +1074,23 @@ private struct GitSideBySideDiffView: View {
                     highlightRange: cell.highlightRange,
                     showWhitespaceMarkers: showWhitespaceMarkers
                 ))
-                .font(codeFont)
+                .font(font)
                 .lineLimit(1)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: true, vertical: false)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 1)
+            .frame(width: contentWidth, height: rowHeight, alignment: .leading)
             .background(GitDiffPalette.lineBackground(for: cell.kind))
         } else {
             // Empty filler row aligned with the opposite side's insertion/deletion
             HStack(spacing: 0) {
                 Text(" ")
-                    .font(codeFont)
+                    .font(font)
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 6)
-            .padding(.vertical, 1)
+            .frame(width: contentWidth, height: rowHeight, alignment: .leading)
             .background(Color.primary.opacity(0.035))
         }
     }
@@ -759,22 +1100,33 @@ private struct GitSideBySideDiffView: View {
 
 private struct GitDiffCollapsedRegionBanner: View {
     let count: Int
+    var showLabel: Bool = true
+    var externalHover: Bool? = nil
+    var onHoverChanged: ((Bool) -> Void)? = nil
     let onExpand: () -> Void
 
-    @State private var isHovering = false
+    @State private var localHovering = false
+
+    private var isHovering: Bool {
+        externalHover ?? localHovering
+    }
 
     var body: some View {
         Button(action: onExpand) {
             HStack(spacing: 6) {
-                Image(systemName: "chevron.up.chevron.down")
-                    .cmuxFont(size: 9.5, weight: .semibold)
-                Text("\(count) unchanged \(count == 1 ? "line" : "lines")")
-                    .cmuxFont(size: 11)
-                Spacer()
+                if showLabel {
+                    Image(systemName: "chevron.up.chevron.down")
+                        .cmuxFont(size: 9.5, weight: .semibold)
+                    Text("\(count) unchanged \(count == 1 ? "line" : "lines")")
+                        .cmuxFont(size: 11)
+                        .lineLimit(1)
+                        .fixedSize(horizontal: true, vertical: false)
+                }
+                Spacer(minLength: 0)
             }
             .foregroundStyle(isHovering ? Color.accentColor : .secondary)
             .padding(.horizontal, 10)
-            .padding(.vertical, 3)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
             .background(isHovering ? Color.accentColor.opacity(0.10) : Color.primary.opacity(0.045))
             .overlay(
                 VStack {
@@ -786,7 +1138,10 @@ private struct GitDiffCollapsedRegionBanner: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .modifier(VSCodePointingHandHoverModifier { isHovering = $0 })
+        .modifier(VSCodePointingHandHoverModifier { hovering in
+            localHovering = hovering
+            onHoverChanged?(hovering)
+        })
         .help("Click to expand unchanged lines")
     }
 }
