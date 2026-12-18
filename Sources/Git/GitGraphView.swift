@@ -1583,6 +1583,8 @@ private final class GitGraphInlineRailStripView: NSView {
             GitGraphColumnMetrics.leadingPad + (CGFloat(col) + 0.5) * GitGraphColumnMetrics.laneSpacing
         }
 
+        let haloMargin = GitGraphColumnMetrics.laneSpacing * 0.35
+
         ctx.saveGState()
         // 1. Draw straight vertical continuation lines for non-curving rails (0 -> bounds.height)
         for rail in outgoingRails where rail.fromColumn == rail.toColumn {
@@ -1595,14 +1597,11 @@ private final class GitGraphInlineRailStripView: NSView {
             ctx.strokePath()
         }
 
-        // 2. For curved outgoing rails, carry vertically at `fromColumn` down to `curveStartY`
-        //    then draw the exact bottom-half S-curve so the next row's top half joins seamlessly!
+        // 2. Carry curved outgoing rails vertically at `fromColumn` down to `curveStartY`
         let straightColumns = Set(outgoingRails.filter { $0.fromColumn == $0.toColumn }.map(\.fromColumn))
         for rail in outgoingRails where rail.fromColumn != rail.toColumn {
-            let fromX = laneX(rail.fromColumn)
-            let toX = laneX(rail.toColumn)
-
             if !straightColumns.contains(rail.fromColumn) && curveStartY > 0 {
+                let fromX = laneX(rail.fromColumn)
                 ctx.setLineCap(.round)
                 ctx.setStrokeColor(GitGraphCoreGraphicsCellView.paletteColor(rail.colorIndex).cgColor)
                 ctx.setLineWidth(lineWidth)
@@ -1610,20 +1609,57 @@ private final class GitGraphInlineRailStripView: NSView {
                 ctx.addLine(to: CGPoint(x: fromX, y: curveStartY))
                 ctx.strokePath()
             }
+        }
 
+        // 3. Draw overpass bridge halos for multi-lane curves BEFORE any curved rail strokes
+        //    so converging/sibling curves never erase each other, and clip horizontally
+        //    strictly between endpoints so source/destination vertical rails stay intact.
+        for rail in outgoingRails where abs(rail.fromColumn - rail.toColumn) >= 2 {
+            let fromX = laneX(rail.fromColumn)
+            let toX = laneX(rail.toColumn)
+            let clipMinX = min(fromX, toX) + haloMargin
+            let clipMaxX = max(fromX, toX) - haloMargin
+            guard clipMaxX > clipMinX else { continue }
             let p0 = CGPoint(x: fromX, y: curveStartY)
             let c1 = CGPoint(x: fromX, y: curveStartY + c)
             let c2 = CGPoint(x: toX, y: bounds.height + halfH - c)
             let p3 = CGPoint(x: toX, y: bounds.height + halfH)
 
-            if abs(rail.fromColumn - rail.toColumn) >= 2 {
-                ctx.setLineCap(.butt)
-                ctx.setStrokeColor(haloColor.cgColor)
-                ctx.setLineWidth(lineWidth + 3.0)
-                ctx.move(to: p0)
-                ctx.addCurve(to: p3, control1: c1, control2: c2)
-                ctx.strokePath()
-            }
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: clipMinX, y: 0, width: clipMaxX - clipMinX, height: bounds.height))
+            ctx.setLineCap(.butt)
+            ctx.setStrokeColor(haloColor.cgColor)
+            ctx.setLineWidth(lineWidth + 3.0)
+            ctx.move(to: p0)
+            ctx.addCurve(to: p3, control1: c1, control2: c2)
+            ctx.strokePath()
+            ctx.restoreGState()
+        }
+
+        // 4. Draw curved outgoing rail strokes (adjacent 1-lane first, then multi-lane)
+        for rail in outgoingRails where abs(rail.fromColumn - rail.toColumn) == 1 {
+            let fromX = laneX(rail.fromColumn)
+            let toX = laneX(rail.toColumn)
+            let p0 = CGPoint(x: fromX, y: curveStartY)
+            let c1 = CGPoint(x: fromX, y: curveStartY + c)
+            let c2 = CGPoint(x: toX, y: bounds.height + halfH - c)
+            let p3 = CGPoint(x: toX, y: bounds.height + halfH)
+
+            ctx.setLineCap(.round)
+            ctx.setStrokeColor(GitGraphCoreGraphicsCellView.paletteColor(rail.colorIndex).cgColor)
+            ctx.setLineWidth(lineWidth)
+            ctx.move(to: p0)
+            ctx.addCurve(to: p3, control1: c1, control2: c2)
+            ctx.strokePath()
+        }
+        for rail in outgoingRails where abs(rail.fromColumn - rail.toColumn) >= 2 {
+            let fromX = laneX(rail.fromColumn)
+            let toX = laneX(rail.toColumn)
+            let p0 = CGPoint(x: fromX, y: curveStartY)
+            let c1 = CGPoint(x: fromX, y: curveStartY + c)
+            let c2 = CGPoint(x: toX, y: bounds.height + halfH - c)
+            let p3 = CGPoint(x: toX, y: bounds.height + halfH)
+
             ctx.setLineCap(.round)
             ctx.setStrokeColor(GitGraphCoreGraphicsCellView.paletteColor(rail.colorIndex).cgColor)
             ctx.setLineWidth(lineWidth)
@@ -1871,7 +1907,29 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
             textColor = .labelColor
         }
 
-        func drawCurve(fromX: CGFloat, fromY: CGFloat, toX: CGFloat, toY: CGFloat, colorIndex: Int, withBridgeHalo: Bool) {
+        let haloMargin = laneSpacing * 0.35
+
+        func drawBridgeHalo(fromX: CGFloat, fromY: CGFloat, toX: CGFloat, toY: CGFloat) {
+            let clipMinX = min(fromX, toX) + haloMargin
+            let clipMaxX = max(fromX, toX) - haloMargin
+            guard clipMaxX > clipMinX else { return }
+            let p0 = CGPoint(x: fromX, y: fromY)
+            let c1 = CGPoint(x: fromX, y: fromY + c)
+            let c2 = CGPoint(x: toX, y: toY - c)
+            let p3 = CGPoint(x: toX, y: toY)
+
+            ctx.saveGState()
+            ctx.clip(to: CGRect(x: clipMinX, y: 0, width: clipMaxX - clipMinX, height: rowH))
+            ctx.setLineCap(.butt)
+            ctx.setStrokeColor(haloColor.cgColor)
+            ctx.setLineWidth(lineWidth + 3.0)
+            ctx.move(to: p0)
+            ctx.addCurve(to: p3, control1: c1, control2: c2)
+            ctx.strokePath()
+            ctx.restoreGState()
+        }
+
+        func drawCurve(fromX: CGFloat, fromY: CGFloat, toX: CGFloat, toY: CGFloat, colorIndex: Int) {
             if fromX == toX {
                 ctx.setLineCap(.round)
                 ctx.setStrokeColor(Self.paletteColor(colorIndex).cgColor)
@@ -1886,14 +1944,6 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
             let c2 = CGPoint(x: toX, y: toY - c)
             let p3 = CGPoint(x: toX, y: toY)
 
-            if withBridgeHalo {
-                ctx.setLineCap(.butt)
-                ctx.setStrokeColor(haloColor.cgColor)
-                ctx.setLineWidth(lineWidth + 3.0)
-                ctx.move(to: p0)
-                ctx.addCurve(to: p3, control1: c1, control2: c2)
-                ctx.strokePath()
-            }
             ctx.setLineCap(.round)
             ctx.setStrokeColor(Self.paletteColor(colorIndex).cgColor)
             ctx.setLineWidth(lineWidth)
@@ -1912,26 +1962,34 @@ private final class GitGraphCoreGraphicsCellView: NSTableCellView {
 
         // 1. Straight vertical rails
         for rail in row.incomingRails where rail.fromColumn == rail.toColumn {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex, withBridgeHalo: false)
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex)
         }
         for rail in effectiveOutgoing where rail.fromColumn == rail.toColumn {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex, withBridgeHalo: false)
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex)
         }
 
-        // 2. Adjacent 1-lane S-curves
-        for rail in row.incomingRails where abs(rail.fromColumn - rail.toColumn) == 1 {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex, withBridgeHalo: false)
-        }
-        for rail in effectiveOutgoing where abs(rail.fromColumn - rail.toColumn) == 1 {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex, withBridgeHalo: false)
-        }
-
-        // 3. Multi-lane crossing S-curves with crisp overpass bridge halo
+        // 2. Overpass bridge halos for multi-lane crossing S-curves (drawn before all curved
+        //    rails so sibling converging curves never erase each other, and clipped strictly
+        //    between endpoints so source/destination vertical rails remain intact)
         for rail in row.incomingRails where abs(rail.fromColumn - rail.toColumn) >= 2 {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex, withBridgeHalo: true)
+            drawBridgeHalo(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY)
         }
         for rail in effectiveOutgoing where abs(rail.fromColumn - rail.toColumn) >= 2 {
-            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex, withBridgeHalo: true)
+            drawBridgeHalo(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH)
+        }
+
+        // 3. Curved rail strokes (adjacent 1-lane first, then multi-lane)
+        for rail in row.incomingRails where abs(rail.fromColumn - rail.toColumn) == 1 {
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex)
+        }
+        for rail in effectiveOutgoing where abs(rail.fromColumn - rail.toColumn) == 1 {
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex)
+        }
+        for rail in row.incomingRails where abs(rail.fromColumn - rail.toColumn) >= 2 {
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: -halfH, toX: laneX(rail.toColumn), toY: midY, colorIndex: rail.colorIndex)
+        }
+        for rail in effectiveOutgoing where abs(rail.fromColumn - rail.toColumn) >= 2 {
+            drawCurve(fromX: laneX(rail.fromColumn), fromY: midY, toX: laneX(rail.toColumn), toY: rowH + halfH, colorIndex: rail.colorIndex)
         }
 
         // 4. Commit dot with subtle background halo ring (HEAD = hollow ring; normal & merge = solid filled)
