@@ -367,22 +367,18 @@ extension Workspace {
     }
 
     func repairDraggedTabPlaceholder(in originalPane: PaneID, movedTabPane: PaneID, orientation: SplitOrientation) {
-        _ = (movedTabPane, orientation)
+        _ = orientation
         let controller = bonsplitController
         let originalTabs = controller.tabs(inPane: originalPane)
         let placeholderTabs = originalTabs.filter { panelIdFromSurfaceId($0.id) == nil }
         if let replacementTab = placeholderTabs.first {
-            let inheritedConfig = inheritedTerminalConfig(inPane: originalPane)
-            let replacementPanel = TerminalPanel(
-                workspaceId: id,
-                context: GHOSTTY_SURFACE_CONTEXT_SPLIT,
-                configTemplate: inheritedConfig,
-                portOrdinal: portOrdinal,
-                additionalEnvironment: startupEnvironmentMergingWorkspaceEnvironment([:])
-            )
-            configureNewTerminalPanel(replacementPanel)
-            panels[replacementPanel.id] = replacementPanel
-            panelTitles[replacementPanel.id] = replacementPanel.displayTitle
+            let sourcePanelId = controller.selectedTab(inPane: movedTabPane)
+                .flatMap { panelIdFromSurfaceId($0.id) }
+            let replacementPanel = createTerminalPanelForUISplit(
+                sourcePanelId: sourcePanelId,
+                inPane: originalPane,
+                allowTextBoxFocusDefault: false
+            ).panel
             bindSurface(replacementTab.id, toPanelId: replacementPanel.id)
 
             bonsplitController.updateTab(

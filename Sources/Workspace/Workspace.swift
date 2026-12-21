@@ -11720,21 +11720,11 @@ extension Workspace: BonsplitDelegate {
         )
 #endif
 
-        let inheritedConfig = inheritedTerminalConfig(
-            preferredPanelId: sourcePanelId,
+        let created = createTerminalPanelForUISplit(
+            sourcePanelId: sourcePanelId,
             inPane: originalPane
         )
-
-        let newPanel = TerminalPanel(
-            workspaceId: id,
-            context: GHOSTTY_SURFACE_CONTEXT_SPLIT,
-            configTemplate: inheritedConfig,
-            portOrdinal: portOrdinal,
-            additionalEnvironment: startupEnvironmentMergingWorkspaceEnvironment([:])
-        )
-        configureNewTerminalPanel(newPanel)
-        panels[newPanel.id] = newPanel
-        panelTitles[newPanel.id] = newPanel.displayTitle
+        let newPanel = created.panel
 
         guard let newTabId = bonsplitController.createTab(
             title: newPanel.displayTitle,
@@ -11746,6 +11736,12 @@ extension Workspace: BonsplitDelegate {
         ) else {
             panels.removeValue(forKey: newPanel.id)
             panelTitles.removeValue(forKey: newPanel.id)
+            remotePTYSessionIDsByPanelId.removeValue(forKey: newPanel.id)
+            removeRemoteRelaySurfaceAliases(targeting: newPanel.id)
+            if created.tracksRemoteTerminalSurface {
+                untrackRemoteTerminalSurface(newPanel.id)
+            }
+            newPanel.close()
             return
         }
 
@@ -11771,6 +11767,94 @@ extension Workspace: BonsplitDelegate {
             self.scheduleTerminalGeometryReconcile()
             self.scheduleFocusReconcile()
         }
+    }
+
+    struct UISplitTerminalPanelCreation {
+        let panel: TerminalPanel
+        let effectiveRemotePTYSessionID: String?
+        let tracksRemoteTerminalSurface: Bool
+    }
+
+    func createTerminalPanelForUISplit(
+        sourcePanelId: UUID?,
+        inPane sourcePane: PaneID,
+        allowTextBoxFocusDefault: Bool = true
+    ) -> UISplitTerminalPanelCreation {
+        var inheritedConfig = inheritedTerminalConfig(
+            preferredPanelId: sourcePanelId,
+            inPane: sourcePane
+        )
+        let remoteTerminalStartupCommand = remoteTerminalStartupCommand()
+        let startupCommand = remoteTerminalStartupCommand
+        let remoteStartupCommandForEnvironment = remoteTerminalStartupCommand
+        let newPanelID = UUID()
+        let effectiveRemotePTYSessionID = (remoteStartupCommandForEnvironment != nil && remoteConfiguration?.preserveAfterTerminalExit == true)
+            ? Self.defaultSSHPTYSessionID(workspaceId: id, panelId: newPanelID)
+            : nil
+        var startupEnvironmentWithRemoteSession = startupEnvironmentMergingWorkspaceEnvironment([:])
+        if let effectiveRemotePTYSessionID {
+            startupEnvironmentWithRemoteSession[Self.remotePTYSessionEnvironmentKey] = effectiveRemotePTYSessionID
+        }
+        var effectiveStartupEnvironment = terminalStartupEnvironment(
+            base: startupEnvironmentWithRemoteSession,
+            remoteStartupCommand: remoteStartupCommandForEnvironment
+        )
+        if startupCommand != nil {
+            var template = inheritedConfig ?? CmuxSurfaceConfigTemplate()
+            template.waitAfterCommand = true
+            inheritedConfig = template
+        }
+        let ghosttyDefaultWorkingDirectory = ghosttyDefaultWorkingDirectoryIfNotInheriting(
+            \.split,
+            requestedWorkingDirectory: nil,
+            isRemoteStartup: remoteStartupCommandForEnvironment != nil
+        )
+        let inheritsWorkingDirectory = ghosttyDefaultWorkingDirectory == nil
+        let cwdResolution = resolveRemoteTerminalWorkingDirectory(
+            requestedWorkingDirectory: ghosttyDefaultWorkingDirectory,
+            sourcePanelId: sourcePanelId,
+            startupEnvironment: effectiveStartupEnvironment,
+            explicitRemoteInitialWorkingDirectory: nil,
+            isRemoteStartup: remoteStartupCommandForEnvironment != nil,
+            inheritWorkingDirectoryFallback: inheritsWorkingDirectory,
+            resolveLocalFallback: inheritsWorkingDirectory
+        )
+        let localWorkingDirectory = cwdResolution.localWorkingDirectory
+        effectiveStartupEnvironment = cwdResolution.startupEnvironment
+        let tracksRemoteTerminalSurface = remoteTerminalStartupCommand != nil || effectiveRemotePTYSessionID != nil
+
+#if DEBUG
+        debugTerminalSplitPanelConstructionProbe?(startupCommand, nil)
+#endif
+        let newPanel = TerminalPanel(
+            id: newPanelID,
+            workspaceId: id,
+            context: GHOSTTY_SURFACE_CONTEXT_SPLIT,
+            configTemplate: inheritedConfig,
+            workingDirectory: localWorkingDirectory,
+            portOrdinal: portOrdinal,
+            initialCommand: startupCommand,
+            additionalEnvironment: effectiveStartupEnvironment,
+            isRemoteTerminal: tracksRemoteTerminalSurface
+        )
+        configureNewTerminalPanel(
+            newPanel,
+            allowTextBoxFocusDefault: allowTextBoxFocusDefault
+        )
+        panels[newPanel.id] = newPanel
+        panelTitles[newPanel.id] = newPanel.displayTitle
+        if let effectiveRemotePTYSessionID {
+            remotePTYSessionIDsByPanelId[newPanel.id] = effectiveRemotePTYSessionID
+            registerRemoteRelayIDAliases(remotePTYSessionID: effectiveRemotePTYSessionID, restoredPanelId: newPanel.id)
+        }
+        if tracksRemoteTerminalSurface {
+            trackRemoteTerminalSurface(newPanel.id)
+        }
+        return UISplitTerminalPanelCreation(
+            panel: newPanel,
+            effectiveRemotePTYSessionID: effectiveRemotePTYSessionID,
+            tracksRemoteTerminalSurface: tracksRemoteTerminalSurface
+        )
     }
 
     private func selectedTerminalPanel(inPane pane: PaneID) -> TerminalPanel? {

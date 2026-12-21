@@ -405,4 +405,86 @@ final class WorkspaceSplitStartupCommandTests: XCTestCase {
             "A control-created split must not replay the source command before its first send"
         )
     }
+
+    func testBonsplitUISplitInSSHWorkspaceStartsRemoteSession() throws {
+        let workspace = Workspace()
+        defer { workspace.teardownAllPanels() }
+        let originalPane = try XCTUnwrap(workspace.bonsplitController.focusedPaneId)
+        let originalPanelId = try XCTUnwrap(workspace.focusedPanelId)
+
+        workspace.configureRemoteConnection(
+            WorkspaceRemoteConfiguration(
+                destination: "cmux-macmini",
+                port: nil,
+                identityFile: nil,
+                sshOptions: [],
+                localProxyPort: nil,
+                relayPort: 64019,
+                relayID: String(repeating: "a", count: 16),
+                relayToken: String(repeating: "b", count: 64),
+                localSocketPath: "/tmp/cmux-debug-test.sock",
+                terminalStartupCommand: "ssh cmux-macmini"
+            ),
+            autoConnect: false
+        )
+
+        var capturedSplitStartupCommand: String?
+        workspace.debugTerminalSplitPanelConstructionProbe = { command, _ in
+            capturedSplitStartupCommand = command
+        }
+
+        let newPane = try XCTUnwrap(
+            workspace.bonsplitController.splitPane(originalPane, orientation: .horizontal)
+        )
+        let newTab = try XCTUnwrap(workspace.bonsplitController.selectedTab(inPane: newPane))
+        let newPanelId = try XCTUnwrap(workspace.panelIdFromSurfaceId(newTab.id))
+        XCTAssertNotEqual(newPanelId, originalPanelId)
+
+        let newPanel = try XCTUnwrap(workspace.terminalPanel(for: newPanelId))
+        XCTAssertEqual(capturedSplitStartupCommand, "ssh cmux-macmini")
+        XCTAssertEqual(newPanel.surface.debugInitialCommand(), "ssh cmux-macmini")
+        XCTAssertTrue(newPanel.surface.debugWaitAfterCommand())
+        XCTAssertTrue(workspace.isRemoteTerminalSurface(newPanelId))
+    }
+
+    func testDraggedTabPlaceholderRepairInSSHWorkspaceStartsRemoteSession() throws {
+        let workspace = Workspace()
+        defer { workspace.teardownAllPanels() }
+        let originalPane = try XCTUnwrap(workspace.bonsplitController.focusedPaneId)
+        let originalTab = try XCTUnwrap(workspace.bonsplitController.selectedTab(inPane: originalPane))
+
+        workspace.configureRemoteConnection(
+            WorkspaceRemoteConfiguration(
+                destination: "cmux-macmini",
+                port: nil,
+                identityFile: nil,
+                sshOptions: [],
+                localProxyPort: nil,
+                relayPort: 64020,
+                relayID: String(repeating: "c", count: 16),
+                relayToken: String(repeating: "d", count: 64),
+                localSocketPath: "/tmp/cmux-debug-test.sock",
+                terminalStartupCommand: "ssh cmux-macmini"
+            ),
+            autoConnect: false
+        )
+
+        let movedPane = try XCTUnwrap(
+            workspace.bonsplitController.splitPane(
+                originalPane,
+                orientation: .horizontal,
+                movingTab: originalTab,
+                insertFirst: false
+            )
+        )
+        XCTAssertNotEqual(movedPane, originalPane)
+
+        let repairedTab = try XCTUnwrap(workspace.bonsplitController.selectedTab(inPane: originalPane))
+        let repairedPanelId = try XCTUnwrap(workspace.panelIdFromSurfaceId(repairedTab.id))
+        let repairedPanel = try XCTUnwrap(workspace.terminalPanel(for: repairedPanelId))
+
+        XCTAssertEqual(repairedPanel.surface.debugInitialCommand(), "ssh cmux-macmini")
+        XCTAssertTrue(repairedPanel.surface.debugWaitAfterCommand())
+        XCTAssertTrue(workspace.isRemoteTerminalSurface(repairedPanelId))
+    }
 }
