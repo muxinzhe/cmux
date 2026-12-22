@@ -566,6 +566,56 @@ struct RemoteSessionReverseRelayTransportTests {
         _ = await coordinator.stopAndWait(cleanupScope: .transport)
     }
 
+    @Test("A standalone bind conflict rotates to a fresh relay port on retry")
+    func standaloneBindConflictRotatesRelayPortOnRetry() async throws {
+        let initialPort = 64_048
+        let clock = ManualBrokerClock()
+        let runner = RecordingProcessRunner { request in
+            if Self.isControlCommand("forward", in: request.arguments) {
+                return RemoteCommandResult(
+                    status: 255,
+                    stdout: "",
+                    stderr: "Control socket connect: No such file or directory"
+                )
+            }
+            return RemoteCommandResult(status: 0, stdout: "", stderr: "")
+        }
+        let launcher = RecordingReverseRelayLauncher()
+        let fixture = try await RemoteSessionReverseRelayStartupTests.makeCoordinator(
+            runner: runner,
+            reverseRelayLauncher: launcher,
+            relayPort: initialPort,
+            clock: clock
+        )
+        let coordinator = fixture.coordinator
+        defer { try? FileManager.default.removeItem(at: fixture.scratchDirectory) }
+
+        var launches = launcher.launches.makeAsyncIterator()
+        coordinator.queue.sync {
+            coordinator.daemonReady = true
+            coordinator.daemonRemotePath = "/tmp/cmuxd-remote"
+            coordinator.startReverseRelayLocked(remotePath: "/tmp/cmuxd-remote")
+        }
+        let firstLaunch = try #require(await launches.next())
+        #expect(Self.reverseForward(in: firstLaunch.arguments)?.hasPrefix("127.0.0.1:\(initialPort):") == true)
+
+        launcher.emitTermination(
+            detail: "Error: remote port forwarding failed for listen port \(initialPort)"
+        )
+        #expect(await clock.nextRequestedDelay() == 2_000)
+
+        let rotatedPort = try #require(coordinator.queue.sync { coordinator.effectiveRelayPort })
+        #expect(rotatedPort != initialPort)
+
+        await clock.resumeNextSleep()
+        let retryLaunch = try #require(await launches.next())
+        #expect(Self.reverseForward(in: retryLaunch.arguments)?.hasPrefix("127.0.0.1:\(rotatedPort):") == true)
+
+        launcher.emitStartupReady()
+        #expect(coordinator.queue.sync { coordinator.reverseRelayReady })
+        _ = await coordinator.stopAndWait(cleanupScope: .transport)
+    }
+
     private static func isControlCommand(
         _ command: String,
         in arguments: [String]

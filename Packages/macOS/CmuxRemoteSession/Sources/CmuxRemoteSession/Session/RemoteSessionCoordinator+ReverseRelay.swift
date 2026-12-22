@@ -275,6 +275,14 @@ extension RemoteSessionCoordinator {
             return
         }
 
+        if let stderrDetail,
+           let relayPort = effectiveRelayPort,
+           Self.isReverseRelayPortBindingFailure(stderrDetail, relayPort: relayPort) {
+            _ = rotateReverseRelayPortAfterBindingConflictLocked(
+                conflictingPort: relayPort
+            )
+        }
+
         // Stderr can contain ProxyCommand output, hostnames, usernames, or
         // other caller-controlled secrets. Keep it out of logs and publish
         // only the existing retry state for failures we do not classify.
