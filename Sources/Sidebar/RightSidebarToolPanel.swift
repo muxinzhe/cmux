@@ -188,6 +188,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
               let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
             return
         }
+        let isPreview = FilePreviewOpenIntentCoordinator.shared.consumeNextIsPreview()
         let isRemote = gitStoreStorage?.isRemote == true
         let openAction: (() -> Void)? = openFilePath.flatMap { path in
             if !isRemote {
@@ -203,7 +204,8 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
             title: title,
             onOpenFile: openAction,
             loader: loader,
-            focus: true
+            focus: true,
+            isPreview: isPreview
         )
     }
 

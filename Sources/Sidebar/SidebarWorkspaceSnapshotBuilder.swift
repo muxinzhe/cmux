@@ -108,6 +108,19 @@ struct SidebarWorkspaceSnapshotBuilder {
         /// is on (agent status entries then leave `metadataEntries`).
         var compactStatusGlyph: SidebarCompactStatusGlyph? = nil
 
+        /// True when the workspace has an active processing/running indicator
+        /// (agent lifecycle, compact running glyph, or OSC 7501 `working` status).
+        var hasActiveWorkingStatus: Bool {
+            activeCodingAgentCount > 0
+                || compactStatusGlyph?.kind == .running
+                || compactStatusGlyph?.kind == .subagents
+                || metadataEntries.contains {
+                    ($0.key == Workspace.programStatusKey && $0.icon == "bolt.fill")
+                        || $0.workState == .running
+                        || $0.workState == .subagents
+                }
+        }
+
         var remoteWorkspaceBadgeLabel: String? { deviceWorkspaceLabel ?? cloudWorkspaceLabel }
         var remoteWorkspaceBadgeSymbol: String { deviceWorkspaceLabel == nil ? "cloud" : "desktopcomputer" }
 

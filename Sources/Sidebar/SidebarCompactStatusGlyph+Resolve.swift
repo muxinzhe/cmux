@@ -94,8 +94,10 @@ extension SidebarCompactStatusGlyph {
     }
 
     private static func tooltip(for input: Input) -> String {
-        var lines = input.agentEntries.map {
-            line(agentDisplayName(forStatusKey: $0.key), $0.value)
+        var lines = input.agentEntries.map { entry in
+            entry.key == Workspace.programStatusKey
+                ? entry.value
+                : line(agentDisplayName(forStatusKey: entry.key), entry.value)
         }
         // A lifecycle report can arrive before (or without) a status entry;
         // name the state so the tooltip and VoiceOver label are never empty.

@@ -663,11 +663,16 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
             let trimmed = snapshot.latestConversationMessage?.trimmingCharacters(in: .whitespacesAndNewlines)
             return (trimmed?.isEmpty == false) ? trimmed : nil
         }()
+        // Suppress already-read notification text (e.g. a prior turn's "Completed")
+        // while the workspace is actively processing so the row never contradicts itself.
+        let displayedNotificationText: String? = (model.unreadCount == 0 && snapshot.hasActiveWorkingStatus)
+            ? nil
+            : model.latestNotificationText
         // Compact status rows are one line; the notification leads the glyph's tooltip instead.
         let effectiveSubtitle = snapshot.compactStatusGlyph != nil
             ? nil
-            : model.latestNotificationText ?? conversationSubtitle
-        let subtitleLineLimit = model.latestNotificationText == nil ? 2 : settings.notificationMessageLineLimit
+            : displayedNotificationText ?? conversationSubtitle
+        let subtitleLineLimit = displayedNotificationText == nil ? 2 : settings.notificationMessageLineLimit
         subtitleView.isHidden = effectiveSubtitle == nil
         if let effectiveSubtitle {
             subtitleView.maximumNumberOfLines = subtitleLineLimit
@@ -675,7 +680,7 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
                 maxDisplayedLines: subtitleLineLimit,
                 maxDisplayedCharacters: 4096
             )
-            subtitleView.stringValue = model.latestNotificationText == nil
+            subtitleView.stringValue = displayedNotificationText == nil
                 ? display
                 : SidebarMarkdownRenderer(markdown: display).plainText
             subtitleView.font = .systemFont(ofSize: model.scaled(10))
@@ -1434,7 +1439,9 @@ final class SidebarWorkspaceRowTableCellView: NSTableCellView {
         placeBlock(subtitleView)
 
         if !remoteTargetView.isHidden {
-            y += model.latestNotificationText == nil ? 1 : 2
+            let hasVisibleNotificationText = model.latestNotificationText != nil
+                && !(model.unreadCount == 0 && model.snapshot.hasActiveWorkingStatus)
+            y += hasVisibleNotificationText ? 2 : 1
             y += spacing
             let statusSize = remoteStatusView.isHidden ? .zero : remoteStatusView.sidebarNaturalCellSize
             let reconnectSize = remoteReconnectButton.isHidden ? .zero : remoteReconnectButton.intrinsicContentSize

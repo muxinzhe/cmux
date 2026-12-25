@@ -121,16 +121,25 @@ struct SidebarWorkspaceSnapshotFactory {
             detailVisibility.showsMetadata || settings.compactsAgentStatus
                 ? workspace.sidebarStatusEntriesInDisplayOrder()
                 : [],
-            compacts: settings.compactsAgentStatus
+            compacts: settings.compactsAgentStatus,
+            isAgentKey: {
+                AgentHibernationLifecycleStatusKeys.isAllowed($0) || $0 == Workspace.programStatusKey
+            }
         )
-        let activeCodingAgentCount = SidebarAgentActivitySummary.visibleActiveCodingAgentCount(
-            showsAgentActivity: showsAgentActivity,
+        let activeLifecyclePanelIds = Set(workspace.agentLifecycleStatesByPanelId.compactMap { panelId, states -> UUID? in
+            states.values.contains(where: { $0 == .running || $0 == .backgroundWorkPending }) ? panelId : nil
+        })
+        let extraWorkingProgramPanelCount = workspace.workingProgramStatusPanelIds
+            .subtracting(activeLifecyclePanelIds)
+            .count
+        let totalActiveCodingAgentCount = SidebarAgentActivitySummary.activeCodingAgentCount(
             statesByPanelId: workspace.agentLifecycleStatesByPanelId
-        )
+        ) + extraWorkingProgramPanelCount
+        let activeCodingAgentCount = showsAgentActivity ? totalActiveCodingAgentCount : 0
         let compactStatusGlyph = settings.compactsAgentStatus
             ? SidebarCompactStatusGlyph.resolve(compactStatusInput(
                 agentEntries: statusEntries.agent,
-                hasActiveAgent: activeCodingAgentCount > 0,
+                hasActiveAgent: totalActiveCodingAgentCount > 0,
                 // The directory toggle itself, like the branch and PR ones, so
                 // the tooltip keeps it under Hide All Details.
                 directory: settings.details.showBranchDirectory
@@ -459,7 +468,7 @@ struct SidebarWorkspaceSnapshotFactory {
             agentEntries: agentEntries,
             lifecycleStates: workspace.agentLifecycleStatesByPanelId.values.flatMap { states in
                 states.filter { !AgentHibernationLifecycleStatusKeys.isManualKey($0.key) }.values
-            },
+            } + workspace.programStatusLifecycleStatesForCompactGlyph(),
             hasActiveAgent: hasActiveAgent,
             // Honor the user's branch and PR toggles themselves (not detail
             // visibility), so the glyph still works under Hide All Details.

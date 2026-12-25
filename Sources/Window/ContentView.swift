@@ -10909,7 +10909,11 @@ struct VerticalTabsSidebar: View, Equatable {
                     collapsedPanelWorkspaceIds.insert(tabId)
                 }
             },
-            onSelectPanel: { [tab, commands] panelId in
+            onSelectPanel: { [tab, commands, tabManager] panelId in
+                // Update the workspace's remembered panel before switching workspaces so
+                // TabManager's async `focusSelectedTabPanel()` restore targets the clicked
+                // panel instead of reverting to the previously focused panel.
+                tabManager.rememberFocusedSurface(tabId: tab.id, surfaceId: panelId)
                 commands.updateSelection(modifiers: [])
                 tab.focusPanel(panelId)
             },
@@ -13154,7 +13158,7 @@ struct TabItemView: View, Equatable {
                     }
                 }
             }
-            .padding(.top, latestNotificationText == nil ? 1 : 2)
+            .padding(.top, (latestNotificationText == nil || (unreadCount == 0 && workspaceSnapshot.hasActiveWorkingStatus)) ? 1 : 2)
             .safeHelp(workspaceSnapshot.remoteStateHelpText)
         }
     }
@@ -13188,7 +13192,9 @@ struct TabItemView: View, Equatable {
         let accessibilityHintText = String(localized: "sidebar.workspace.accessibilityHint", defaultValue: "Activate to focus this workspace. Drag to reorder, or use Move Up and Move Down actions.")
         let moveUpActionText = String(localized: "sidebar.workspace.moveUpAction", defaultValue: "Move Up")
         let moveDownActionText = String(localized: "sidebar.workspace.moveDownAction", defaultValue: "Move Down")
-        let latestNotificationSubtitle = latestNotificationText
+        let latestNotificationSubtitle: String? = (unreadCount == 0 && workspaceSnapshot.hasActiveWorkingStatus)
+            ? nil
+            : latestNotificationText
         let conversationMessageSubtitle = !settings.hidesAllDetails && settings.iMessageModeEnabled
             ? workspaceSnapshot.latestConversationMessage?.trimmingCharacters(in: .whitespacesAndNewlines).nilIfEmpty
             : nil

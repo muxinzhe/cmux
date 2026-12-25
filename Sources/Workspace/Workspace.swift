@@ -8046,34 +8046,75 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         ephemeralFilePreviewPanelIdByPane.values.contains(panelId)
     }
 
-    /// If `paneId` currently holds an unedited ephemeral preview panel for a different file,
-    /// closes it and returns its tab index so the newly opened file replaces it in place.
-    func consumeEphemeralPreviewReplacementSlot(
+    struct EphemeralPreviewReplacement {
+        let panelId: UUID
+        let tabIndex: Int
+    }
+
+    /// Inspects `paneId`'s current ephemeral preview slot (file preview or git diff)
+    /// without closing it yet. Closing happens in `completeEphemeralPreviewReplacement`
+    /// after the new tab is created so single-tab split panes never collapse.
+    func pendingEphemeralPreviewReplacement(
         inPane paneId: PaneID,
-        excludingCanonicalPath canonicalPath: String
-    ) -> Int? {
+        excludingCanonicalPath canonicalPath: String? = nil,
+        excludingDiffKey diffKey: String? = nil
+    ) -> EphemeralPreviewReplacement? {
         guard let oldPanelId = ephemeralFilePreviewPanelIdByPane[paneId] else { return nil }
-        guard let oldPanel = panels[oldPanelId] as? FilePreviewPanel,
-              !oldPanel.isClosed else {
+        guard let oldPanel = panels[oldPanelId] else {
             ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
             return nil
         }
-        // Never overwrite an edited file — automatically promote it to permanent.
-        if oldPanel.isDirty {
+        if let oldFilePreview = oldPanel as? FilePreviewPanel {
+            guard !oldFilePreview.isClosed else {
+                ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+                return nil
+            }
+            // Never overwrite an edited file — automatically promote it to permanent.
+            if oldFilePreview.isDirty {
+                pinFilePreviewPanel(oldPanelId)
+                return nil
+            }
+            if let canonicalPath {
+                let oldCanonical = (oldFilePreview.displayFilePath as NSString).standardizingPath
+                if oldCanonical == canonicalPath {
+                    return nil
+                }
+            }
+        } else if let oldDiffPanel = oldPanel as? GitDiffPanel {
+            guard !oldDiffPanel.isClosed else {
+                ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+                return nil
+            }
+            if let diffKey, oldDiffPanel.diffKey == diffKey {
+                return nil
+            }
+        } else {
             ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
             return nil
         }
-        let oldCanonical = (oldPanel.displayFilePath as NSString).standardizingPath
-        if oldCanonical == canonicalPath {
+        guard let oldTabId = surfaceIdFromPanelId(oldPanelId),
+              let replacementIndex = bonsplitController.tabs(inPane: paneId).firstIndex(where: { $0.id == oldTabId }) else {
+            ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
             return nil
         }
-        let replacementIndex: Int? = {
-            guard let oldTabId = surfaceIdFromPanelId(oldPanelId) else { return nil }
-            return bonsplitController.tabs(inPane: paneId).firstIndex(where: { $0.id == oldTabId })
-        }()
-        ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
-        _ = closePanel(oldPanelId, force: true)
-        return replacementIndex
+        return EphemeralPreviewReplacement(panelId: oldPanelId, tabIndex: replacementIndex)
+    }
+
+    /// Closes the superseded ephemeral preview tab and moves the newly created tab
+    /// into its original tab-bar index.
+    func completeEphemeralPreviewReplacement(
+        _ replacement: EphemeralPreviewReplacement,
+        with newPanelId: UUID,
+        inPane paneId: PaneID
+    ) {
+        guard replacement.panelId != newPanelId else { return }
+        if ephemeralFilePreviewPanelIdByPane[paneId] == replacement.panelId {
+            ephemeralFilePreviewPanelIdByPane.removeValue(forKey: paneId)
+        }
+        _ = closePanel(replacement.panelId, force: true)
+        if let newTabId = surfaceIdFromPanelId(newPanelId) {
+            _ = bonsplitController.reorderTab(newTabId, toIndex: replacement.tabIndex)
+        }
     }
 
     @discardableResult
@@ -8205,18 +8246,29 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         title: String,
         onOpenFile: (() -> Void)? = nil,
         loader: @escaping @Sendable () async throws -> GitFileDiff,
-        focus: Bool = true
+        focus: Bool = true,
+        isPreview: Bool = true
     ) -> GitDiffPanel? {
         guard !isRetiredFromOwningTabManager else { return nil }
         for (existingId, panel) in panels {
             guard let existingDiff = panel as? GitDiffPanel,
+                  !existingDiff.isClosed,
                   existingDiff.diffKey == diffKey else { continue }
-            existingDiff.reload(using: loader)
+            if isPreview || !existingDiff.isLoading {
+                existingDiff.reload(using: loader)
+            }
             if focus {
                 focusPanel(existingId)
             }
+            if !isPreview {
+                pinFilePreviewPanel(existingId)
+            }
             return existingDiff
         }
+
+        let replacement = isPreview
+            ? pendingEphemeralPreviewReplacement(inPane: paneId, excludingDiffKey: diffKey)
+            : nil
 
         let diffPanel = GitDiffPanel(
             diffKey: diffKey,
@@ -8255,6 +8307,12 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
             bonsplitController.selectTab(newTabId)
             diffPanel.focus()
             applyTabSelection(tabId: newTabId, inPane: paneId)
+        }
+        if let replacement {
+            completeEphemeralPreviewReplacement(replacement, with: diffPanel.id, inPane: paneId)
+        }
+        if isPreview {
+            registerEphemeralFilePreviewPanel(diffPanel.id, inPane: paneId)
         }
         return diffPanel
     }
@@ -9210,6 +9268,7 @@ final class Workspace: Identifiable, ObservableObject, FilePreviewTabMetadataHos
         )
 #endif
         guard let tabId = surfaceIdFromPanelId(panelId) else { return }
+        owningTabManager?.rememberFocusedSurface(tabId: id, surfaceId: panelId)
         // In canvas mode, focusing a panel also brings it forward as its
         // pane's selected tab so focus and visibility never diverge.
         if layoutMode == .canvas {

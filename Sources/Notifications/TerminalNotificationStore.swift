@@ -585,6 +585,51 @@ final class TerminalNotificationStore: ObservableObject {
         return hadUnread
     }
 
+    /// Removes stale notifications for a surface that just began active work
+    /// (for example, an OSC 7501 `working` report starting a new turn after a
+    /// prior turn's completion notification). Preserves remote-host connection
+    /// error alerts and notifications belonging to other surfaces.
+    func clearStaleNotificationsOnSurfaceActivity(
+        forTabId tabId: UUID,
+        surfaceId: UUID,
+        clearUnread: Bool,
+        includeUnscopedWorkspaceNotifications: Bool = false
+    ) {
+        let shouldRemove: (TerminalNotification) -> Bool = { notification in
+            guard notification.tabId == tabId else { return false }
+            if let key = notification.correlationKey,
+               key.hasPrefix("remote-host:") || key.hasPrefix("remote-proxy:") {
+                return false
+            }
+            if !clearUnread && !notification.isRead {
+                return false
+            }
+            if notification.surfaceId == surfaceId || notification.panelId == surfaceId {
+                return true
+            }
+            return includeUnscopedWorkspaceNotifications
+                && notification.surfaceId == nil
+                && notification.panelId == nil
+        }
+
+        let idsToRemove = notifications.filter(shouldRemove).map(\.id.uuidString)
+        let hadManualUnread = clearUnread && (manualUnreadSurfacesByOwner[tabId]?.remove(surfaceId) != nil)
+        if manualUnreadSurfacesByOwner[tabId]?.isEmpty == true {
+            manualUnreadSurfacesByOwner.removeValue(forKey: tabId)
+        }
+        let hadFocusedIndicator = clearUnread && (focusedReadIndicatorByWorkspaceId[tabId] == surfaceId)
+        if hadFocusedIndicator {
+            focusedReadIndicatorByWorkspaceId.removeValue(forKey: tabId)
+        }
+        guard !idsToRemove.isEmpty || hadManualUnread || hadFocusedIndicator else { return }
+
+        notifications.removeAll(where: shouldRemove)
+        if !idsToRemove.isEmpty {
+            UNUserNotificationCenter.current().removeDeliveredNotifications(withIdentifiers: idsToRemove)
+        }
+        publishDerivedState()
+    }
+
     func clearNotifications(forTabId tabId: UUID, surfaceId: UUID? = nil, correlationKey: String? = nil) {
         if let correlationKey {
             cooldownTimestamps.removeValue(forKey: correlationKey)

@@ -533,6 +533,7 @@ struct RightSidebarPanelView: View {
               let paneId = workspace.bonsplitController.focusedPaneId ?? workspace.bonsplitController.allPaneIds.first else {
             return
         }
+        let isPreview = FilePreviewOpenIntentCoordinator.shared.consumeNextIsPreview()
         let isRemote = gitStore.isRemote
         let openAction: (() -> Void)? = openFilePath.flatMap { path in
             if !isRemote {
@@ -548,7 +549,8 @@ struct RightSidebarPanelView: View {
             title: title,
             onOpenFile: openAction,
             loader: loader,
-            focus: true
+            focus: true,
+            isPreview: isPreview
         )
     }
 

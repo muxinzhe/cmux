@@ -537,6 +537,9 @@ extension Workspace {
         pinnedPanelIds.remove(panelId)
         pinMutationTokensByPanelId.removeValue(forKey: panelId)
         manualUnreadPanelIds.remove(panelId)
+        if ephemeralFilePreviewPanelIdByPane.values.contains(panelId) {
+            ephemeralFilePreviewPanelIdByPane = ephemeralFilePreviewPanelIdByPane.filter { $0.value != panelId }
+        }
         manualUnreadMarkedAt.removeValue(forKey: panelId)
         panelShellActivityStates.removeValue(forKey: panelId)
         clearProgramStatusPanel(panelId: panelId)

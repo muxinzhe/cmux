@@ -1275,6 +1275,7 @@ final class GitDiffPanel: Panel, ObservableObject {
     @Published private(set) var diff: GitFileDiff?
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var focusFlashToken: Int = 0
+    private(set) var isClosed: Bool = false
 
     let onOpenFile: (() -> Void)?
     private var loadTask: Task<Void, Never>?
@@ -1314,6 +1315,7 @@ final class GitDiffPanel: Panel, ObservableObject {
     }
 
     func close() {
+        isClosed = true
         loadTask?.cancel()
         loadTask = nil
     }

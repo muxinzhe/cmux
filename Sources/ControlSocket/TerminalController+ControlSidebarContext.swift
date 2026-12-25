@@ -32,6 +32,7 @@ extension TerminalController: ControlSidebarContext {
         let appFormat = SidebarMetadataFormat(rawValue: format.rawValue) ?? .plain
         let appWorkState = workState.flatMap { SidebarAgentWorkState(rawValue: $0.rawValue) }
         controlSidebarSchedulePanelOwnedMutation(target: target, panelID: panelID) { _, owner in
+            let previousWorkState = owner.statusEntry(key: key, panelId: panelID)?.workState
             guard Self.shouldReplaceStatusEntry(
                 current: owner.statusEntry(key: key, panelId: panelID),
                 key: key,
@@ -46,6 +47,13 @@ extension TerminalController: ControlSidebarContext {
                 // Still update PID tracking even if the status display hasn't changed.
                 if let pid {
                     owner.recordAgentPID(key: key, pid: pid, panelId: panelID)
+                }
+                if appWorkState == .running, let panelID {
+                    TerminalNotificationStore.shared.clearStaleNotificationsOnSurfaceActivity(
+                        forTabId: owner.id,
+                        surfaceId: panelID,
+                        clearUnread: false
+                    )
                 }
                 return
             }
@@ -62,6 +70,13 @@ extension TerminalController: ControlSidebarContext {
             ), key: key, panelId: panelID)
             if let pid {
                 owner.recordAgentPID(key: key, pid: pid, panelId: panelID)
+            }
+            if appWorkState == .running, let panelID {
+                TerminalNotificationStore.shared.clearStaleNotificationsOnSurfaceActivity(
+                    forTabId: owner.id,
+                    surfaceId: panelID,
+                    clearUnread: previousWorkState != .running
+                )
             }
         }
     }

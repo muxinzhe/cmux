@@ -887,7 +887,14 @@ private struct CommitFileItemRow: View {
         .animation(.easeOut(duration: 0.10), value: isHovered)
         .contentShape(Rectangle())
         .vscodePointingHandHover { isHovered = $0 }
-        .onTapGesture(perform: onOpenDiff)
+        .onTapGesture {
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPinned()
+            } else {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
+            }
+            onOpenDiff()
+        }
         .help("Click to open diff for \(file.path)")
     }
 }

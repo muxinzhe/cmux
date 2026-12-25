@@ -846,6 +846,7 @@ struct GitSourceControlView: View {
         if !store.isRemote {
             guard FileManager.default.fileExists(atPath: fullPath) else { return }
         }
+        FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
         onOpenFilePreview(fullPath)
     }
 }
@@ -1135,9 +1136,19 @@ private struct GitChangeRowView: View {
         .animation(.easeOut(duration: 0.10), value: isHovered)
         .contentShape(Rectangle())
         .vscodePointingHandHover { isHovered = $0 }
-        .onTapGesture { onSelect() }
+        .onTapGesture {
+            if (NSApp.currentEvent?.clickCount ?? 1) >= 2 {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPinned()
+            } else {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
+            }
+            onSelect()
+        }
         .contextMenu {
-            Button("View Diff", action: onSelect)
+            Button("View Diff") {
+                FilePreviewOpenIntentCoordinator.shared.markNextOpenPreview()
+                onSelect()
+            }
             Button("Open File", action: onOpenFile)
             Divider()
             if entry.isStaged {

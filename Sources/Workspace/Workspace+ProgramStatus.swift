@@ -12,8 +12,18 @@ extension Workspace {
         if report.event == .promptStart || report.state == .clear,
            programStatusStoresByPanelId[panelId] == nil { return }
         let previousStore = programStatusStoresByPanelId[panelId] ?? ProgramStatusRecordStore()
+        let wasWorking = previousStore.mostUrgentRecord()?.state == .working
         let updatedStore = updateProgramStatusStore(panelId: panelId) { $0.apply(report) }
         guard let store = updatedStore else { return }
+        if report.event == .report && report.state == .working {
+            let terminalPanelCount = panels.values.reduce(0) { $0 + ($1.panelType == .terminal ? 1 : 0) }
+            AppDelegate.shared?.notificationStore?.clearStaleNotificationsOnSurfaceActivity(
+                forTabId: id,
+                surfaceId: panelId,
+                clearUnread: !wasWorking,
+                includeUnscopedWorkspaceNotifications: terminalPanelCount <= 1
+            )
+        }
         scheduleAgentTurnSettlement(panelId: panelId, previous: previousStore, current: store)
         CmuxEventBus.shared.publishProgramStatusChanged(
             workspaceId: id,
@@ -21,6 +31,32 @@ extension Workspace {
             report: report,
             store: store
         )
+    }
+
+    /// Live panel IDs currently reporting an OSC 7501 `working` state.
+    var workingProgramStatusPanelIds: Set<UUID> {
+        var result = Set<UUID>()
+        for (panelId, store) in programStatusStoresByPanelId where panels[panelId] != nil {
+            if store.mostUrgentRecord()?.state == .working {
+                result.insert(panelId)
+            }
+        }
+        return result
+    }
+
+    /// Maps each live panel's most urgent OSC 7501 state to the lifecycle
+    /// vocabulary used by the compact sidebar status glyph.
+    func programStatusLifecycleStatesForCompactGlyph() -> [AgentHibernationLifecycleState] {
+        programStatusStoresByPanelId.compactMap { panelId, store in
+            guard panels[panelId] != nil,
+                  let state = store.mostUrgentRecord()?.state else { return nil }
+            switch state {
+            case .blocked: return .needsInput
+            case .working: return .running
+            case .done: return .idle
+            case .error, .idle, .clear: return nil
+            }
+        }
     }
 
     /// Removes working and blocked records after prompt-idle or child exit.

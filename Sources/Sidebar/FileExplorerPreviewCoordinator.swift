@@ -55,8 +55,8 @@ struct FileExplorerPreviewCoordinator {
                 workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existing)
                 return
             }
-            let targetIndex: Int? = isPreviewOpen
-                ? workspace.consumeEphemeralPreviewReplacementSlot(
+            let replacement = isPreviewOpen
+                ? workspace.pendingEphemeralPreviewReplacement(
                     inPane: pane,
                     excludingCanonicalPath: canonicalTargetPath
                 )
@@ -65,12 +65,17 @@ struct FileExplorerPreviewCoordinator {
                 inPane: pane,
                 filePaths: [path],
                 focus: true,
-                targetIndex: targetIndex,
+                targetIndex: nil,
                 reuseExisting: true,
                 duplicateWhenFocused: false
             )
-            if isPreviewOpen, let preview = opened.first as? FilePreviewPanel {
-                workspace.registerEphemeralFilePreviewPanel(preview.id, inPane: pane)
+            if let preview = opened.first as? FilePreviewPanel {
+                if let replacement {
+                    workspace.completeEphemeralPreviewReplacement(replacement, with: preview.id, inPane: pane)
+                }
+                if isPreviewOpen {
+                    workspace.registerEphemeralFilePreviewPanel(preview.id, inPane: pane)
+                }
             }
             return
         }
@@ -102,6 +107,7 @@ struct FileExplorerPreviewCoordinator {
                 if try await Self.refreshExistingRemotePreview(
                     path: path, providerIdentity: providerIdentity, workspace: workspace, pane: pane,
                     store: store, context: context, isCurrent: isCurrent,
+                    isPreviewOpen: isPreviewOpen,
                     validate: {}, provider: remoteProvider
                 ) { return }
 
@@ -149,8 +155,8 @@ struct FileExplorerPreviewCoordinator {
                             workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existingText)
                             return
                         }
-                        let targetIndex: Int? = isPreviewOpen
-                            ? workspace.consumeEphemeralPreviewReplacementSlot(
+                        let replacement = isPreviewOpen
+                            ? workspace.pendingEphemeralPreviewReplacement(
                                 inPane: pane,
                                 excludingCanonicalPath: canonicalTargetPath
                             )
@@ -185,8 +191,11 @@ struct FileExplorerPreviewCoordinator {
                             textLoader: loader,
                             textSaver: saver,
                             focus: true,
-                            targetIndex: targetIndex
+                            targetIndex: nil
                         ) {
+                            if let replacement {
+                                workspace.completeEphemeralPreviewReplacement(replacement, with: panel.id, inPane: pane)
+                            }
                             if isPreviewOpen {
                                 workspace.registerEphemeralFilePreviewPanel(panel.id, inPane: pane)
                             }
@@ -232,8 +241,20 @@ struct FileExplorerPreviewCoordinator {
                 }
                 let lease = try await store.cloudPreviewCache.materialize(path: path, provider: remoteProvider)
                 guard isCurrent(), store.resourceContextID == context else { return }
+                let replacement = isPreviewOpen
+                    ? workspace.pendingEphemeralPreviewReplacement(
+                        inPane: pane,
+                        excludingCanonicalPath: canonicalTargetPath
+                    )
+                    : nil
                 if let panel = workspace.openFilePreviewSurfaces(inPane: pane, filePaths: [lease.url.path],
                     focus: true, reuseExisting: false).first {
+                    if let replacement {
+                        workspace.completeEphemeralPreviewReplacement(replacement, with: panel.id, inPane: pane)
+                    }
+                    if isPreviewOpen {
+                        workspace.registerEphemeralFilePreviewPanel(panel.id, inPane: pane)
+                    }
                     panel.cloudPreviewLease = lease
                     Self.installRemotePreviewRefresh(
                         on: panel, workspace: workspace,
@@ -325,6 +346,7 @@ struct FileExplorerPreviewCoordinator {
         store: FileExplorerStore,
         context: UUID,
         isCurrent: @escaping @MainActor () -> Bool,
+        isPreviewOpen: Bool,
         validate: @escaping @MainActor () throws -> Void,
         provider: any RemoteFileExplorerProvider
     ) async throws -> Bool {
@@ -345,6 +367,9 @@ struct FileExplorerPreviewCoordinator {
         try validate()
         _ = existing.reloadFromDisk()
         _ = workspace.openOrFocusFilePreviewSurface(inPane: pane, filePath: existing.filePath, focus: true)
+        if !isPreviewOpen {
+            workspace.pinFilePreviewPanel(existing.id)
+        }
         workspace.handKeyboardFocusFromRightSidebarAfterFileOpen(to: existing)
         return true
     }
