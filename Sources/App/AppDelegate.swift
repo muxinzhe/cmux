@@ -5637,8 +5637,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         if isRightSidebarFocusResponder(responder, in: window) {
             return false
         }
-        // Focus Sidebar hands the workspace list the keyboard on purpose.
-        if let table = responder as? SidebarWorkspaceTableViewImpl, table.window === window {
+        // Focus Sidebar hands the workspace list the keyboard on purpose;
+        // incidental mouse clicks in the sidebar must not block terminal typing.
+        if let table = responder as? SidebarWorkspaceTableViewImpl,
+           table.window === window,
+           table.isExplicitKeyboardNavigationActive {
             return false
         }
         return focusedTerminalKeyRepairNeeded(
@@ -5718,6 +5721,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         debugFocusedTerminalKeyRepairObserverForTesting?(window, event, firstResponder)
 #endif
 
+        noteMainPanelKeyboardFocusIntent(workspaceId: workspace.id, panelId: panelId, in: window)
         terminalPanel.hostedView.ensureFocus(for: workspace.id, surfaceId: panelId)
 
         // The selected Cloud pane owns input before SwiftUI mounts its portal.
@@ -7075,6 +7079,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     /// the drag never resigns the sidebar's first responder, so without this
     /// the find/shortcut router keeps targeting the sidebar. No-op when the
     /// sidebar does not own focus.
+    func restoreMainPanelFocusAfterSwallowedMainTerminalClickIfNeeded(in window: NSWindow) {
+        guard isMainTerminalWindow(window),
+              window.isKeyWindow,
+              window.attachedSheet == nil,
+              !isCommandPaletteEffectivelyVisible(in: window),
+              let context = contextForMainWindow(window) ?? contextForMainTerminalWindow(window),
+              let workspace = context.tabManager.selectedWorkspace,
+              let panelId = workspace.focusedPanelId,
+              let panel = workspace.panels[panelId] else {
+            return
+        }
+        if let responder = window.firstResponder {
+            if terminalKeyboardFocusRequest(for: responder) != nil,
+               responderHasViableKeyRoutingOwner(responder, in: window) {
+                return
+            }
+            if panel.ownedFocusIntent(for: responder, in: window) != nil {
+                return
+            }
+        }
+        _ = context.keyboardFocusCoordinator.restoreMainPanelFocusAfterActivatingMainTerminalClick()
+    }
+
     @discardableResult
     func restoreMainPanelKeyboardFocusFromRightSidebar(in window: NSWindow?) -> Bool {
         keyboardFocusCoordinator(for: window)?
@@ -16383,6 +16410,15 @@ private extension NSWindow {
         cmuxFirstResponderGuardCurrentEventContext = event
         cmuxFirstResponderGuardHitViewContext = Self.cmuxHitViewForFirstResponderGuard(in: self, event: event)
         cmuxFirstResponderGuardContextWindowNumber = self.windowNumber
+        let clickedWorkspaceTerminalOnMouseDown: Bool = {
+            guard event.type == .leftMouseDown,
+                  let hitView = cmuxFirstResponderGuardHitViewContext else {
+                return false
+            }
+            let ghosttyView = hitView.cmuxStrictOwningGhosttyView()
+                ?? (hitView as? TerminalPaneBackgroundView)?.terminalSurfaceView
+            return ghosttyView?.terminalSurface?.focusPlacement == .workspace
+        }()
 #if DEBUG
         if event.type == .keyDown {
             contextSetupMs = (ProcessInfo.processInfo.systemUptime - contextSetupStart) * 1000.0
@@ -16393,6 +16429,9 @@ private extension NSWindow {
             cmuxFirstResponderGuardCurrentEventContext = previousContextEvent
             cmuxFirstResponderGuardHitViewContext = previousContextHitView
             cmuxFirstResponderGuardContextWindowNumber = previousContextWindowNumber
+            if clickedWorkspaceTerminalOnMouseDown {
+                AppDelegate.shared?.restoreMainPanelFocusAfterSwallowedMainTerminalClickIfNeeded(in: self)
+            }
         }
         if event.type == .keyDown,
            AppDelegate.shared?.repairFocusedTerminalKeyboardRoutingIfNeeded(

@@ -286,13 +286,19 @@ final class MainWindowFocusController {
     }
 
     @discardableResult
+    func restoreMainPanelFocusAfterActivatingMainTerminalClick() -> Bool {
+        restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: true)
+    }
+
+    @discardableResult
     func restoreTargetAfterWindowBecameKey() -> Bool {
+        let clickedMainTerminal = window.map { isActivatingClickInMainTerminal(window: $0) } ?? false
         switch intent {
         case .rightSidebar(let mode):
             // If the activating click landed directly on a main-area terminal pane (which
             // AppKit swallows when PaneFirstClickFocusSettings is disabled), hand focus back
             // to the main panel instead of trapping the user in a stale right-sidebar focus.
-            if let window, isActivatingClickInMainTerminal(window: window) {
+            if clickedMainTerminal {
                 return restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: true)
             }
             if let state = fileExplorerState, !state.isVisible, !(mode == .dock && dockHost?.window != nil) {
@@ -300,30 +306,45 @@ final class MainWindowFocusController {
             }
             return restoreRightSidebarTargetAfterWindowBecameKey(mode: mode)
         case .mainPanel:
-            return restoreMainPanelTargetAfterWindowBecameKey()
+            return restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: clickedMainTerminal)
         case nil:
-            return restoreMainPanelTargetAfterWindowBecameKey()
+            return restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: clickedMainTerminal)
         }
     }
 
     private func isActivatingClickInMainTerminal(window: NSWindow) -> Bool {
-        guard let event = NSApp?.currentEvent,
-              event.type == .leftMouseDown else {
-            return false
-        }
-        if event.windowNumber != 0, event.windowNumber != window.windowNumber {
-            return false
-        }
-        if let eventWindow = event.window, eventWindow !== window {
+        let locationInWindow: NSPoint
+        if let event = NSApp?.currentEvent, event.type == .leftMouseDown {
+            if event.windowNumber != 0, event.windowNumber != window.windowNumber {
+                return false
+            }
+            if let eventWindow = event.window, eventWindow !== window {
+                return false
+            }
+            locationInWindow = event.locationInWindow
+        } else if (NSEvent.pressedMouseButtons & 1) != 0 {
+            let currentType = NSApp?.currentEvent?.type
+            guard currentType == nil || currentType == .appKitDefined || currentType == .systemDefined else {
+                return false
+            }
+            let mousePoint = window.mouseLocationOutsideOfEventStream
+            guard window.contentView?.bounds.contains(mousePoint) == true else {
+                return false
+            }
+            locationInWindow = mousePoint
+        } else {
             return false
         }
         guard let rootView = window.contentView?.superview ?? window.contentView else {
             return false
         }
-        let point = rootView.convert(event.locationInWindow, from: nil)
-        guard let hitView = rootView.hitTest(point),
-              let ghosttyView = hitView.cmuxStrictOwningGhosttyView(),
-              let surface = ghosttyView.terminalSurface else {
+        let point = rootView.convert(locationInWindow, from: nil)
+        guard let hitView = rootView.hitTest(point) else {
+            return false
+        }
+        let ghosttyView = hitView.cmuxStrictOwningGhosttyView()
+            ?? (hitView as? TerminalPaneBackgroundView)?.terminalSurfaceView
+        guard let surface = ghosttyView?.terminalSurface else {
             return false
         }
         return surface.focusPlacement == .workspace

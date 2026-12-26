@@ -46,6 +46,7 @@ extension AppDelegate {
 
     private func focusSidebarTable(in window: NSWindow, attemptsLeft: Int) {
         if let table = Self.sidebarTable(in: window.contentView), !table.isHiddenOrHasHiddenAncestor {
+            table.isExplicitKeyboardNavigationActive = true
             window.makeFirstResponder(table)
             return
         }
@@ -58,16 +59,31 @@ extension AppDelegate {
     }
 
     private func keepKeyboard(on table: NSTableView, in window: NSWindow) {
+        (table as? SidebarWorkspaceTableViewImpl)?.isExplicitKeyboardNavigationActive = true
         window.makeFirstResponder(table)
         for delay in [0.0, 0.15] {
             DispatchQueue.main.asyncAfter(deadline: .now() + delay) { [weak table, weak window] in
                 guard let table, let window, window.firstResponder !== table else { return }
+                (table as? SidebarWorkspaceTableViewImpl)?.isExplicitKeyboardNavigationActive = true
                 window.makeFirstResponder(table)
             }
         }
     }
 
+    func restoreFocusedMainPanelIfSidebarStoleFirstResponder(table: SidebarWorkspaceTableViewImpl) {
+        guard !table.isExplicitKeyboardNavigationActive,
+              let window = table.window,
+              window.firstResponder === table,
+              let manager = contextForMainTerminalWindow(window)?.tabManager else {
+            return
+        }
+        focusSelectedWorkspacePanel(manager: manager, window: window)
+    }
+
     private func focusSelectedWorkspacePanel(manager: TabManager, window: NSWindow) {
+        if let table = window.firstResponder as? SidebarWorkspaceTableViewImpl {
+            table.isExplicitKeyboardNavigationActive = false
+        }
         _ = window.makeFirstResponder(nil)
         guard let workspace = manager.selectedWorkspace,
               let panelId = workspace.focusedPanelId,

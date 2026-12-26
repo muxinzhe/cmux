@@ -11,6 +11,9 @@ final class SidebarWorkspaceTableViewImpl: NSTableView {
     private let emptyAreaWindowDragController = SidebarEmptyAreaWindowDragController()
     private var pointerTrackingArea: NSTrackingArea?
     private(set) var lastPointerWindowLocation: NSPoint?
+    /// True only while keyboard navigation was explicitly activated via Focus Sidebar.
+    /// Incidental mouse clicks in the sidebar must not trap keyboard focus on this table.
+    var isExplicitKeyboardNavigationActive = false
 
     /// Pointer location for hover recomputes that no event drove (content
     /// applies, menu close, viewport changes). Tracking events stop while a
@@ -65,8 +68,17 @@ final class SidebarWorkspaceTableViewImpl: NSTableView {
         workspaceController?.middleClick(row: row)
     }
 
+    override func resignFirstResponder() -> Bool {
+        let result = super.resignFirstResponder()
+        if result {
+            isExplicitKeyboardNavigationActive = false
+        }
+        return result
+    }
+
     /// Preserves row clicks while promoting threshold-crossing empty-area presses to window drags.
     override func mouseDown(with event: NSEvent) {
+        isExplicitKeyboardNavigationActive = false
         workspaceController?.prepareForMouseDown()
         let point = convert(event.locationInWindow, from: nil)
         let clickedRow = row(at: point)
@@ -83,6 +95,8 @@ final class SidebarWorkspaceTableViewImpl: NSTableView {
         super.mouseDown(with: event)
         if event.clickCount == 2, clickedRow < 0 {
             workspaceController?.doubleClickEmptyArea()
+        } else if clickedRow < 0, window?.firstResponder === self {
+            AppDelegate.shared?.restoreFocusedMainPanelIfSidebarStoleFirstResponder(table: self)
         }
     }
 
@@ -90,6 +104,10 @@ final class SidebarWorkspaceTableViewImpl: NSTableView {
     /// Return and Escape go back to the selected workspace.
     override func keyDown(with event: NSEvent) {
         if AppDelegate.shared?.handleSidebarKeyboardKey(event, in: self) == true { return }
+        // Never let plain printable / IME keys reach NSTableView.keyDown, which invokes
+        // interpretKeyEvents on a non-NSTextInputClient responder and triggers macOS's
+        // floating TSM input window.
+        if RightSidebarKeyboardNavigation.isPlainPrintableText(event) { return }
         super.keyDown(with: event)
     }
 

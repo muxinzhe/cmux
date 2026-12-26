@@ -1263,6 +1263,11 @@ final class FilePreviewPanel: Panel, ObservableObject, FilePreviewTextEditingPan
     @Published private(set) var previewMode: FilePreviewMode
     @Published private(set) var isMarkdownPreviewMode: Bool
     weak var markdownTextView: NSTextView?
+    /// Preserved scroll/selection state across workspace and tab switches (when SwiftUI
+    /// dismantles and recreates the NSViewRepresentable scroll views).
+    var savedTextEditorScrollOrigin: NSPoint?
+    var savedTextEditorSelectedRanges: [NSRange]?
+    var savedMarkdownScrollOrigin: NSPoint?
     var remoteBinaryDataLoader: (@Sendable (String) async throws -> Data)?
     var onOpenRelativeMarkdownLink: (@MainActor (String) -> Void)?
     let previewRevisionState = FilePreviewRevision()
@@ -2774,6 +2779,13 @@ private final class FilePreviewPDFOutlineView: NSOutlineView {
         window?.makeFirstResponder(self)
         super.mouseDown(with: event)
     }
+
+    override func keyDown(with event: NSEvent) {
+        if RightSidebarKeyboardNavigation.isPlainPrintableText(event) {
+            return
+        }
+        super.keyDown(with: event)
+    }
 }
 
 private final class FilePreviewPDFThumbnailItem: NSCollectionViewItem {
@@ -3258,6 +3270,7 @@ final class FilePreviewPDFContainerView: NSView, NSSplitViewDelegate, NSOutlineV
         outlineView.addTableColumn(outlineColumn)
         outlineView.outlineTableColumn = outlineColumn
         outlineView.headerView = nil
+        outlineView.allowsTypeSelect = false
         outlineView.rowSizeStyle = .medium
         outlineView.dataSource = self
         outlineView.delegate = self

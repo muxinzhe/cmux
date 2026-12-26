@@ -354,9 +354,16 @@ private enum GitDiffModelBuilder {
 
 // MARK: - Main Diff View
 
+@MainActor
+final class GitDiffScrollState {
+    var inlineOrigin: NSPoint?
+    var sideBySideY: CGFloat?
+}
+
 struct GitDiffView: View {
     let diff: GitFileDiff?
     let isLoading: Bool
+    var scrollState: GitDiffScrollState?
     var onOpenFile: (() -> Void)?
     var onClose: (() -> Void)?
 
@@ -551,6 +558,7 @@ struct GitDiffView: View {
                 model: model,
                 isTruncated: diff.isTruncated,
                 showWhitespaceMarkers: showTrimWhitespaceDiff,
+                scrollState: scrollState,
                 onExpandRegion: { id in expandedRegionIDs.insert(id) }
             )
         } else {
@@ -558,6 +566,7 @@ struct GitDiffView: View {
                 model: model,
                 isTruncated: diff.isTruncated,
                 showWhitespaceMarkers: showTrimWhitespaceDiff,
+                scrollState: scrollState,
                 onExpandRegion: { id in expandedRegionIDs.insert(id) }
             )
         }
@@ -692,9 +701,11 @@ private struct GitInlineDiffView: View {
     let model: GitDiffRenderModel
     let isTruncated: Bool
     let showWhitespaceMarkers: Bool
+    let scrollState: GitDiffScrollState?
     let onExpandRegion: (Int) -> Void
 
     @ObservedObject private var fontScale = CmuxSidebarFontScaleObserver.shared
+    @StateObject private var scrollCoordinator = GitInlineScrollPersistenceCoordinator()
 
     var body: some View {
         let nsFont = CmuxCodeFontResolver.terminalFont(weight: .regular)
@@ -758,6 +769,13 @@ private struct GitInlineDiffView: View {
                 }
                 .frame(width: contentWidth, alignment: .leading)
                 .textSelection(.enabled)
+                .background(
+                    GitInlineScrollViewProbe(
+                        coordinator: scrollCoordinator,
+                        scrollState: scrollState
+                    )
+                    .frame(width: 0, height: 0)
+                )
             }
         }
     }
@@ -805,54 +823,223 @@ private struct GitInlineDiffView: View {
     }
 }
 
+@MainActor
+private final class GitInlineScrollPersistenceCoordinator: NSObject, ObservableObject {
+    private weak var scrollView: NSScrollView?
+    private weak var scrollState: GitDiffScrollState?
+    private var pendingRestoredOrigin: NSPoint?
+    private var isRestoring = false
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    func register(scrollView: NSScrollView, scrollState: GitDiffScrollState?) {
+        self.scrollState = scrollState
+        guard self.scrollView !== scrollView else { return }
+        if let oldClip = self.scrollView?.contentView {
+            NotificationCenter.default.removeObserver(self, name: NSView.boundsDidChangeNotification, object: oldClip)
+            NotificationCenter.default.removeObserver(self, name: NSView.frameDidChangeNotification, object: oldClip)
+        }
+        self.scrollView = scrollView
+        let clipView = scrollView.contentView
+        clipView.postsBoundsChangedNotifications = true
+        clipView.postsFrameChangedNotifications = true
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleBoundsChanged(_:)),
+            name: NSView.boundsDidChangeNotification,
+            object: clipView
+        )
+        NotificationCenter.default.addObserver(
+            self,
+            selector: #selector(handleFrameChanged(_:)),
+            name: NSView.frameDidChangeNotification,
+            object: clipView
+        )
+        if let saved = scrollState?.inlineOrigin, saved.y > 0.5 || saved.x > 0.5 {
+            pendingRestoredOrigin = saved
+            applyPendingRestoreIfReady()
+            if pendingRestoredOrigin != nil {
+                DispatchQueue.main.async { [weak self] in
+                    self?.applyPendingRestoreIfReady()
+                }
+            }
+        }
+    }
+
+    @objc private func handleFrameChanged(_ notification: Notification) {
+        applyPendingRestoreIfReady()
+    }
+
+    @objc private func handleBoundsChanged(_ notification: Notification) {
+        guard !isRestoring,
+              pendingRestoredOrigin == nil,
+              let scrollView,
+              let docHeight = scrollView.documentView?.frame.height,
+              scrollView.contentView.bounds.height > 1,
+              docHeight > 1 else { return }
+        scrollState?.inlineOrigin = scrollView.contentView.bounds.origin
+    }
+
+    private func applyPendingRestoreIfReady() {
+        guard let target = pendingRestoredOrigin,
+              let scrollView,
+              let docView = scrollView.documentView else { return }
+        let clipView = scrollView.contentView
+        guard clipView.bounds.height > 1, docView.frame.height > clipView.bounds.height + 0.5 else { return }
+        isRestoring = true
+        let constrained = clipView.constrainBoundsRect(NSRect(origin: target, size: clipView.bounds.size))
+        clipView.scroll(to: constrained.origin)
+        scrollView.reflectScrolledClipView(clipView)
+        isRestoring = false
+        pendingRestoredOrigin = nil
+        scrollState?.inlineOrigin = constrained.origin
+    }
+}
+
+private struct GitInlineScrollViewProbe: NSViewRepresentable {
+    let coordinator: GitInlineScrollPersistenceCoordinator
+    let scrollState: GitDiffScrollState?
+
+    func makeNSView(context: Context) -> GitSideBySideScrollViewProbe.ProbeView {
+        let view = GitSideBySideScrollViewProbe.ProbeView()
+        view.onAttach = { [weak coordinator, weak scrollState] scrollView in
+            coordinator?.register(scrollView: scrollView, scrollState: scrollState)
+        }
+        return view
+    }
+
+    func updateNSView(_ nsView: GitSideBySideScrollViewProbe.ProbeView, context: Context) {
+        nsView.onAttach = { [weak coordinator, weak scrollState] scrollView in
+            coordinator?.register(scrollView: scrollView, scrollState: scrollState)
+        }
+        nsView.attachIfPossible()
+    }
+}
+
 // MARK: - Side-by-Side Diff Renderer
 
 @MainActor
 private final class GitSideBySideScrollSyncCoordinator: NSObject, ObservableObject {
     private weak var leftScrollView: NSScrollView?
     private weak var rightScrollView: NSScrollView?
+    private weak var scrollState: GitDiffScrollState?
+    private var pendingRestoredY: CGFloat?
+    private var hasArmedRestore = false
     private var isSyncing = false
 
     deinit {
         NotificationCenter.default.removeObserver(self)
     }
 
-    func register(scrollView: NSScrollView, isLeft: Bool) {
+    func register(scrollView: NSScrollView, isLeft: Bool, scrollState: GitDiffScrollState?) {
+        self.scrollState = scrollState
+        if !hasArmedRestore, let savedY = scrollState?.sideBySideY, savedY > 0.5 {
+            hasArmedRestore = true
+            pendingRestoredY = savedY
+        }
         if isLeft {
-            guard leftScrollView !== scrollView else { return }
+            guard leftScrollView !== scrollView else {
+                applyPendingRestoreIfReady()
+                return
+            }
             if let oldClip = leftScrollView?.contentView {
                 NotificationCenter.default.removeObserver(
                     self,
                     name: NSView.boundsDidChangeNotification,
                     object: oldClip
                 )
+                NotificationCenter.default.removeObserver(
+                    self,
+                    name: NSView.frameDidChangeNotification,
+                    object: oldClip
+                )
             }
             leftScrollView = scrollView
             scrollView.contentView.postsBoundsChangedNotifications = true
+            scrollView.contentView.postsFrameChangedNotifications = true
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(handleLeftBoundsChanged(_:)),
                 name: NSView.boundsDidChangeNotification,
                 object: scrollView.contentView
             )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleViewportFrameChanged(_:)),
+                name: NSView.frameDidChangeNotification,
+                object: scrollView.contentView
+            )
         } else {
-            guard rightScrollView !== scrollView else { return }
+            guard rightScrollView !== scrollView else {
+                applyPendingRestoreIfReady()
+                return
+            }
             if let oldClip = rightScrollView?.contentView {
                 NotificationCenter.default.removeObserver(
                     self,
                     name: NSView.boundsDidChangeNotification,
                     object: oldClip
                 )
+                NotificationCenter.default.removeObserver(
+                    self,
+                    name: NSView.frameDidChangeNotification,
+                    object: oldClip
+                )
             }
             rightScrollView = scrollView
             scrollView.contentView.postsBoundsChangedNotifications = true
+            scrollView.contentView.postsFrameChangedNotifications = true
             NotificationCenter.default.addObserver(
                 self,
                 selector: #selector(handleRightBoundsChanged(_:)),
                 name: NSView.boundsDidChangeNotification,
                 object: scrollView.contentView
             )
+            NotificationCenter.default.addObserver(
+                self,
+                selector: #selector(handleViewportFrameChanged(_:)),
+                name: NSView.frameDidChangeNotification,
+                object: scrollView.contentView
+            )
         }
+        applyPendingRestoreIfReady()
+        if pendingRestoredY != nil {
+            DispatchQueue.main.async { [weak self] in
+                self?.applyPendingRestoreIfReady()
+            }
+        }
+    }
+
+    @objc private func handleViewportFrameChanged(_ notification: Notification) {
+        applyPendingRestoreIfReady()
+    }
+
+    private func applyPendingRestoreIfReady() {
+        guard let targetY = pendingRestoredY,
+              let left = leftScrollView,
+              let right = rightScrollView,
+              let leftDoc = left.documentView,
+              let rightDoc = right.documentView else { return }
+        let leftClip = left.contentView
+        let rightClip = right.contentView
+        guard leftClip.bounds.height > 1,
+              rightClip.bounds.height > 1,
+              leftDoc.frame.height > leftClip.bounds.height + 0.5,
+              rightDoc.frame.height > rightClip.bounds.height + 0.5 else { return }
+
+        isSyncing = true
+        for sv in [left, right] {
+            let clip = sv.contentView
+            let target = NSPoint(x: clip.bounds.origin.x, y: targetY)
+            let constrained = clip.constrainBoundsRect(NSRect(origin: target, size: clip.bounds.size))
+            clip.scroll(to: constrained.origin)
+            sv.reflectScrolledClipView(clip)
+        }
+        isSyncing = false
+        pendingRestoredY = nil
+        scrollState?.sideBySideY = left.contentView.bounds.origin.y
     }
 
     @objc private func handleLeftBoundsChanged(_ notification: Notification) {
@@ -864,11 +1051,15 @@ private final class GitSideBySideScrollSyncCoordinator: NSObject, ObservableObje
     }
 
     private func syncVerticalOffset(fromLeft: Bool) {
-        guard !isSyncing else { return }
+        guard !isSyncing, pendingRestoredY == nil else { return }
         guard let source = fromLeft ? leftScrollView : rightScrollView,
               let target = fromLeft ? rightScrollView : leftScrollView else { return }
 
         let sourceY = source.contentView.bounds.origin.y
+        if source.contentView.bounds.height > 1,
+           (source.documentView?.frame.height ?? 0) > 1 {
+            scrollState?.sideBySideY = sourceY
+        }
         let targetOrigin = target.contentView.bounds.origin
         let maxTargetY: CGFloat
         if let docView = target.documentView {
@@ -889,18 +1080,19 @@ private final class GitSideBySideScrollSyncCoordinator: NSObject, ObservableObje
 private struct GitSideBySideScrollViewProbe: NSViewRepresentable {
     let coordinator: GitSideBySideScrollSyncCoordinator
     let isLeft: Bool
+    let scrollState: GitDiffScrollState?
 
     func makeNSView(context: Context) -> ProbeView {
         let view = ProbeView()
-        view.onAttach = { [weak coordinator] scrollView in
-            coordinator?.register(scrollView: scrollView, isLeft: isLeft)
+        view.onAttach = { [weak coordinator, weak scrollState] scrollView in
+            coordinator?.register(scrollView: scrollView, isLeft: isLeft, scrollState: scrollState)
         }
         return view
     }
 
     func updateNSView(_ nsView: ProbeView, context: Context) {
-        nsView.onAttach = { [weak coordinator] scrollView in
-            coordinator?.register(scrollView: scrollView, isLeft: isLeft)
+        nsView.onAttach = { [weak coordinator, weak scrollState] scrollView in
+            coordinator?.register(scrollView: scrollView, isLeft: isLeft, scrollState: scrollState)
         }
         nsView.attachIfPossible()
     }
@@ -929,6 +1121,7 @@ private struct GitSideBySideDiffView: View {
     let model: GitDiffRenderModel
     let isTruncated: Bool
     let showWhitespaceMarkers: Bool
+    let scrollState: GitDiffScrollState?
     let onExpandRegion: (Int) -> Void
 
     @ObservedObject private var fontScale = CmuxSidebarFontScaleObserver.shared
@@ -1045,7 +1238,8 @@ private struct GitSideBySideDiffView: View {
             .background(
                 GitSideBySideScrollViewProbe(
                     coordinator: scrollCoordinator,
-                    isLeft: isLeft
+                    isLeft: isLeft,
+                    scrollState: scrollState
                 )
                 .frame(width: 0, height: 0)
             )
@@ -1276,6 +1470,7 @@ final class GitDiffPanel: Panel, ObservableObject {
     @Published private(set) var isLoading: Bool = true
     @Published private(set) var focusFlashToken: Int = 0
     private(set) var isClosed: Bool = false
+    let scrollState = GitDiffScrollState()
 
     let onOpenFile: (() -> Void)?
     private var loadTask: Task<Void, Never>?
@@ -1342,6 +1537,7 @@ struct GitDiffPanelView: View {
         GitDiffView(
             diff: panel.diff,
             isLoading: panel.isLoading,
+            scrollState: panel.scrollState,
             onOpenFile: panel.onOpenFile,
             onClose: nil
         )

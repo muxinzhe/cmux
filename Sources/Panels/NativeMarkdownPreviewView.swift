@@ -96,6 +96,11 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         )
     }
 
+    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        coordinator.saveScrollPositionIfReady()
+        coordinator.detach()
+    }
+
     // MARK: - Coordinator
 
     @MainActor
@@ -115,6 +120,10 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
         private var imageTasks: [Task<Void, Never>] = []
         private var headings: [NativeMarkdownHeading] = []
         private var resizeObserver: NSObjectProtocol?
+        private var boundsObserver: NSObjectProtocol?
+        private var hasAppliedInitialRender = false
+        private var isRestoringScrollPosition = false
+        private var pendingRestoredScrollOrigin: NSPoint?
 
         private static let imageCache: NSCache<NSString, NSData> = {
             let cache = NSCache<NSString, NSData>()
@@ -143,6 +152,39 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             if let resizeObserver {
                 NotificationCenter.default.removeObserver(resizeObserver)
             }
+            if let boundsObserver {
+                NotificationCenter.default.removeObserver(boundsObserver)
+            }
+        }
+
+        func detach() {
+            renderTask?.cancel()
+            renderTask = nil
+            imageTasks.forEach { $0.cancel() }
+            imageTasks.removeAll()
+            if let resizeObserver {
+                NotificationCenter.default.removeObserver(resizeObserver)
+                self.resizeObserver = nil
+            }
+            if let boundsObserver {
+                NotificationCenter.default.removeObserver(boundsObserver)
+                self.boundsObserver = nil
+            }
+            pendingRestoredScrollOrigin = nil
+        }
+
+        func saveScrollPositionIfReady() {
+            guard hasAppliedInitialRender,
+                  !isRestoringScrollPosition,
+                  pendingRestoredScrollOrigin == nil,
+                  let scrollView,
+                  let textView,
+                  let panel else { return }
+            let clipView = scrollView.contentView
+            guard clipView.bounds.width > 1,
+                  clipView.bounds.height > 1,
+                  textView.frame.height > 1 else { return }
+            panel.savedMarkdownScrollOrigin = clipView.bounds.origin
         }
 
         fileprivate func attach(
@@ -154,6 +196,7 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             self.textView = textView
             self.layoutManager = layoutManager
             scrollView.contentView.postsFrameChangedNotifications = true
+            scrollView.contentView.postsBoundsChangedNotifications = true
             resizeObserver = NotificationCenter.default.addObserver(
                 forName: NSView.frameDidChangeNotification,
                 object: scrollView.contentView,
@@ -161,6 +204,15 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             ) { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.updateReadableInsets()
+                }
+            }
+            boundsObserver = NotificationCenter.default.addObserver(
+                forName: NSView.boundsDidChangeNotification,
+                object: scrollView.contentView,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.saveScrollPositionIfReady()
                 }
             }
             updateReadableInsets()
@@ -189,6 +241,36 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                     }
                 }
             }
+            applyPendingScrollRestoreIfReady()
+        }
+
+        private func applyPendingScrollRestoreIfReady() {
+            guard let targetOrigin = pendingRestoredScrollOrigin,
+                  let scrollView,
+                  let textView else { return }
+            let clipView = scrollView.contentView
+            guard clipView.bounds.width > 1, clipView.bounds.height > 1 else { return }
+
+            let width = max(clipView.bounds.width, textView.frame.width)
+            if let lm = textView.layoutManager, let tc = textView.textContainer {
+                lm.ensureLayout(for: tc)
+                let used = lm.usedRect(for: tc)
+                let neededHeight = max(clipView.bounds.height, used.height + textView.textContainerInset.height * 2)
+                if textView.frame.height + 0.5 < neededHeight || abs(textView.frame.width - width) > 0.5 {
+                    textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, neededHeight)))
+                }
+            }
+            scrollView.layoutSubtreeIfNeeded()
+
+            isRestoringScrollPosition = true
+            let constrained = clipView.constrainBoundsRect(
+                NSRect(origin: targetOrigin, size: clipView.bounds.size)
+            )
+            clipView.scroll(to: constrained.origin)
+            scrollView.reflectScrolledClipView(clipView)
+            isRestoringScrollPosition = false
+            pendingRestoredScrollOrigin = nil
+            panel?.savedMarkdownScrollOrigin = constrained.origin
         }
 
         func updateIfNeeded(
@@ -198,6 +280,11 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             backgroundColor: NSColor,
             drawsBackground: Bool
         ) {
+            if let previousPanel = self.panel, previousPanel.id != panel.id {
+                saveScrollPositionIfReady()
+                hasAppliedInitialRender = false
+                pendingRestoredScrollOrigin = nil
+            }
             self.panel = panel
             if let scrollView {
                 scrollView.isHidden = !isVisibleInUI
@@ -264,14 +351,18 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
             remoteLoader: (@Sendable (String) async throws -> Data)?
         ) {
             guard let textView, let storage = textView.textStorage else { return }
-            let previousOrigin = scrollView?.contentView.bounds.origin ?? .zero
+            let targetOrigin = hasAppliedInitialRender
+                ? (scrollView?.contentView.bounds.origin ?? .zero)
+                : (panel?.savedMarkdownScrollOrigin ?? .zero)
 
+            isRestoringScrollPosition = true
             storage.beginEditing()
             storage.setAttributedString(result.attributedString)
             storage.endEditing()
 
             self.headings = result.headings
             textView.codeBlocks = result.codeBlocks
+            hasAppliedInitialRender = true
 
             updateReadableInsets()
             // Defer sizeToFit to the next runloop turn using non-contiguous layout so
@@ -282,12 +373,26 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 if textView.frame.height < minHeight || abs(textView.frame.width - width) > 0.5 {
                     textView.setFrameSize(NSSize(width: width, height: max(textView.frame.height, minHeight)))
                 }
-                let clipView = scrollView.contentView
-                let constrained = clipView.constrainBoundsRect(
-                    NSRect(origin: previousOrigin, size: clipView.bounds.size)
-                )
-                clipView.scroll(to: constrained.origin)
-                scrollView.reflectScrolledClipView(clipView)
+                if targetOrigin.y > 0.5 || targetOrigin.x > 0.5 {
+                    pendingRestoredScrollOrigin = targetOrigin
+                    isRestoringScrollPosition = false
+                    applyPendingScrollRestoreIfReady()
+                    if pendingRestoredScrollOrigin != nil {
+                        DispatchQueue.main.async { [weak self] in
+                            self?.applyPendingScrollRestoreIfReady()
+                        }
+                    }
+                } else {
+                    let clipView = scrollView.contentView
+                    let constrained = clipView.constrainBoundsRect(
+                        NSRect(origin: targetOrigin, size: clipView.bounds.size)
+                    )
+                    clipView.scroll(to: constrained.origin)
+                    scrollView.reflectScrolledClipView(clipView)
+                    isRestoringScrollPosition = false
+                }
+            } else {
+                isRestoringScrollPosition = false
             }
 
             // Load images asynchronously without ever blocking initial render.
@@ -327,6 +432,7 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
 
         func scrollTo(utf16Location: Int) {
             guard let textView, let storage = textView.textStorage, storage.length > 0 else { return }
+            pendingRestoredScrollOrigin = nil
             let clamped = min(max(0, utf16Location), storage.length - 1)
             let range = NSRange(location: clamped, length: 0)
             textView.scrollRangeToVisible(range)
@@ -334,8 +440,10 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
                 let glyphRange = lm.glyphRange(forCharacterRange: NSRange(location: clamped, length: 1), actualCharacterRange: nil)
                 let rect = lm.boundingRect(forGlyphRange: glyphRange, in: tc)
                 let targetY = max(0, rect.minY + textView.textContainerInset.height - 20)
-                scrollView.contentView.scroll(to: NSPoint(x: 0, y: targetY))
+                let target = NSPoint(x: 0, y: targetY)
+                scrollView.contentView.scroll(to: target)
                 scrollView.reflectScrolledClipView(scrollView.contentView)
+                panel?.savedMarkdownScrollOrigin = scrollView.contentView.bounds.origin
             }
         }
 

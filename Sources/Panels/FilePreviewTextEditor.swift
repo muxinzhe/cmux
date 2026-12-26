@@ -21,6 +21,171 @@ extension FilePreviewTextEditingPanel {
     var textContentRevision: Int { 0 }
 }
 
+/// Persists and restores `FilePreviewPanel` text-editor scroll position and selection
+/// across workspace and tab switches (when SwiftUI dismantles and recreates the scroll view).
+/// Kept non-generic so NotificationCenter observer teardown in `deinit` avoids Swift's
+/// generic actor-isolated deinit optimizer issues.
+@MainActor
+final class FilePreviewScrollPersistenceHelper {
+    private weak var scrollView: NSScrollView?
+    private weak var textView: NSTextView?
+    private weak var panel: FilePreviewPanel?
+    private var boundsObserver: NSObjectProtocol?
+    private var frameObserver: NSObjectProtocol?
+    private var pendingRestoredOrigin: NSPoint?
+    var isSuspended = false
+
+    deinit {
+        if let boundsObserver {
+            NotificationCenter.default.removeObserver(boundsObserver)
+        }
+        if let frameObserver {
+            NotificationCenter.default.removeObserver(frameObserver)
+        }
+    }
+
+    func attach(scrollView: NSScrollView, textView: NSTextView, panel: FilePreviewPanel?) {
+        detach()
+        self.scrollView = scrollView
+        self.textView = textView
+        self.panel = panel
+
+        let clipView = scrollView.contentView
+        clipView.postsBoundsChangedNotifications = true
+        clipView.postsFrameChangedNotifications = true
+
+        boundsObserver = NotificationCenter.default.addObserver(
+            forName: NSView.boundsDidChangeNotification,
+            object: clipView,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.handleBoundsDidChange()
+            }
+        }
+        frameObserver = NotificationCenter.default.addObserver(
+            forName: NSView.frameDidChangeNotification,
+            object: clipView,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                self?.applyPendingRestoreIfReady()
+            }
+        }
+    }
+
+    func detach() {
+        if let boundsObserver {
+            NotificationCenter.default.removeObserver(boundsObserver)
+            self.boundsObserver = nil
+        }
+        if let frameObserver {
+            NotificationCenter.default.removeObserver(frameObserver)
+            self.frameObserver = nil
+        }
+        pendingRestoredOrigin = nil
+        scrollView = nil
+        textView = nil
+        panel = nil
+    }
+
+    func updatePanel(_ nextPanel: FilePreviewPanel?) {
+        panel = nextPanel
+    }
+
+    func cancelPendingRestore() {
+        pendingRestoredOrigin = nil
+    }
+
+    func restoreSelectionIfAvailable(in textView: NSTextView, from panel: FilePreviewPanel) {
+        guard let savedRanges = panel.savedTextEditorSelectedRanges, !savedRanges.isEmpty else { return }
+        let contentLength = (textView.string as NSString).length
+        let clamped = savedRanges.map { range -> NSValue in
+            let location = min(max(0, range.location), contentLength)
+            let length = min(max(0, range.length), contentLength - location)
+            return NSValue(range: NSRange(location: location, length: length))
+        }
+        isSuspended = true
+        textView.setSelectedRanges(clamped, affinity: .downstream, stillSelecting: false)
+        isSuspended = false
+    }
+
+    func armRestore(from panel: FilePreviewPanel) {
+        guard let savedOrigin = panel.savedTextEditorScrollOrigin else {
+            pendingRestoredOrigin = nil
+            return
+        }
+        pendingRestoredOrigin = savedOrigin
+        applyPendingRestoreIfReady()
+        if pendingRestoredOrigin != nil {
+            DispatchQueue.main.async { [weak self] in
+                self?.applyPendingRestoreIfReady()
+            }
+        }
+    }
+
+    func applyPendingRestoreIfReady() {
+        guard let targetOrigin = pendingRestoredOrigin,
+              let scrollView,
+              let textView else { return }
+        let clipView = scrollView.contentView
+        guard clipView.bounds.width > 1, clipView.bounds.height > 1 else { return }
+
+        if let lm = textView.layoutManager, let tc = textView.textContainer {
+            lm.ensureLayout(for: tc)
+            let used = lm.usedRect(for: tc)
+            let insetHeight = textView.textContainerInset.height * 2
+            let neededHeight = max(clipView.bounds.height, used.height + insetHeight)
+            if textView.frame.height + 0.5 < neededHeight {
+                textView.setFrameSize(NSSize(width: max(textView.frame.width, clipView.bounds.width), height: neededHeight))
+            }
+        }
+        scrollView.layoutSubtreeIfNeeded()
+
+        isSuspended = true
+        let constrained = clipView.constrainBoundsRect(
+            NSRect(origin: targetOrigin, size: clipView.bounds.size)
+        )
+        clipView.scroll(to: constrained.origin)
+        scrollView.reflectScrolledClipView(clipView)
+        isSuspended = false
+        pendingRestoredOrigin = nil
+        panel?.savedTextEditorScrollOrigin = constrained.origin
+    }
+
+    func saveSelection(from textView: NSTextView) {
+        guard !isSuspended, pendingRestoredOrigin == nil else { return }
+        panel?.savedTextEditorSelectedRanges = textView.selectedRanges.map(\.rangeValue)
+    }
+
+    func saveCurrentState() {
+        guard !isSuspended,
+              pendingRestoredOrigin == nil,
+              let scrollView,
+              let textView,
+              let panel else { return }
+        let clipView = scrollView.contentView
+        guard clipView.bounds.width > 1,
+              clipView.bounds.height > 1,
+              textView.frame.height > 1 else { return }
+        panel.savedTextEditorScrollOrigin = clipView.bounds.origin
+        panel.savedTextEditorSelectedRanges = textView.selectedRanges.map(\.rangeValue)
+    }
+
+    private func handleBoundsDidChange() {
+        guard !isSuspended,
+              pendingRestoredOrigin == nil,
+              let scrollView,
+              let textView,
+              let panel else { return }
+        let clipView = scrollView.contentView
+        guard clipView.bounds.width > 1,
+              clipView.bounds.height > 1,
+              textView.frame.height > 1 else { return }
+        panel.savedTextEditorScrollOrigin = clipView.bounds.origin
+    }
+}
+
 struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: ObservableObject & FilePreviewTextEditingPanel {
     @ObservedObject var panel: PanelModel
     let isVisibleInUI: Bool
@@ -90,6 +255,18 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
             tabWidth: tabWidth
         )
         Self.refreshChrome(on: scrollView, textView: textView)
+        context.coordinator.scrollPersistence.attach(
+            scrollView: scrollView,
+            textView: textView,
+            panel: panel as? FilePreviewPanel
+        )
+        let revealedLine = isVisibleInUI && ((panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded() == true)
+        if revealedLine {
+            context.coordinator.scrollPersistence.cancelPendingRestore()
+        } else if let filePanel = panel as? FilePreviewPanel {
+            context.coordinator.scrollPersistence.restoreSelectionIfAvailable(in: textView, from: filePanel)
+            context.coordinator.scrollPersistence.armRestore(from: filePanel)
+        }
         if isVisibleInUI {
             context.coordinator.scheduleHighlight(
                 for: textView,
@@ -97,14 +274,22 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
                 defaultColor: themeForegroundColor,
                 force: true
             )
-            (panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded()
         }
         return scrollView
+    }
+
+    static func dismantleNSView(_ scrollView: NSScrollView, coordinator: Coordinator) {
+        coordinator.scrollPersistence.saveCurrentState()
+        coordinator.scrollPersistence.detach()
+        coordinator.cancelHighlight()
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
         let panelIdentity = ObjectIdentifier(panel)
         let panelChanged = context.coordinator.panelIdentity != panelIdentity
+        if panelChanged {
+            context.coordinator.scrollPersistence.saveCurrentState()
+        }
         context.coordinator.filePath = filePath
         let becameVisible = isVisibleInUI && !context.coordinator.isHighlightingVisible
         context.coordinator.isHighlightingVisible = isVisibleInUI
@@ -119,6 +304,7 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
         guard let textView = scrollView.documentView as? SavingTextView else { return }
         context.coordinator.panel = panel
         context.coordinator.panelIdentity = panelIdentity
+        context.coordinator.scrollPersistence.updatePanel(panel as? FilePreviewPanel)
         textView.panel = panel
         textView.applyFilePreviewTextEditorInsets()
         textView.applyFilePreviewWordWrap(wordWrap, scrollView: scrollView)
@@ -138,24 +324,34 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
             let selectedRanges = textView.selectedRanges
             let visibleOrigin = scrollView.contentView.bounds.origin
             context.coordinator.isApplyingPanelUpdate = true
+            context.coordinator.scrollPersistence.isSuspended = true
             textView.string = panel.textContent
+            context.coordinator.scrollPersistence.isSuspended = false
             context.coordinator.isApplyingPanelUpdate = false
             context.coordinator.lastAppliedContentRevision = panel.textContentRevision
-            let contentLength = (textView.string as NSString).length
-            let clampedRanges = selectedRanges.map { value -> NSValue in
-                let range = value.rangeValue
-                let location = min(range.location, contentLength)
-                let length = min(range.length, contentLength - location)
-                return NSValue(range: NSRange(location: location, length: length))
+            if panelChanged, let filePanel = panel as? FilePreviewPanel {
+                context.coordinator.scrollPersistence.restoreSelectionIfAvailable(in: textView, from: filePanel)
+                context.coordinator.scrollPersistence.armRestore(from: filePanel)
+            } else {
+                let contentLength = (textView.string as NSString).length
+                let clampedRanges = selectedRanges.map { value -> NSValue in
+                    let range = value.rangeValue
+                    let location = min(range.location, contentLength)
+                    let length = min(range.length, contentLength - location)
+                    return NSValue(range: NSRange(location: location, length: length))
+                }
+                textView.setSelectedRanges(clampedRanges, affinity: .downstream, stillSelecting: false)
+                scrollView.layoutSubtreeIfNeeded()
+                let clipView = scrollView.contentView
+                let constrained = clipView.constrainBoundsRect(
+                    NSRect(origin: visibleOrigin, size: clipView.bounds.size)
+                )
+                clipView.scroll(to: constrained.origin)
+                scrollView.reflectScrolledClipView(clipView)
+                context.coordinator.scrollPersistence.applyPendingRestoreIfReady()
             }
-            textView.setSelectedRanges(clampedRanges, affinity: .downstream, stillSelecting: false)
-            scrollView.layoutSubtreeIfNeeded()
-            let clipView = scrollView.contentView
-            let constrained = clipView.constrainBoundsRect(
-                NSRect(origin: visibleOrigin, size: clipView.bounds.size)
-            )
-            clipView.scroll(to: constrained.origin)
-            scrollView.reflectScrolledClipView(clipView)
+        } else if becameVisible {
+            context.coordinator.scrollPersistence.applyPendingRestoreIfReady()
         }
         if isVisibleInUI {
             context.coordinator.scheduleHighlight(
@@ -169,7 +365,9 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
         }
         Self.refreshChrome(on: scrollView, textView: textView)
         if isVisibleInUI {
-            (panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded()
+            if (panel as? FilePreviewPanel)?.consumePendingLineRevealIfNeeded() == true {
+                context.coordinator.scrollPersistence.cancelPendingRestore()
+            }
         }
     }
 
@@ -276,6 +474,7 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
         // actor-isolated generic deinitializer that older Swift optimizers can
         // crash while compiling the Release WMO build.
         private let styler = FilePreviewSyntaxStyler()
+        let scrollPersistence = FilePreviewScrollPersistenceHelper()
         private let editorSettings: FilePreviewEditorSettings
 
         init(
@@ -314,6 +513,9 @@ struct FilePreviewTextEditor<PanelModel>: NSViewRepresentable where PanelModel: 
 
         func textViewDidChangeSelection(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            if !isApplyingPanelUpdate, !scrollPersistence.isSuspended {
+                scrollPersistence.saveSelection(from: textView)
+            }
             FilePreviewEditorChromeOverlay.installed(in: textView)?.needsDisplay = true
             if let gutter = textView.enclosingScrollView?.verticalRulerView
                 as? FilePreviewLineNumberGutterView {
@@ -715,12 +917,13 @@ extension FilePreviewPanel {
         consumePendingLineRevealIfNeeded()
     }
 
-    func consumePendingLineRevealIfNeeded() {
+    @discardableResult
+    func consumePendingLineRevealIfNeeded() -> Bool {
         guard previewMode == .text,
               let textView,
-              !textView.string.isEmpty else { return }
+              !textView.string.isEmpty else { return false }
         guard let request = FilePreviewLineRevealCoordinator.shared.consume(for: filePath) else {
-            return
+            return false
         }
         revealLineInTextView(
             textView,
@@ -728,6 +931,7 @@ extension FilePreviewPanel {
             column: request.column,
             matchLength: request.length
         )
+        return true
     }
 
     private func revealLineInTextView(
@@ -792,8 +996,12 @@ extension FilePreviewPanel {
             let constrained = clipView.constrainBoundsRect(NSRect(origin: targetOrigin, size: clipView.bounds.size))
             clipView.scroll(to: constrained.origin)
             scrollView.reflectScrolledClipView(clipView)
+            savedTextEditorScrollOrigin = constrained.origin
         } else {
             textView.scrollRangeToVisible(targetRange)
+            if let scrollView = textView.enclosingScrollView {
+                savedTextEditorScrollOrigin = scrollView.contentView.bounds.origin
+            }
         }
 
         // Flash macOS native find indicator on the matched range (or the whole line when length == 0)

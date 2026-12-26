@@ -1440,6 +1440,13 @@ private final class GitGraphHoverTableView: NSTableView {
         }
     }
 
+    override func keyDown(with event: NSEvent) {
+        if RightSidebarKeyboardNavigation.isPlainPrintableText(event) {
+            return
+        }
+        super.keyDown(with: event)
+    }
+
     private func updateHoveredRow(_ nextRow: Int) {
         let isClickableRow: Bool
         if nextRow >= 0, nextRow < numberOfRows,
@@ -1490,6 +1497,7 @@ private final class GitGraphTableContainerView: NSView {
         tableView.style = .plain
         tableView.selectionHighlightStyle = .regular
         tableView.allowsEmptySelection = true
+        tableView.allowsTypeSelect = false
         tableView.usesAutomaticRowHeights = false
         tableView.rowHeight = GitGraphColumnMetrics.rowHeight
         tableView.dataSource = coordinator
