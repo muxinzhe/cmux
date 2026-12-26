@@ -118,12 +118,22 @@ struct SidebarWorkspaceRowCommands {
             resolvedShiftAnchorIndex: shiftAnchorIndex,
             clickedIndex: index
         ))
+        if !isCommand, !isShift, let panelId = tab.focusedPanelId {
+            AppDelegate.shared?.noteMainPanelKeyboardFocusIntent(
+                workspaceId: tab.id,
+                panelId: panelId,
+                in: tabManager.window
+            )
+        }
         tabManager.selectTab(tab)
         if wasSelected, !isCommand, !isShift {
             tabManager.dismissNotificationOnDirectInteraction(
                 tabId: tab.id,
                 surfaceId: tabManager.focusedSurfaceId(for: tab.id)
             )
+            if let panelId = tab.focusedPanelId {
+                tab.focusPanel(panelId)
+            }
         }
         setSelectionToTabs()
     }

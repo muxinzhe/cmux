@@ -289,12 +289,44 @@ final class MainWindowFocusController {
     func restoreTargetAfterWindowBecameKey() -> Bool {
         switch intent {
         case .rightSidebar(let mode):
+            // If the activating click landed directly on a main-area terminal pane (which
+            // AppKit swallows when PaneFirstClickFocusSettings is disabled), hand focus back
+            // to the main panel instead of trapping the user in a stale right-sidebar focus.
+            if let window, isActivatingClickInMainTerminal(window: window) {
+                return restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: true)
+            }
+            if let state = fileExplorerState, !state.isVisible, !(mode == .dock && dockHost?.window != nil) {
+                return restoreMainPanelTargetAfterWindowBecameKey(ignoreLiveRightSidebarResponder: true)
+            }
             return restoreRightSidebarTargetAfterWindowBecameKey(mode: mode)
         case .mainPanel:
             return restoreMainPanelTargetAfterWindowBecameKey()
         case nil:
+            return restoreMainPanelTargetAfterWindowBecameKey()
+        }
+    }
+
+    private func isActivatingClickInMainTerminal(window: NSWindow) -> Bool {
+        guard let event = NSApp?.currentEvent,
+              event.type == .leftMouseDown else {
             return false
         }
+        if event.windowNumber != 0, event.windowNumber != window.windowNumber {
+            return false
+        }
+        if let eventWindow = event.window, eventWindow !== window {
+            return false
+        }
+        guard let rootView = window.contentView?.superview ?? window.contentView else {
+            return false
+        }
+        let point = rootView.convert(event.locationInWindow, from: nil)
+        guard let hitView = rootView.hitTest(point),
+              let ghosttyView = hitView.cmuxStrictOwningGhosttyView(),
+              let surface = ghosttyView.terminalSurface else {
+            return false
+        }
+        return surface.focusPlacement == .workspace
     }
 
     @discardableResult
@@ -317,7 +349,9 @@ final class MainWindowFocusController {
     }
 
     @discardableResult
-    private func restoreMainPanelTargetAfterWindowBecameKey() -> Bool {
+    private func restoreMainPanelTargetAfterWindowBecameKey(
+        ignoreLiveRightSidebarResponder: Bool = false
+    ) -> Bool {
         guard let window,
               let tabManager,
               let workspace = tabManager.selectedWorkspace,
@@ -331,14 +365,15 @@ final class MainWindowFocusController {
                 noteMainPanelInteraction(workspaceId: workspace.id, panelId: panelId)
                 return true
             }
-            if liveRightSidebarModeOwning(responder, in: window) != nil {
+            if !ignoreLiveRightSidebarResponder,
+               liveRightSidebarModeOwning(responder, in: window) != nil {
                 syncAfterResponderChange(responder: responder)
                 return true
             }
             if terminalFocusRequest(for: responder) == nil,
                selectedFocusedPanelRequest(owning: responder) == nil,
                shouldRespectForeignFirstResponder(responder, in: window, isRightSidebarOwner: {
-                   liveRightSidebarModeOwning($0, in: window) != nil
+                   !ignoreLiveRightSidebarResponder && liveRightSidebarModeOwning($0, in: window) != nil
                }) {
                 return false
             }

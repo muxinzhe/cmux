@@ -11764,6 +11764,23 @@ final class GhosttySurfaceScrollView: NSView {
                 }
             }
         })
+        windowObservers.append(NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self,
+                      let window = self.window,
+                      window.isKeyWindow,
+                      self.isActive,
+                      self.surfaceView.isVisibleInUI,
+                      let tabId = self.surfaceView.tabId,
+                      let surfaceId = self.surfaceView.terminalSurface?.id,
+                      self.matchesCurrentTerminalFocusTarget(tabId: tabId, surfaceId: surfaceId) else { return }
+                self.scheduleAutomaticFirstResponderApply(reason: "didBecomeActive")
+            }
+        })
         if window.isKeyWindow {
             scheduleAutomaticFirstResponderApply(reason: "viewDidMoveToWindow")
         }
@@ -13294,7 +13311,10 @@ final class GhosttySurfaceScrollView: NSView {
             let surfaceShort = String(self.surfaceView.terminalSurface?.id.uuidString.prefix(5) ?? "nil")
             cmuxDebugLog("find.applyFirstResponder.defer surface=\(surfaceShort) reason=\(reason)")
 #endif
-            self.applyFirstResponderIfNeeded(focusTransactionId: focusTransactionId)
+            self.applyFirstResponderIfNeeded(
+                focusTransactionId: focusTransactionId,
+                forceSurfaceFocusReassert: reason == "didBecomeActive" || reason == "didBecomeKey"
+            )
         }
     }
 
@@ -13363,7 +13383,10 @@ final class GhosttySurfaceScrollView: NSView {
         terminalSurface.forceRefresh(reason: "focus.surface.\(reason)")
     }
 
-    private func applyFirstResponderIfNeeded(focusTransactionId: UUID? = nil) {
+    private func applyFirstResponderIfNeeded(
+        focusTransactionId: UUID? = nil,
+        forceSurfaceFocusReassert: Bool = false
+    ) {
         let hasUsablePortalGeometry: Bool = {
             let size = bounds.size
             return size.width > 1 && size.height > 1
@@ -13419,7 +13442,10 @@ final class GhosttySurfaceScrollView: NSView {
         }
         if let fr = window.firstResponder as? NSView,
            fr === surfaceView || fr.isDescendant(of: surfaceView) {
-            reassertTerminalSurfaceFocus(reason: "applyFirstResponder.alreadyFirstResponder")
+            reassertTerminalSurfaceFocus(
+                reason: "applyFirstResponder.alreadyFirstResponder",
+                force: forceSurfaceFocusReassert
+            )
             return
         }
         // Don't steal focus from a search overlay on another surface in this window.

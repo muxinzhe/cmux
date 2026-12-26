@@ -10910,9 +10910,14 @@ struct VerticalTabsSidebar: View, Equatable {
                 }
             },
             onSelectPanel: { [tab, commands, tabManager] panelId in
-                // Update the workspace's remembered panel before switching workspaces so
-                // TabManager's async `focusSelectedTabPanel()` restore targets the clicked
-                // panel instead of reverting to the previously focused panel.
+                // Update the workspace's remembered panel and keyboard focus intent before
+                // switching workspaces so TabManager's async `focusSelectedTabPanel()` restore
+                // targets the clicked panel and clears any stale right-sidebar focus intent.
+                AppDelegate.shared?.noteMainPanelKeyboardFocusIntent(
+                    workspaceId: tab.id,
+                    panelId: panelId,
+                    in: tabManager.window
+                )
                 tabManager.rememberFocusedSurface(tabId: tab.id, surfaceId: panelId)
                 commands.updateSelection(modifiers: [])
                 tab.focusPanel(panelId)

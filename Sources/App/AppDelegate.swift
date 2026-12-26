@@ -686,6 +686,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         ConfiguredShortcutMatcher(layoutCharacterProvider: shortcutLayoutCharacterProvider)
     }
     private var workspaceObserver: NSObjectProtocol?
+    private var activeSpaceChangeObserver: NSObjectProtocol?
     private var lifecycleSnapshotObservers: [NSObjectProtocol] = []
     private var windowKeyObservers: [NSObjectProtocol] = []
     private var shortcutMonitor: Any?
@@ -1610,6 +1611,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             windows: activationWindows,
             trigger: .applicationActivation
         )
+        reconcileActiveMainWindowKeyAndFocusAfterActivation(windows: activationWindows)
 
         guard let notificationStore else { return }
         notificationStore.handleApplicationDidBecomeActive()
@@ -15347,7 +15349,67 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 self?.handleCmuxWindowResignedKey(note)
             }
         })
+        if activeSpaceChangeObserver == nil {
+            activeSpaceChangeObserver = NSWorkspace.shared.notificationCenter.addObserver(
+                forName: NSWorkspace.activeSpaceDidChangeNotification,
+                object: nil,
+                queue: .main
+            ) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, NSApp.isActive else { return }
+                    self.reconcileActiveMainWindowKeyAndFocusAfterActivation(
+                        windows: self.mainWindowsForVisibilityController()
+                    )
+                }
+            }
+        }
         return windowKeyObservers
+    }
+
+    private func reconcileActiveMainWindowKeyAndFocusAfterActivation(windows: [NSWindow]) {
+        guard NSApp.isActive, NSApp.modalWindow == nil else { return }
+        if NSApp.keyWindow == nil {
+            let activeSpaceCandidate: NSWindow? = {
+                if let main = NSApp.mainWindow,
+                   windows.contains(where: { $0 === main }),
+                   main.isVisible,
+                   !main.isMiniaturized,
+                   main.canBecomeKey,
+                   main.isOnActiveSpace {
+                    return main
+                }
+                return windows.first {
+                    $0.isVisible && !$0.isMiniaturized && $0.canBecomeKey && $0.isOnActiveSpace
+                }
+            }()
+            if let activeSpaceCandidate {
+                setActiveMainWindow(activeSpaceCandidate)
+                activeSpaceCandidate.makeKey()
+            }
+        }
+        guard let keyWindow = NSApp.keyWindow,
+              keyWindow.attachedSheet == nil,
+              let context = senderRelativeMainWindowContext(for: keyWindow) else {
+            return
+        }
+        setActiveMainWindow(keyWindow)
+        _ = context.keyboardFocusCoordinator.restoreTargetAfterWindowBecameKey()
+        // AppKit's activation / Space-switch cycle can reset firstResponder or finish
+        // ordering after the initial notification turn; verify on the next turn.
+        DispatchQueue.main.async { [weak self, weak keyWindow] in
+            guard let self,
+                  NSApp.isActive,
+                  NSApp.modalWindow == nil,
+                  let keyWindow,
+                  keyWindow.isKeyWindow,
+                  keyWindow.attachedSheet == nil,
+                  let context = self.senderRelativeMainWindowContext(for: keyWindow) else {
+                return
+            }
+            if keyWindow.firstResponder == nil || keyWindow.firstResponder === keyWindow {
+                _ = context.keyboardFocusCoordinator.restoreTargetAfterWindowBecameKey()
+            }
+        }
     }
 
     private func installBrowserAddressBarFocusObservers() {}
