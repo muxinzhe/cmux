@@ -339,7 +339,7 @@ private final class ASTWalker {
         let paragraphStyle = makeParagraphStyle(
             context: context,
             spacingBefore: level <= 2 ? 18 : 14,
-            spacingAfter: level <= 2 ? 10 : 6,
+            spacingAfter: level <= 2 ? 16 : 6,
             lineHeightMultiple: 1.28
         )
 
@@ -1259,7 +1259,7 @@ private final class ASTWalker {
             let paragraphStyle = makeParagraphStyle(
                 context: childCtx,
                 spacingBefore: level <= 2 ? 18 : 14,
-                spacingAfter: level <= 2 ? 10 : 6,
+                spacingAfter: level <= 2 ? 16 : 6,
                 lineHeightMultiple: 1.28
             )
             let inline = InlineStyle(

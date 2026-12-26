@@ -443,8 +443,84 @@ struct NativeMarkdownPreviewView: NSViewRepresentable {
 
 // MARK: - Custom TextKit 1 LayoutManager (Code Cards, Inline Code Bubbles, Blockquote Bars, Rules)
 
-private final class NativeMarkdownLayoutManager: NSLayoutManager {
+private final class NativeMarkdownLayoutManager: NSLayoutManager, NSLayoutManagerDelegate {
     var theme = NativeMarkdownTheme(isDark: true, baseFontSize: 14)
+
+    override init() {
+        super.init()
+        self.delegate = self
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
+
+    /// Distribute extra `lineHeightMultiple` leading equally above and below glyphs
+    /// (CSS half-leading) instead of AppKit's default of placing all extra height on top.
+    /// This keeps text vertically centered inside selection highlights and line boxes.
+    func layoutManager(
+        _ layoutManager: NSLayoutManager,
+        shouldSetLineFragmentRect lineFragmentRect: UnsafeMutablePointer<NSRect>,
+        lineFragmentUsedRect: UnsafeMutablePointer<NSRect>,
+        baselineOffset: UnsafeMutablePointer<CGFloat>,
+        in textContainer: NSTextContainer,
+        forGlyphRange glyphRange: NSRange
+    ) -> Bool {
+        guard let storage = layoutManager.textStorage, glyphRange.length > 0 else { return false }
+        let charIndex = layoutManager.characterIndexForGlyph(at: glyphRange.location)
+        guard charIndex < storage.length,
+              let style = storage.attribute(.paragraphStyle, at: charIndex, effectiveRange: nil) as? NSParagraphStyle,
+              style.lineHeightMultiple > 1.001 else {
+            return false
+        }
+        let charRange = layoutManager.characterRange(forGlyphRange: glyphRange, actualGlyphRange: nil)
+        var hasAttachment = false
+        storage.enumerateAttribute(.attachment, in: charRange, options: []) { value, _, stop in
+            if value != nil {
+                hasAttachment = true
+                stop.pointee = true
+            }
+        }
+        if hasAttachment { return false }
+
+        let usedHeight = lineFragmentUsedRect.pointee.height
+        let naturalHeight = usedHeight / style.lineHeightMultiple
+        let extraLeading = usedHeight - naturalHeight
+        guard extraLeading > 0.5 else { return false }
+
+        let shift = round(extraLeading) / 2.0
+        baselineOffset.pointee -= shift
+        return true
+    }
+
+    private func inlinePillRect(
+        for enclosingRect: NSRect,
+        font: NSFont,
+        padY: CGFloat,
+        in container: NSTextContainer,
+        origin: NSPoint
+    ) -> NSRect {
+        let glyphHeight = ceil(font.ascender - font.descender)
+        let bubbleHeight = glyphHeight + padY * 2
+        let probePoint = NSPoint(x: enclosingRect.minX + 0.5, y: enclosingRect.midY)
+        let lineGlyph = glyphIndex(for: probePoint, in: container)
+        let bubbleY: CGFloat
+        if lineGlyph < numberOfGlyphs {
+            let fragRect = lineFragmentRect(forGlyphAt: lineGlyph, effectiveRange: nil)
+            let glyphLoc = location(forGlyphAt: lineGlyph)
+            let baselineY = fragRect.minY + glyphLoc.y
+            bubbleY = baselineY - font.ascender - padY + origin.y
+        } else {
+            bubbleY = enclosingRect.midY - bubbleHeight / 2 + origin.y
+        }
+        return NSRect(
+            x: enclosingRect.minX + origin.x,
+            y: bubbleY,
+            width: enclosingRect.width,
+            height: bubbleHeight
+        )
+    }
 
     override func drawBackground(forGlyphRange glyphsToShow: NSRange, at origin: NSPoint) {
         super.drawBackground(forGlyphRange: glyphsToShow, at: origin)
@@ -485,27 +561,19 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
         }
 
         // 3. Inline code rounded bubbles — fit tightly around the glyph ascender/descender
-        // instead of the full lineHeightMultiple rect (which adds extra leading on top).
+        // anchored to the actual line baseline.
         storage.enumerateAttribute(.cmuxMarkdownInlineCode, in: charRange, options: []) { value, range, _ in
             guard value != nil else { return }
             let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
                 ?? NSFont.monospacedSystemFont(ofSize: theme.baseFontSize - 1.2, weight: .regular)
-            let glyphHeight = ceil(font.ascender - font.descender)
-            let padY: CGFloat = 2.5
+            let padY: CGFloat = 2.0
             let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             self.enumerateEnclosingRects(
                 forGlyphRange: glyphRange,
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: container
             ) { rect, _ in
-                let bubbleHeight = glyphHeight + padY * 2
-                let bubbleY = rect.maxY - glyphHeight - padY + origin.y
-                let bubble = NSRect(
-                    x: rect.minX + origin.x,
-                    y: bubbleY,
-                    width: rect.width,
-                    height: bubbleHeight
-                )
+                let bubble = self.inlinePillRect(for: rect, font: font, padY: padY, in: container, origin: origin)
                 let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
                 self.theme.inlineCodeBackground.setFill()
                 path.fill()
@@ -517,20 +585,14 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
             guard value != nil else { return }
             let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
                 ?? NSFont.monospacedSystemFont(ofSize: theme.baseFontSize - 1.2, weight: .regular)
-            let glyphHeight = ceil(font.ascender - font.descender)
-            let padY: CGFloat = 2.5
+            let padY: CGFloat = 2.0
             let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             self.enumerateEnclosingRects(
                 forGlyphRange: glyphRange,
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: container
             ) { rect, _ in
-                let bubble = NSRect(
-                    x: rect.minX + origin.x,
-                    y: rect.maxY - glyphHeight - padY + origin.y,
-                    width: rect.width,
-                    height: glyphHeight + padY * 2
-                )
+                let bubble = self.inlinePillRect(for: rect, font: font, padY: padY, in: container, origin: origin)
                 let path = NSBezierPath(roundedRect: bubble, xRadius: 4, yRadius: 4)
                 self.theme.kbdBackground.setFill()
                 path.fill()
@@ -545,7 +607,6 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
             guard value != nil else { return }
             let font = (storage.attribute(.font, at: range.location, effectiveRange: nil) as? NSFont)
                 ?? NSFont.systemFont(ofSize: theme.baseFontSize)
-            let glyphHeight = ceil(font.ascender - font.descender)
             let padY: CGFloat = 2.0
             let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             self.enumerateEnclosingRects(
@@ -553,12 +614,7 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
                 withinSelectedGlyphRange: NSRange(location: NSNotFound, length: 0),
                 in: container
             ) { rect, _ in
-                let bubble = NSRect(
-                    x: rect.minX + origin.x,
-                    y: rect.maxY - glyphHeight - padY + origin.y,
-                    width: rect.width,
-                    height: glyphHeight + padY * 2
-                )
+                let bubble = self.inlinePillRect(for: rect, font: font, padY: padY, in: container, origin: origin)
                 let path = NSBezierPath(roundedRect: bubble, xRadius: 3, yRadius: 3)
                 self.theme.markBackground.setFill()
                 path.fill()
@@ -574,7 +630,7 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
             for level in 0..<depth {
                 let barRect = NSRect(
                     x: origin.x + CGFloat(level) * 16 + 2,
-                    y: rect.minY + origin.y + 2,
+                    y: rect.minY + origin.y + 4,
                     width: 3,
                     height: max(0, rect.height - 8)
                 )
@@ -582,14 +638,14 @@ private final class NativeMarkdownLayoutManager: NSLayoutManager {
             }
         }
 
-        // 5. H1 / H2 bottom divider line
+        // 5. H1 / H2 bottom divider line (drawn below the heading's used rect inside its paragraphSpacing)
         storage.enumerateAttribute(.cmuxMarkdownHeadingUnderline, in: charRange, options: []) { value, range, _ in
             guard value != nil else { return }
             let glyphRange = self.glyphRange(forCharacterRange: range, actualCharacterRange: nil)
             let rect = self.boundingRect(forGlyphRange: glyphRange, in: container)
             let lineRect = NSRect(
                 x: origin.x,
-                y: rect.maxY + origin.y - 3,
+                y: rect.maxY + origin.y + 5,
                 width: containerWidth,
                 height: 1
             )
