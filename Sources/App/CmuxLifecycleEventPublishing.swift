@@ -270,10 +270,102 @@ private enum MainWindowKeyRegainRefresh {
     }
 }
 
+enum ActivationKeyWindowReconciliationTrigger: Equatable, Sendable {
+    case applicationActivation
+    case activeSpaceDidChange
+}
+
+struct ActivationKeyWindowFallbackCandidate: Equatable, Sendable {
+    let windowNumber: Int
+    let screenDisplayID: UInt32?
+    let isVisible: Bool
+    let isMiniaturized: Bool
+    let canBecomeKey: Bool
+    let isOnActiveSpace: Bool
+
+    var isEligible: Bool {
+        windowNumber > 0 && isVisible && !isMiniaturized && canBecomeKey && isOnActiveSpace
+    }
+}
+
+enum ActivationKeyWindowFallbackPolicy {
+    static func resolveCandidateWindowNumber(
+        trigger: ActivationKeyWindowReconciliationTrigger,
+        candidates: [ActivationKeyWindowFallbackCandidate],
+        orderedWindowNumbers: [Int],
+        mainWindowNumber: Int?,
+        activeEventWindowNumber: Int?,
+        activeEventIsMouseButtonEvent: Bool,
+        pressedMouseButtons: Int,
+        hasPendingMouseDownEvent: Bool,
+        pointerWindowNumber: Int?,
+        pointerScreenDisplayID: UInt32?
+    ) -> Int? {
+        // Never synthesize makeKey() while a mouse button is pressed or a click
+        // is queued in AppKit; let AppKit focus the clicked window.
+        guard pressedMouseButtons == 0, !hasPendingMouseDownEvent else {
+            return nil
+        }
+
+        let eligible = candidates.filter(\.isEligible)
+        guard !eligible.isEmpty else { return nil }
+        let eligibleByNumber = Dictionary(
+            eligible.map { ($0.windowNumber, $0) },
+            uniquingKeysWith: { first, _ in first }
+        )
+
+        // If AppKit's current event is a mouse button event targeting a specific
+        // window, honor only that window so a click on window A (or a non-main
+        // window like Settings) never pulls focus to window B on another display.
+        if activeEventIsMouseButtonEvent,
+           let activeEventWindowNumber,
+           activeEventWindowNumber > 0 {
+            return eligibleByNumber[activeEventWindowNumber] != nil ? activeEventWindowNumber : nil
+        }
+
+        if eligible.count == 1 {
+            return eligible[0].windowNumber
+        }
+
+        // Across multiple active Spaces (multi-display setups), a Space change
+        // belongs to the display/window under the pointer rather than whichever
+        // window happens to sort first or was previously main on another screen.
+        if trigger == .activeSpaceDidChange {
+            if let pointerWindowNumber, eligibleByNumber[pointerWindowNumber] != nil {
+                return pointerWindowNumber
+            }
+            if let pointerScreenDisplayID {
+                let sameDisplayNumbers = Set(
+                    eligible
+                        .filter { $0.screenDisplayID == pointerScreenDisplayID }
+                        .map(\.windowNumber)
+                )
+                if let orderedOnPointerScreen = orderedWindowNumbers.first(where: { sameDisplayNumbers.contains($0) }) {
+                    return orderedOnPointerScreen
+                }
+                if let fallbackOnPointerScreen = eligible.first(where: { $0.screenDisplayID == pointerScreenDisplayID }) {
+                    return fallbackOnPointerScreen.windowNumber
+                }
+            }
+        }
+
+        // Follow AppKit's front-to-back window order rather than UUID/session
+        // order, then fall back to mainWindow and candidates.
+        if let frontmostOrdered = orderedWindowNumbers.first(where: { eligibleByNumber[$0] != nil }) {
+            return frontmostOrdered
+        }
+        if let mainWindowNumber, eligibleByNumber[mainWindowNumber] != nil {
+            return mainWindowNumber
+        }
+        return eligible.first?.windowNumber
+    }
+}
+
 extension AppDelegate {
     func handleCmuxWindowBecameKey(_ note: Notification) {
         guard let window = note.object as? NSWindow else { return }
         MainActor.assumeIsolated {
+            cancelPendingActivationKeyWindowFallback()
             let context = senderRelativeMainWindowContext(for: window)
             setActiveMainWindow(window)
             if let windowId = mainWindowId(from: window) {

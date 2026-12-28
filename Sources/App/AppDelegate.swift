@@ -687,6 +687,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
     }
     private var workspaceObserver: NSObjectProtocol?
     private var activeSpaceChangeObserver: NSObjectProtocol?
+    private var activationKeyReconciliationGeneration: UInt64 = 0
     private var lifecycleSnapshotObservers: [NSObjectProtocol] = []
     private var windowKeyObservers: [NSObjectProtocol] = []
     private var shortcutMonitor: Any?
@@ -1611,7 +1612,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
             windows: activationWindows,
             trigger: .applicationActivation
         )
-        reconcileActiveMainWindowKeyAndFocusAfterActivation(windows: activationWindows)
+        reconcileActiveMainWindowKeyAndFocusAfterActivation(trigger: .applicationActivation)
 
         guard let notificationStore else { return }
         notificationStore.handleApplicationDidBecomeActive()
@@ -15385,7 +15386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
                 MainActor.assumeIsolated {
                     guard let self, NSApp.isActive else { return }
                     self.reconcileActiveMainWindowKeyAndFocusAfterActivation(
-                        windows: self.mainWindowsForVisibilityController()
+                        trigger: .activeSpaceDidChange
                     )
                 }
             }
@@ -15393,29 +15394,109 @@ final class AppDelegate: NSObject, NSApplicationDelegate, UNUserNotificationCent
         return windowKeyObservers
     }
 
-    private func reconcileActiveMainWindowKeyAndFocusAfterActivation(windows: [NSWindow]) {
+    private static let activationKeyWindowFallbackDelay: TimeInterval = 0.05
+
+    func cancelPendingActivationKeyWindowFallback() {
+        activationKeyReconciliationGeneration &+= 1
+    }
+
+    private func reconcileActiveMainWindowKeyAndFocusAfterActivation(
+        trigger: ActivationKeyWindowReconciliationTrigger
+    ) {
         guard NSApp.isActive, NSApp.modalWindow == nil else { return }
-        if NSApp.keyWindow == nil {
-            let activeSpaceCandidate: NSWindow? = {
-                if let main = NSApp.mainWindow,
-                   windows.contains(where: { $0 === main }),
-                   main.isVisible,
-                   !main.isMiniaturized,
-                   main.canBecomeKey,
-                   main.isOnActiveSpace {
-                    return main
-                }
-                return windows.first {
-                    $0.isVisible && !$0.isMiniaturized && $0.canBecomeKey && $0.isOnActiveSpace
+        if let keyWindow = NSApp.keyWindow {
+            cancelPendingActivationKeyWindowFallback()
+            reconcileKeyboardFocusForKeyWindow(keyWindow)
+            return
+        }
+
+        // Never call makeKey() synchronously when NSApp.keyWindow == nil during
+        // applicationDidBecomeActive or activeSpaceDidChangeNotification: on
+        // multi-display setups, clicking window A on screen A often fires these
+        // notifications before AppKit finishes making window A key, while window B
+        // on screen B also reports isOnActiveSpace == true. Synchronously calling
+        // makeKey() on a guessed window steals focus to screen B.
+        activationKeyReconciliationGeneration &+= 1
+        let generation = activationKeyReconciliationGeneration
+        DispatchQueue.main.asyncAfter(deadline: .now() + Self.activationKeyWindowFallbackDelay) { [weak self] in
+            guard let self,
+                  self.activationKeyReconciliationGeneration == generation,
+                  NSApp.isActive,
+                  NSApp.modalWindow == nil else {
+                return
+            }
+            if let keyWindow = NSApp.keyWindow {
+                self.reconcileKeyboardFocusForKeyWindow(keyWindow)
+                return
+            }
+
+            let liveWindows = self.mainWindowsForVisibilityController()
+            let candidates = liveWindows.map { window in
+                ActivationKeyWindowFallbackCandidate(
+                    windowNumber: window.windowNumber,
+                    screenDisplayID: window.screen?.cmuxDisplayID,
+                    isVisible: window.isVisible,
+                    isMiniaturized: window.isMiniaturized,
+                    canBecomeKey: window.canBecomeKey,
+                    isOnActiveSpace: window.isOnActiveSpace
+                )
+            }
+            let currentEvent = NSApp.currentEvent
+            let isMouseButtonEvent: Bool = {
+                guard let type = currentEvent?.type else { return false }
+                switch type {
+                case .leftMouseDown, .leftMouseUp,
+                     .rightMouseDown, .rightMouseUp,
+                     .otherMouseDown, .otherMouseUp:
+                    return true
+                default:
+                    return false
                 }
             }()
-            if let activeSpaceCandidate {
-                setActiveMainWindow(activeSpaceCandidate)
-                activeSpaceCandidate.makeKey()
+            let hasPendingMouseDown: Bool = {
+                guard NSApp.isRunning else { return false }
+                return NSApp.nextEvent(
+                    matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown],
+                    until: .distantPast,
+                    inMode: .default,
+                    dequeue: false
+                ) != nil
+            }()
+            let mouseLocation = NSEvent.mouseLocation
+            let pointerWindowNumber = NSWindow.windowNumber(
+                at: mouseLocation,
+                belowWindowWithWindowNumber: 0
+            )
+            let pointerScreenDisplayID = NSScreen.screens
+                .first { $0.frame.contains(mouseLocation) }?
+                .cmuxDisplayID
+
+            guard let targetWindowNumber = ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: trigger,
+                candidates: candidates,
+                orderedWindowNumbers: NSApp.orderedWindows.map(\.windowNumber),
+                mainWindowNumber: NSApp.mainWindow?.windowNumber,
+                activeEventWindowNumber: currentEvent?.windowNumber,
+                activeEventIsMouseButtonEvent: isMouseButtonEvent,
+                pressedMouseButtons: Int(NSEvent.pressedMouseButtons),
+                hasPendingMouseDownEvent: hasPendingMouseDown,
+                pointerWindowNumber: pointerWindowNumber > 0 ? pointerWindowNumber : nil,
+                pointerScreenDisplayID: pointerScreenDisplayID
+            ),
+            let activeSpaceCandidate = liveWindows.first(where: { $0.windowNumber == targetWindowNumber }) else {
+                return
+            }
+
+            self.setActiveMainWindow(activeSpaceCandidate)
+            activeSpaceCandidate.makeKey()
+            if let keyWindow = NSApp.keyWindow {
+                self.reconcileKeyboardFocusForKeyWindow(keyWindow)
             }
         }
-        guard let keyWindow = NSApp.keyWindow,
-              keyWindow.attachedSheet == nil,
+    }
+
+    private func reconcileKeyboardFocusForKeyWindow(_ keyWindow: NSWindow) {
+        guard keyWindow.attachedSheet == nil,
               let context = senderRelativeMainWindowContext(for: keyWindow) else {
             return
         }

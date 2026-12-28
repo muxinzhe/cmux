@@ -221,4 +221,212 @@ struct MainWindowFocusRestoreTests {
             RunLoop.main.run(until: Date(timeIntervalSinceNow: 0.01))
         }
     }
+
+    @Test func activationFallbackSkipsWhileMouseClickIsInFlight() {
+        let windowB = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 201,
+            screenDisplayID: 2,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+        let windowA = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 101,
+            screenDisplayID: 1,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .applicationActivation,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: 101,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 1,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: 101,
+                pointerScreenDisplayID: 1
+            ) == nil
+        )
+
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .activeSpaceDidChange,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: nil,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: true,
+                pointerWindowNumber: 101,
+                pointerScreenDisplayID: 1
+            ) == nil
+        )
+    }
+
+    @Test func activationFallbackHonorsClickedWindowAcrossDisplays() {
+        let windowB = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 201,
+            screenDisplayID: 2,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+        let windowA = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 101,
+            screenDisplayID: 1,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .applicationActivation,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: 101,
+                activeEventIsMouseButtonEvent: true,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: 101,
+                pointerScreenDisplayID: 1
+            ) == 101
+        )
+
+        // Clicking a non-main window (e.g. Settings) must not steal focus to a main window.
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .applicationActivation,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: 999,
+                activeEventIsMouseButtonEvent: true,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: 999,
+                pointerScreenDisplayID: 1
+            ) == nil
+        )
+    }
+
+    @Test func activeSpaceChangePrefersPointerDisplayOverOtherScreenMainWindow() {
+        let windowB = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 201,
+            screenDisplayID: 2,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+        let windowA = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 101,
+            screenDisplayID: 1,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .activeSpaceDidChange,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: nil,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: 101,
+                pointerScreenDisplayID: 1
+            ) == 101
+        )
+
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .activeSpaceDidChange,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: nil,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: nil,
+                pointerScreenDisplayID: 1
+            ) == 101
+        )
+    }
+
+    @Test func activationFallbackFollowsOrderedWindowsAndSingleActiveSpaceWindow() {
+        let windowB = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 201,
+            screenDisplayID: 2,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+        let windowA = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 101,
+            screenDisplayID: 1,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: true
+        )
+
+        // App activation without an in-flight click follows AppKit front-to-back order,
+        // not session/UUID candidate order.
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .applicationActivation,
+                candidates: [windowB, windowA],
+                orderedWindowNumbers: [101, 201],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: nil,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: 201,
+                pointerScreenDisplayID: 2
+            ) == 101
+        )
+
+        // When only one window is on an active Space, select it unambiguously.
+        let inactiveSpaceWindowB = ActivationKeyWindowFallbackCandidate(
+            windowNumber: 201,
+            screenDisplayID: 1,
+            isVisible: true,
+            isMiniaturized: false,
+            canBecomeKey: true,
+            isOnActiveSpace: false
+        )
+        #expect(
+            ActivationKeyWindowFallbackPolicy.resolveCandidateWindowNumber(
+                trigger: .activeSpaceDidChange,
+                candidates: [inactiveSpaceWindowB, windowA],
+                orderedWindowNumbers: [201, 101],
+                mainWindowNumber: 201,
+                activeEventWindowNumber: nil,
+                activeEventIsMouseButtonEvent: false,
+                pressedMouseButtons: 0,
+                hasPendingMouseDownEvent: false,
+                pointerWindowNumber: nil,
+                pointerScreenDisplayID: nil
+            ) == 101
+        )
+    }
 }
