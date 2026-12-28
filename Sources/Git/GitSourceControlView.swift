@@ -216,10 +216,14 @@ struct GitSourceControlView: View {
                 isChangesSectionExpanded.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: isChangesSectionExpanded ? "chevron.down" : "chevron.right")
-                        .cmuxSidebarFont(size: 9, weight: .semibold, sidebarScale: scale)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: isChangesSectionExpanded ? "chevron.down" : "chevron.right",
+                        size: 9,
+                        weight: .semibold,
+                        tint: .secondary,
+                        sidebarScale: scale
+                    )
+                    .frame(width: 12)
                     Text("CHANGES")
                         .cmuxSidebarFont(size: 11, weight: .bold, sidebarScale: scale)
                         .foregroundStyle(.primary.opacity(0.82))
@@ -233,11 +237,14 @@ struct GitSourceControlView: View {
             Button {
                 viewAsTree.toggle()
             } label: {
-                Image(systemName: viewAsTree ? "list.bullet" : "list.bullet.indent")
-                    .cmuxSidebarFont(size: 11.5, sidebarScale: scale)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 22, height: 22)
-                    .contentShape(Rectangle())
+                VSCodeSidebarSymbolIcon(
+                    systemName: viewAsTree ? "list.bullet" : "list.bullet.indent",
+                    size: 11.5,
+                    tint: .secondary,
+                    sidebarScale: scale
+                )
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
             }
             .buttonStyle(VSCodeIconButtonStyle())
             .help(viewAsTree ? "View as List" : "View as Tree")
@@ -259,11 +266,14 @@ struct GitSourceControlView: View {
                         .controlSize(.mini)
                         .frame(width: 22, height: 22)
                 } else {
-                    Image(systemName: "arrow.clockwise")
-                        .cmuxSidebarFont(size: 11.5, sidebarScale: scale)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "arrow.clockwise",
+                        size: 11.5,
+                        tint: .secondary,
+                        sidebarScale: scale
+                    )
+                    .frame(width: 22, height: 22)
+                    .contentShape(Rectangle())
                 }
             }
             .buttonStyle(VSCodeIconButtonStyle())
@@ -305,10 +315,14 @@ struct GitSourceControlView: View {
                 isRepoExpanded.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: isRepoExpanded ? "chevron.down" : "chevron.right")
-                        .cmuxSidebarFont(size: 8.5, weight: .medium, sidebarScale: scale)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: isRepoExpanded ? "chevron.down" : "chevron.right",
+                        size: 8.5,
+                        weight: .medium,
+                        tint: .secondary,
+                        sidebarScale: scale
+                    )
+                    .frame(width: 12)
                     VSCodeRepoIcon(size: CmuxSidebarFontScaleObserver.scaledSize(13))
                         .foregroundStyle(.primary.opacity(0.75))
                     Text(summary.repoName)
@@ -371,11 +385,14 @@ struct GitSourceControlView: View {
             Button {
                 store.pull()
             } label: {
-                Image(systemName: "arrow.down.to.line")
-                    .cmuxSidebarFont(size: 11, sidebarScale: scale)
-                    .foregroundStyle(.primary.opacity(0.72))
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+                VSCodeSidebarSymbolIcon(
+                    systemName: "arrow.down.to.line",
+                    size: 11,
+                    tint: .primary.opacity(0.72),
+                    sidebarScale: scale
+                )
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
             }
             .buttonStyle(VSCodeIconButtonStyle())
             .help("Pull")
@@ -392,11 +409,14 @@ struct GitSourceControlView: View {
             Button {
                 store.refreshAll()
             } label: {
-                Image(systemName: "arrow.clockwise")
-                    .cmuxSidebarFont(size: 11, sidebarScale: scale)
-                    .foregroundStyle(.primary.opacity(0.72))
-                    .frame(width: 20, height: 20)
-                    .contentShape(Rectangle())
+                VSCodeSidebarSymbolIcon(
+                    systemName: "arrow.clockwise",
+                    size: 11,
+                    tint: .primary.opacity(0.72),
+                    sidebarScale: scale
+                )
+                .frame(width: 20, height: 20)
+                .contentShape(Rectangle())
             }
             .buttonStyle(VSCodeIconButtonStyle())
             .help("Refresh")
@@ -417,8 +437,12 @@ struct GitSourceControlView: View {
             }
         } label: {
             HStack(spacing: 2) {
-                Image(systemName: "arrow.triangle.2.circlepath")
-                    .cmuxSidebarFont(size: 10.5, sidebarScale: scale)
+                VSCodeSidebarSymbolIcon(
+                    systemName: "arrow.triangle.2.circlepath",
+                    size: 10.5,
+                    tint: .primary.opacity(0.75),
+                    sidebarScale: scale
+                )
                 if summary.upstream != nil || summary.ahead > 0 || summary.behind > 0 {
                     Text("\(summary.behind)↓ \(summary.ahead)↑")
                         .cmuxSidebarFont(size: 10.5, design: .monospaced, sidebarScale: scale)
@@ -434,44 +458,47 @@ struct GitSourceControlView: View {
     }
 
     private func moreActionsMenu(summary: GitRepoSummary) -> some View {
-        Menu {
-            Button("Fetch All") { store.fetch() }
-            Button("Pull") { store.pull() }
-            Button("Push") { store.push() }
-            Divider()
-            Button("View Git Graph") { onOpenGitGraph() }
-            Divider()
-            Button("Create New Branch…") {
-                newBranchName = ""
-                showNewBranchSheet = true
-            }
-            Button("Stash Changes…") {
-                stashMessage = ""
-                showStashSheet = true
-            }
+        VSCodePopupMenuButton(items: {
+            var items: [VSCodePopupMenuItem] = [
+                .item("Fetch All") { store.fetch() },
+                .item("Pull") { store.pull() },
+                .item("Push") { store.push() },
+                .separator,
+                .item("View Git Graph") { onOpenGitGraph() },
+                .separator,
+                .item("Create New Branch…") {
+                    newBranchName = ""
+                    showNewBranchSheet = true
+                },
+                .item("Stash Changes…") {
+                    stashMessage = ""
+                    showStashSheet = true
+                },
+            ]
             if !summary.stashes.isEmpty {
-                Button("Pop Latest Stash") { store.stashPop() }
+                items.append(.item("Pop Latest Stash") { store.stashPop() })
             }
-            Divider()
-            Button(store.isAmend ? "Disable Amend Mode" : "Amend Last Commit") {
+            items.append(.separator)
+            items.append(.item(store.isAmend ? "Disable Amend Mode" : "Amend Last Commit") {
                 store.toggleAmend(currentDraft: "")
-            }
+            })
             if !summary.unstagedChanges.isEmpty {
-                Divider()
-                Button("Discard All Unstaged Changes…", role: .destructive) {
+                items.append(.separator)
+                items.append(.item("Discard All Unstaged Changes…") {
                     showDiscardAllConfirm = true
-                }
+                })
             }
-        } label: {
-            Image(systemName: "ellipsis")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+            return items
+        }) {
+            VSCodeSidebarSymbolIcon(
+                systemName: "ellipsis",
+                size: 11.5,
+                tint: .secondary,
+                appliesGlobalFontMagnification: false
+            )
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 22, height: 22)
         .help("Views and More Actions…")
     }
 
@@ -481,9 +508,12 @@ struct GitSourceControlView: View {
     private var bannerArea: some View {
         if let error = store.errorMessage {
             HStack(alignment: .top, spacing: 6) {
-                Image(systemName: "exclamationmark.triangle.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(.red)
+                VSCodeSidebarSymbolIcon(
+                    systemName: "exclamationmark.triangle.fill",
+                    size: 10.5,
+                    tint: .red,
+                    appliesGlobalFontMagnification: false
+                )
                 Text(error)
                     .font(.system(size: 11))
                     .foregroundStyle(.primary)
@@ -492,9 +522,12 @@ struct GitSourceControlView: View {
                 Button {
                     store.errorMessage = nil
                 } label: {
-                    Image(systemName: "xmark")
-                        .font(.system(size: 9))
-                        .foregroundStyle(.secondary)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "xmark",
+                        size: 9,
+                        tint: .secondary,
+                        appliesGlobalFontMagnification: false
+                    )
                 }
                 .buttonStyle(.plain)
             }
@@ -503,9 +536,12 @@ struct GitSourceControlView: View {
             .background(Color.red.opacity(0.12))
         } else if let status = store.statusBanner {
             HStack(spacing: 6) {
-                Image(systemName: "checkmark.circle.fill")
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Color(red: 0.35, green: 0.78, blue: 0.45))
+                VSCodeSidebarSymbolIcon(
+                    systemName: "checkmark.circle.fill",
+                    size: 10.5,
+                    tint: Color(red: 0.35, green: 0.78, blue: 0.45),
+                    appliesGlobalFontMagnification: false
+                )
                 Text(status)
                     .font(.system(size: 11))
                     .foregroundStyle(.primary)
@@ -546,12 +582,16 @@ struct GitSourceControlView: View {
                 Button {
                     store.unstageAll()
                 } label: {
-                    Image(systemName: "minus")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 20, height: 18)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "minus",
+                        size: 11,
+                        weight: .medium,
+                        tint: .secondary,
+                        appliesGlobalFontMagnification: false
+                    )
+                    .frame(width: 20, height: 18)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .help("Unstage All Changes")
             }
             if isStagedExpanded {
@@ -568,32 +608,42 @@ struct GitSourceControlView: View {
                 Button {
                     showDiscardAllConfirm = true
                 } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 10.5))
-                        .frame(width: 20, height: 18)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "arrow.uturn.backward",
+                        size: 10.5,
+                        tint: .secondary,
+                        appliesGlobalFontMagnification: false
+                    )
+                    .frame(width: 20, height: 18)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .help("Discard All Changes")
 
                 Button {
                     store.stageAll()
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 20, height: 18)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "plus",
+                        size: 11,
+                        weight: .medium,
+                        tint: .secondary,
+                        appliesGlobalFontMagnification: false
+                    )
+                    .frame(width: 20, height: 18)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .help("Stage All Changes")
             }
         }
         if isChangesExpanded {
             if summary.unstagedChanges.isEmpty && summary.stagedChanges.isEmpty && summary.mergeConflicts.isEmpty {
                 HStack(spacing: 6) {
-                    Image(systemName: "checkmark.circle")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary.opacity(0.7))
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "checkmark.circle",
+                        size: 11,
+                        tint: .secondary.opacity(0.7),
+                        appliesGlobalFontMagnification: false
+                    )
                     Text("No changes in working tree")
                         .font(.system(size: 11.5))
                         .foregroundStyle(.secondary)
@@ -615,12 +665,16 @@ struct GitSourceControlView: View {
                     stashMessage = ""
                     showStashSheet = true
                 } label: {
-                    Image(systemName: "plus")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 20, height: 18)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "plus",
+                        size: 11,
+                        weight: .medium,
+                        tint: .secondary,
+                        appliesGlobalFontMagnification: false
+                    )
+                    .frame(width: 20, height: 18)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
                 .help("Stash Changes")
             }
             if isStashesExpanded {
@@ -716,10 +770,13 @@ struct GitSourceControlView: View {
     private func stashRow(stash: GitStashEntry) -> some View {
         let scale = fontScale.sidebarScale
         return HStack(spacing: 6) {
-            Image(systemName: "archivebox")
-                .cmuxSidebarFont(size: 11, sidebarScale: scale)
-                .foregroundStyle(.secondary)
-                .frame(width: 15)
+            VSCodeSidebarSymbolIcon(
+                systemName: "archivebox",
+                size: 11,
+                tint: .secondary,
+                sidebarScale: scale
+            )
+            .frame(width: 15)
 
             Text(stash.message)
                 .cmuxSidebarFont(size: 12, sidebarScale: scale)
@@ -920,8 +977,13 @@ private struct GitCommitBoxView: View {
                     onCommit(draftMessage, false) { draftMessage = "" }
                 } label: {
                     HStack(spacing: 5) {
-                        Image(systemName: "checkmark")
-                            .cmuxSidebarFont(size: 11, weight: .medium, sidebarScale: sidebarScale)
+                        VSCodeSidebarSymbolIcon(
+                            systemName: "checkmark",
+                            size: 11,
+                            weight: .medium,
+                            tint: .white,
+                            sidebarScale: sidebarScale
+                        )
                         Text(isAmend ? "Commit (Amend)" : "Commit")
                             .cmuxSidebarFont(size: 12.5, weight: .medium, sidebarScale: sidebarScale)
                     }
@@ -938,23 +1000,26 @@ private struct GitCommitBoxView: View {
                     .fill(Color.white.opacity(0.28))
                     .frame(width: 1, height: buttonHeight * 0.66)
 
-                Menu {
-                    Button("Commit") { onCommit(draftMessage, false) { draftMessage = "" } }
-                    Button("Commit & Push") { onCommit(draftMessage, true) { draftMessage = "" } }
-                    Divider()
-                    Button(isAmend ? "Disable Amend" : "Commit (Amend)") {
-                        onToggleAmend(draftMessage)
-                    }
-                } label: {
-                    Image(systemName: "chevron.down")
-                        .cmuxSidebarFont(size: 9.5, weight: .semibold, sidebarScale: sidebarScale)
-                        .foregroundStyle(.white)
-                        .frame(width: 26, height: buttonHeight)
-                        .contentShape(Rectangle())
+                VSCodePopupMenuButton(items: {
+                    [
+                        .item("Commit") { onCommit(draftMessage, false) { draftMessage = "" } },
+                        .item("Commit & Push") { onCommit(draftMessage, true) { draftMessage = "" } },
+                        .separator,
+                        .item(isAmend ? "Disable Amend" : "Commit (Amend)") {
+                            onToggleAmend(draftMessage)
+                        },
+                    ]
+                }) {
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "chevron.down",
+                        size: 9.5,
+                        weight: .semibold,
+                        tint: .white,
+                        sidebarScale: sidebarScale
+                    )
+                    .frame(width: 26, height: buttonHeight)
+                    .contentShape(Rectangle())
                 }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .frame(width: 26, height: buttonHeight)
                 .disabled(isOperating)
             }
             .background(
@@ -997,10 +1062,14 @@ private struct GitSectionHeaderView<Actions: View>: View {
                 isExpanded.toggle()
             } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                        .cmuxSidebarFont(size: 9, weight: .medium, sidebarScale: scale)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 12)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: isExpanded ? "chevron.down" : "chevron.right",
+                        size: 9,
+                        weight: .medium,
+                        tint: .secondary,
+                        sidebarScale: scale
+                    )
+                    .frame(width: 12)
                     Text(title)
                         .cmuxSidebarFont(size: 12.5, weight: .regular, sidebarScale: scale)
                         .foregroundStyle(.primary.opacity(0.88))
@@ -1081,40 +1150,54 @@ private struct GitChangeRowView: View {
             if isHovered {
                 HStack(spacing: 1) {
                     Button(action: onOpenFile) {
-                        Image(systemName: "doc.text")
-                            .cmuxSidebarFont(size: 10.5, sidebarScale: sidebarScale)
-                            .frame(width: 18, height: 18)
+                        VSCodeSidebarSymbolIcon(
+                            systemName: "doc.text",
+                            size: 10.5,
+                            tint: .secondary,
+                            sidebarScale: sidebarScale
+                        )
+                        .frame(width: 18, height: 18)
                     }
                     .buttonStyle(VSCodeIconButtonStyle())
-                    .foregroundStyle(.secondary)
                     .help("Open File")
 
                     if !entry.isStaged {
                         Button(action: onDiscard) {
-                            Image(systemName: "arrow.uturn.backward")
-                                .cmuxSidebarFont(size: 10.5, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "arrow.uturn.backward",
+                                size: 10.5,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Discard Changes")
 
                         Button(action: onStage) {
-                            Image(systemName: "plus")
-                                .cmuxSidebarFont(size: 11, weight: .medium, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "plus",
+                                size: 11,
+                                weight: .medium,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Stage Changes")
                     } else {
                         Button(action: onUnstage) {
-                            Image(systemName: "minus")
-                                .cmuxSidebarFont(size: 11, weight: .medium, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "minus",
+                                size: 11,
+                                weight: .medium,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Unstage Changes")
                     }
                 }
@@ -1305,10 +1388,14 @@ private struct GitTreeFolderRowView: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .cmuxSidebarFont(size: 8.5, weight: .medium, sidebarScale: sidebarScale)
-                .foregroundStyle(.secondary)
-                .frame(width: 11)
+            VSCodeSidebarSymbolIcon(
+                systemName: isExpanded ? "chevron.down" : "chevron.right",
+                size: 8.5,
+                weight: .medium,
+                tint: .secondary,
+                sidebarScale: sidebarScale
+            )
+            .frame(width: 11)
 
             VSCodeFolderIconView(
                 folderName: folder.displayName,
@@ -1328,30 +1415,41 @@ private struct GitTreeFolderRowView: View {
                 HStack(spacing: 1) {
                     if isStagedSection {
                         Button(action: onUnstageAll) {
-                            Image(systemName: "minus")
-                                .cmuxSidebarFont(size: 11, weight: .medium, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "minus",
+                                size: 11,
+                                weight: .medium,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Unstage All in Folder")
                     } else {
                         Button(action: onDiscardAll) {
-                            Image(systemName: "arrow.uturn.backward")
-                                .cmuxSidebarFont(size: 10.5, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "arrow.uturn.backward",
+                                size: 10.5,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Discard All in Folder")
 
                         Button(action: onStageAll) {
-                            Image(systemName: "plus")
-                                .cmuxSidebarFont(size: 11, weight: .medium, sidebarScale: sidebarScale)
-                                .frame(width: 18, height: 18)
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "plus",
+                                size: 11,
+                                weight: .medium,
+                                tint: .secondary,
+                                sidebarScale: sidebarScale
+                            )
+                            .frame(width: 18, height: 18)
                         }
                         .buttonStyle(VSCodeIconButtonStyle())
-                        .foregroundStyle(.secondary)
                         .help("Stage All in Folder")
                     }
                 }
@@ -1385,10 +1483,14 @@ private struct GitRepositoriesSectionHeader: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .cmuxSidebarFont(size: 9, weight: .semibold, sidebarScale: sidebarScale)
-                .foregroundStyle(.secondary)
-                .frame(width: 12)
+            VSCodeSidebarSymbolIcon(
+                systemName: isExpanded ? "chevron.down" : "chevron.right",
+                size: 9,
+                weight: .semibold,
+                tint: .secondary,
+                sidebarScale: sidebarScale
+            )
+            .frame(width: 12)
             Text("REPOSITORIES")
                 .cmuxSidebarFont(size: 11, weight: .bold, sidebarScale: sidebarScale)
                 .foregroundStyle(.primary.opacity(0.82))
@@ -1425,11 +1527,15 @@ private struct GitRepositoryRowView: View {
                 Button {
                     onToggleSubmodules?()
                 } label: {
-                    Image(systemName: isSubmodulesExpanded ? "chevron.down" : "chevron.right")
-                        .cmuxSidebarFont(size: 8.5, weight: .medium, sidebarScale: sidebarScale)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 18)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: isSubmodulesExpanded ? "chevron.down" : "chevron.right",
+                        size: 8.5,
+                        weight: .medium,
+                        tint: .secondary,
+                        sidebarScale: sidebarScale
+                    )
+                    .frame(width: 14, height: 18)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3))
 
@@ -1476,8 +1582,12 @@ private struct GitRepositoryRowView: View {
 
             if let syncText {
                 HStack(spacing: 2) {
-                    Image(systemName: "arrow.triangle.2.circlepath")
-                        .cmuxSidebarFont(size: 10, sidebarScale: sidebarScale)
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "arrow.triangle.2.circlepath",
+                        size: 10,
+                        tint: .secondary,
+                        sidebarScale: sidebarScale
+                    )
                     Text(syncText)
                         .cmuxSidebarFont(size: 10.5, design: .monospaced, sidebarScale: sidebarScale)
                 }

@@ -588,11 +588,14 @@ struct VSCodeSearchView: View {
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemName)
-                .cmuxFont(size: 11, weight: .medium)
-                .foregroundStyle(isDisabled ? .quaternary : .secondary)
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+            VSCodeSidebarSymbolIcon(
+                systemName: systemName,
+                size: 11,
+                weight: .medium,
+                tint: isDisabled ? Color.secondary.opacity(0.35) : .secondary
+            )
+            .frame(width: 22, height: 22)
+            .contentShape(Rectangle())
         }
         .buttonStyle(VSCodeIconButtonStyle())
         .disabled(isDisabled)
@@ -610,11 +613,14 @@ struct VSCodeSearchView: View {
                         store.showReplace.toggle()
                     }
                 } label: {
-                    Image(systemName: store.showReplace ? "chevron.down" : "chevron.right")
-                        .cmuxFont(size: 9, weight: .semibold)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 14, height: 26)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: store.showReplace ? "chevron.down" : "chevron.right",
+                        size: 9,
+                        weight: .semibold,
+                        tint: .secondary
+                    )
+                    .frame(width: 14, height: 26)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3))
                 .help(String(localized: "search.action.toggleReplace", defaultValue: "Toggle Replace"))
@@ -702,11 +708,14 @@ struct VSCodeSearchView: View {
                             Button {
                                 store.replaceAll()
                             } label: {
-                                Image(systemName: "arrow.2.squarepath")
-                                    .cmuxFont(size: 11, weight: .medium)
-                                    .foregroundStyle(store.visibleMatchCount > 0 ? .primary : .quaternary)
-                                    .frame(width: 24, height: 24)
-                                    .contentShape(Rectangle())
+                                VSCodeSidebarSymbolIcon(
+                                    systemName: "arrow.2.squarepath",
+                                    size: 11,
+                                    weight: .medium,
+                                    tint: store.visibleMatchCount > 0 ? .primary : Color.secondary.opacity(0.35)
+                                )
+                                .frame(width: 24, height: 24)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(VSCodeIconButtonStyle())
                             .disabled(store.visibleMatchCount == 0)
@@ -730,15 +739,16 @@ struct VSCodeSearchView: View {
                         store.showDetails.toggle()
                     }
                 } label: {
-                    Image(systemName: "ellipsis")
-                        .cmuxFont(size: 11, weight: .medium)
-                        .foregroundStyle(
-                            (!store.includePattern.isEmpty || !store.excludePattern.isEmpty || !store.useIgnoreFiles)
-                                ? Color.accentColor
-                                : .secondary
-                        )
-                        .frame(width: 20, height: 14)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "ellipsis",
+                        size: 11,
+                        weight: .medium,
+                        tint: (!store.includePattern.isEmpty || !store.excludePattern.isEmpty || !store.useIgnoreFiles)
+                            ? Color.accentColor
+                            : .secondary
+                    )
+                    .frame(width: 20, height: 14)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3))
                 .help(String(localized: "search.action.toggleDetails", defaultValue: "Toggle Search Details"))
@@ -783,11 +793,14 @@ struct VSCodeSearchView: View {
                         Button {
                             store.useIgnoreFiles.toggle()
                         } label: {
-                            Image(systemName: "gearshape")
-                                .cmuxFont(size: 11, weight: .medium)
-                                .foregroundStyle(store.useIgnoreFiles ? Color.accentColor : .secondary)
-                                .frame(width: 20, height: 18)
-                                .contentShape(Rectangle())
+                            VSCodeSidebarSymbolIcon(
+                                systemName: "gearshape",
+                                size: 11,
+                                weight: .medium,
+                                tint: store.useIgnoreFiles ? Color.accentColor : .secondary
+                            )
+                            .frame(width: 20, height: 18)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(VSCodeIconButtonStyle(cornerRadius: 3, isActive: store.useIgnoreFiles))
                         .help(String(localized: "search.option.useIgnoreFiles", defaultValue: "Use Exclude Settings and Ignore Files"))
@@ -1028,22 +1041,19 @@ private struct VSCodeSearchFolderRow: View {
         HStack(spacing: 4) {
             VSCodeIndentGuides(depth: depth)
 
-            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .cmuxFont(size: 8.5, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .frame(width: 12, height: 12)
+            VSCodeSidebarSymbolIcon(
+                systemName: isExpanded ? "chevron.down" : "chevron.right",
+                size: 8.5,
+                weight: .semibold,
+                tint: .secondary
+            )
+            .frame(width: 12, height: 12)
 
-            if let icon = VSCodeIconsRegistry.shared.icon(forFolderName: name, isExpanded: isExpanded, isLight: isLight) {
-                Image(nsImage: icon.nsImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 15, height: 15)
-            } else {
-                Image(systemName: isExpanded ? "folder.fill" : "folder")
-                    .cmuxFont(size: 12)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 15, height: 15)
-            }
+            VSCodeFolderIconView(
+                folderName: name,
+                isExpanded: isExpanded,
+                size: 15
+            )
 
             Text(name)
                 .cmuxFont(size: 12)
@@ -1055,11 +1065,14 @@ private struct VSCodeSearchFolderRow: View {
 
             if isHovering {
                 Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .cmuxFont(size: 9.5, weight: .medium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "xmark",
+                        size: 9.5,
+                        weight: .medium,
+                        tint: .secondary
+                    )
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "search.action.dismiss", defaultValue: "Dismiss"))
@@ -1095,22 +1108,18 @@ private struct VSCodeSearchFileRow: View {
         HStack(spacing: 4) {
             VSCodeIndentGuides(depth: depth)
 
-            Image(systemName: isExpanded ? "chevron.down" : "chevron.right")
-                .cmuxFont(size: 8.5, weight: .semibold)
-                .foregroundStyle(.secondary)
-                .frame(width: 12, height: 12)
+            VSCodeSidebarSymbolIcon(
+                systemName: isExpanded ? "chevron.down" : "chevron.right",
+                size: 8.5,
+                weight: .semibold,
+                tint: .secondary
+            )
+            .frame(width: 12, height: 12)
 
-            if let icon = VSCodeIconsRegistry.shared.icon(forFileName: name, isLight: isLight) {
-                Image(nsImage: icon.nsImage)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 15, height: 15)
-            } else {
-                Image(systemName: "doc.text")
-                    .cmuxFont(size: 12)
-                    .foregroundStyle(.secondary)
-                    .frame(width: 15, height: 15)
-            }
+            VSCodeFileIconView(
+                fileName: name,
+                size: 15
+            )
 
             Text(name)
                 .cmuxFont(size: 12)
@@ -1130,11 +1139,14 @@ private struct VSCodeSearchFileRow: View {
 
             if isHovering {
                 Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .cmuxFont(size: 9.5, weight: .medium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "xmark",
+                        size: 9.5,
+                        weight: .medium,
+                        tint: .secondary
+                    )
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "search.action.dismiss", defaultValue: "Dismiss"))
@@ -1179,21 +1191,27 @@ private struct VSCodeSearchMatchRow: View {
             if isHovering {
                 if replacePreview != nil {
                     Button(action: onReplace) {
-                        Image(systemName: "arrow.2.squarepath")
-                            .cmuxFont(size: 10, weight: .medium)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 16, height: 16)
-                            .contentShape(Rectangle())
+                        VSCodeSidebarSymbolIcon(
+                            systemName: "arrow.2.squarepath",
+                            size: 10,
+                            weight: .medium,
+                            tint: .secondary
+                        )
+                        .frame(width: 16, height: 16)
+                        .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .help(String(localized: "search.action.replace", defaultValue: "Replace"))
                 }
                 Button(action: onDismiss) {
-                    Image(systemName: "xmark")
-                        .cmuxFont(size: 9.5, weight: .medium)
-                        .foregroundStyle(.secondary)
-                        .frame(width: 16, height: 16)
-                        .contentShape(Rectangle())
+                    VSCodeSidebarSymbolIcon(
+                        systemName: "xmark",
+                        size: 9.5,
+                        weight: .medium,
+                        tint: .secondary
+                    )
+                    .frame(width: 16, height: 16)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .help(String(localized: "search.action.dismiss", defaultValue: "Dismiss"))

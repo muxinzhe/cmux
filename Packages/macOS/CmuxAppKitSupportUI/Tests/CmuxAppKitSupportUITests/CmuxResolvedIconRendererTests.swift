@@ -368,6 +368,64 @@ import Testing
         #expect(updatedPixel.blueComponent > updatedPixel.redComponent)
     }
 
+    @Test func imageViewRecoversFromBlankOutputOnActivationRefresh() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 120, height: 120),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 120, height: 120))
+        window.contentView = host
+
+        let view = CmuxResolvedIconImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        view.appearance = NSAppearance(named: .aqua)
+        host.addSubview(view)
+
+        let sourceImage = NSImage(size: NSSize(width: 16, height: 16))
+        let representation = transparentBitmapRepresentation(pixels: 16)
+        sourceImage.addRepresentation(representation)
+        let request = CmuxResolvedIconRequest(
+            source: .image(sourceImage),
+            size: NSSize(width: 16, height: 16)
+        )
+
+        view.apply(request)
+        #expect(renderedImage(in: view) == nil)
+
+        // Simulate the underlying provider becoming drawable after app/Space activation.
+        fill(representation, color: .systemGreen, operation: .copy)
+        NotificationCenter.default.post(name: NSApplication.didBecomeActiveNotification, object: NSApp)
+
+        let recovered = try #require(renderedImage(in: view))
+        #expect(visiblePixelCount(in: recovered) > 0)
+    }
+
+    @Test func imageViewPreservesRenderedImageWhenDetachedFromWindow() throws {
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 120, height: 120),
+            styleMask: [.titled],
+            backing: .buffered,
+            defer: false
+        )
+        let host = NSView(frame: NSRect(x: 0, y: 0, width: 120, height: 120))
+        window.contentView = host
+
+        let view = CmuxResolvedIconImageView(frame: NSRect(x: 0, y: 0, width: 16, height: 16))
+        view.appearance = NSAppearance(named: .aqua)
+        host.addSubview(view)
+
+        view.apply(CmuxResolvedIconRequest(
+            source: .systemSymbol(name: "folder.fill", accessibilityDescription: nil),
+            size: NSSize(width: 16, height: 16),
+            tintColor: .labelColor
+        ))
+        let rendered = try #require(renderedImage(in: view))
+
+        view.removeFromSuperview()
+        #expect(renderedImage(in: view) === rendered)
+    }
+
     private func solidBitmapRepresentation(color: NSColor, pixels: Int) -> NSBitmapImageRep {
         let representation = NSBitmapImageRep(
             bitmapDataPlanes: nil,

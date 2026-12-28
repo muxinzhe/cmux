@@ -441,15 +441,23 @@ final class VSCodeIconsRegistry {
         if let ctx = NSGraphicsContext(bitmapImageRep: rep) {
             NSGraphicsContext.current = ctx
             ctx.imageInterpolation = .high
+            NSColor.clear.setFill()
+            NSRect(x: 0, y: 0, width: pointSize, height: pointSize).fill()
             rawImage.draw(
                 in: NSRect(x: 0, y: 0, width: pointSize, height: pointSize),
                 from: .zero,
                 operation: .sourceOver,
-                fraction: 1.0
+                fraction: 1.0,
+                respectFlipped: true,
+                hints: nil
             )
+            ctx.flushGraphics()
         }
         NSGraphicsContext.restoreGraphicsState()
 
+        // Never poison the process-wide cache with a transient blank SVG draw
+        // during an AppKit window/Space/appearance transition.
+        guard Self.containsVisiblePixels(in: rep) else { return nil }
         guard let cgImage = rep.cgImage else { return nil }
         let nsImage = NSImage(cgImage: cgImage, size: NSSize(width: pointSize, height: pointSize))
         nsImage.isTemplate = false
@@ -459,6 +467,31 @@ final class VSCodeIconsRegistry {
         }
         bitmapCache[svgFileName] = entry
         return entry
+    }
+
+    private static func containsVisiblePixels(in rep: NSBitmapImageRep) -> Bool {
+        guard let data = rep.bitmapData,
+              !rep.isPlanar,
+              rep.samplesPerPixel == 4,
+              rep.bitsPerPixel == 32 else {
+            for y in 0..<rep.pixelsHigh {
+                for x in 0..<rep.pixelsWide {
+                    if let color = rep.colorAt(x: x, y: y), color.alphaComponent > 0.01 {
+                        return true
+                    }
+                }
+            }
+            return false
+        }
+        let alphaOffset = rep.bitmapFormat.contains(.alphaFirst) ? 0 : 3
+        let rowBytes = rep.bytesPerRow
+        for y in 0..<rep.pixelsHigh {
+            let row = data + y * rowBytes
+            for x in 0..<rep.pixelsWide where row[x * 4 + alphaOffset] > 2 {
+                return true
+            }
+        }
+        return false
     }
 
     private func ensureLoaded() {
@@ -553,8 +586,163 @@ final class VSCodeIconsRegistry {
     }
 }
 
-/// Renders official `vscode-icons` file icons via pre-rasterized @2x `CGImage`
-/// (with graceful fallback to `FileExplorerIconResolver` SF Symbols if unavailable).
+/// Process-wide weak-reference hub that repaints AppKit-hosted VS Code bitmap
+/// icon views when returning from another app, Space, or window.
+@MainActor
+private final class VSCodeHostedBitmapIconBroadcaster {
+    static let shared = VSCodeHostedBitmapIconBroadcaster()
+
+    private let views = NSHashTable<VSCodeHostedBitmapIconView>.weakObjects()
+    private var isInstalled = false
+
+    private init() {}
+
+    func register(_ view: VSCodeHostedBitmapIconView) {
+        installObserversIfNeeded()
+        views.add(view)
+    }
+
+    func unregister(_ view: VSCodeHostedBitmapIconView) {
+        views.remove(view)
+    }
+
+    private func installObserversIfNeeded() {
+        guard !isInstalled else { return }
+        isInstalled = true
+
+        let defaultCenter = NotificationCenter.default
+        defaultCenter.addObserver(
+            self,
+            selector: #selector(handleAppOrSpaceActivation(_:)),
+            name: NSApplication.didBecomeActiveNotification,
+            object: nil
+        )
+        defaultCenter.addObserver(
+            self,
+            selector: #selector(handleWindowDidBecomeKey(_:)),
+            name: NSWindow.didBecomeKeyNotification,
+            object: nil
+        )
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self,
+            selector: #selector(handleAppOrSpaceActivation(_:)),
+            name: NSWorkspace.activeSpaceDidChangeNotification,
+            object: nil
+        )
+    }
+
+    @objc private func handleAppOrSpaceActivation(_ notification: Notification) {
+        _ = notification
+        for view in views.allObjects where view.window != nil {
+            view.needsDisplay = true
+        }
+    }
+
+    @objc private func handleWindowDidBecomeKey(_ notification: Notification) {
+        let targetWindow = notification.object as? NSWindow
+        for view in views.allObjects {
+            guard let viewWindow = view.window else { continue }
+            if targetWindow == nil || viewWindow === targetWindow {
+                view.needsDisplay = true
+            }
+        }
+    }
+}
+
+/// Lightweight AppKit view that draws a pre-rasterized `CGImage` directly into
+/// `CGContext`, avoiding SwiftUI's macOS 15 raster `Image` texture purging when
+/// switching apps or Spaces.
+@MainActor
+private final class VSCodeHostedBitmapIconView: NSView {
+    var cgImage: CGImage? {
+        didSet {
+            guard cgImage !== oldValue else { return }
+            needsDisplay = true
+        }
+    }
+
+    override var isFlipped: Bool { false }
+
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        nil
+    }
+
+    override func viewDidMoveToWindow() {
+        super.viewDidMoveToWindow()
+        if window != nil {
+            VSCodeHostedBitmapIconBroadcaster.shared.register(self)
+            needsDisplay = true
+        } else {
+            VSCodeHostedBitmapIconBroadcaster.shared.unregister(self)
+        }
+    }
+
+    override func viewDidChangeBackingProperties() {
+        super.viewDidChangeBackingProperties()
+        needsDisplay = true
+    }
+
+    override func draw(_ dirtyRect: NSRect) {
+        guard let cgImage,
+              let ctx = NSGraphicsContext.current?.cgContext,
+              bounds.width > 0,
+              bounds.height > 0 else {
+            return
+        }
+        let side = min(bounds.width, bounds.height)
+        let drawRect = CGRect(
+            x: bounds.midX - side / 2,
+            y: bounds.midY - side / 2,
+            width: side,
+            height: side
+        )
+        ctx.saveGState()
+        ctx.interpolationQuality = .high
+        ctx.draw(cgImage, in: drawRect)
+        ctx.restoreGState()
+    }
+}
+
+private struct VSCodeHostedBitmapIcon: NSViewRepresentable {
+    let cgImage: CGImage
+    let size: CGFloat
+
+    func makeNSView(context: Context) -> VSCodeHostedBitmapIconView {
+        let view = VSCodeHostedBitmapIconView(frame: NSRect(x: 0, y: 0, width: size, height: size))
+        view.cgImage = cgImage
+        return view
+    }
+
+    func updateNSView(_ nsView: VSCodeHostedBitmapIconView, context: Context) {
+        nsView.cgImage = cgImage
+    }
+}
+
+/// Renders an SF Symbol in right-sidebar SwiftUI panels through the AppKit-hosted
+/// `CmuxSystemSymbolImage` path so symbols never drop out on macOS 15 when
+/// returning from another app or Space.
+struct VSCodeSidebarSymbolIcon: View {
+    let systemName: String
+    let size: CGFloat
+    var weight: Font.Weight = .regular
+    var tint: Color = .secondary
+    var sidebarScale: CGFloat? = nil
+    var appliesGlobalFontMagnification: Bool = true
+
+    var body: some View {
+        let scaledPointSize = max(1, size * (sidebarScale ?? 1.0))
+        CmuxSystemSymbolImage(
+            systemName: systemName,
+            pointSize: scaledPointSize,
+            weight: weight,
+            tint: tint,
+            appliesGlobalFontMagnification: appliesGlobalFontMagnification
+        )
+    }
+}
+
+/// Renders official `vscode-icons` file icons via AppKit-hosted pre-rasterized
+/// @2x `CGImage` (with AppKit-hosted SF Symbol fallback if unavailable).
 struct VSCodeFileIconView: View {
     let fileName: String
     var size: CGFloat = 15
@@ -564,10 +752,9 @@ struct VSCodeFileIconView: View {
     var body: some View {
         let boxSize = max(14, ceil(size))
         if let icon = VSCodeIconsRegistry.shared.icon(forFileName: fileName, isLight: colorScheme == .light) {
-            Image(decorative: icon.cgImage, scale: 2.0)
-                .resizable()
-                .interpolation(.high)
+            VSCodeHostedBitmapIcon(cgImage: icon.cgImage, size: boxSize)
                 .frame(width: boxSize, height: boxSize)
+                .accessibilityHidden(true)
         } else {
             let spec = FileExplorerIconResolver.resolveSpec(
                 name: fileName,
@@ -576,10 +763,13 @@ struct VSCodeFileIconView: View {
                 style: .highDensity
             )
             let tintColor: Color = spec.tintColor.map { Color(nsColor: $0) } ?? .secondary
-            Image(systemName: spec.symbolName)
-                .font(.system(size: max(11, size - 2), weight: .regular))
-                .foregroundStyle(tintColor)
-                .frame(width: boxSize, height: boxSize, alignment: .center)
+            CmuxSystemSymbolImage(
+                systemName: spec.symbolName,
+                pointSize: max(11, size - 2),
+                weight: .regular,
+                tint: tintColor
+            )
+            .frame(width: boxSize, height: boxSize, alignment: .center)
         }
     }
 }
@@ -600,15 +790,17 @@ struct VSCodeFolderIconView: View {
             isExpanded: isExpanded,
             isLight: colorScheme == .light
         ) {
-            Image(decorative: icon.cgImage, scale: 2.0)
-                .resizable()
-                .interpolation(.high)
+            VSCodeHostedBitmapIcon(cgImage: icon.cgImage, size: boxSize)
                 .frame(width: boxSize, height: boxSize)
+                .accessibilityHidden(true)
         } else {
-            Image(systemName: isExpanded ? "folder" : "folder.fill")
-                .font(.system(size: max(11, size - 2), weight: .regular))
-                .foregroundStyle(.secondary)
-                .frame(width: boxSize, height: boxSize, alignment: .center)
+            CmuxSystemSymbolImage(
+                systemName: isExpanded ? "folder" : "folder.fill",
+                pointSize: max(11, size - 2),
+                weight: .regular,
+                tint: .secondary
+            )
+            .frame(width: boxSize, height: boxSize, alignment: .center)
         }
     }
 }
