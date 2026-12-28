@@ -195,6 +195,14 @@ struct RightSidebarPanelView: View {
         gitStore.updateTarget(activeGitTarget, loadGraph: loadGraph)
     }
 
+    private func syncAutoRefreshActivity(isMounted: Bool = true) {
+        let isVisible = isMounted && fileExplorerState.isVisible
+        fileExplorerStore.setAutoRefreshActive(isVisible && fileExplorerState.mode == .files)
+        gitStore.setAutoRefreshActive(
+            isVisible && (fileExplorerState.mode == .git || fileExplorerState.mode == .gitGraph)
+        )
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             modeBar
@@ -233,8 +241,12 @@ struct RightSidebarPanelView: View {
             if fileExplorerState.isVisible { hasMountedRightSidebarContent = true }
             fileExplorerState.refreshModeAvailability()
             syncGitStoreIfNeeded()
+            syncAutoRefreshActivity()
         }
-        .onDisappear { stopShortcutHintMonitors() }
+        .onDisappear {
+            stopShortcutHintMonitors()
+            syncAutoRefreshActivity(isMounted: false)
+        }
         .onChange(of: showModifierHoldHints) { _, _ in
             startShortcutHintMonitorsIfNeeded()
         }
@@ -243,11 +255,13 @@ struct RightSidebarPanelView: View {
                 hasMountedRightSidebarContent = true
                 syncGitStoreIfNeeded()
             }
+            syncAutoRefreshActivity()
         }
         .onChange(of: fileExplorerState.mode) { _, mode in
             if mode == .git || mode == .gitGraph {
                 syncGitStoreIfNeeded()
             }
+            syncAutoRefreshActivity()
         }
         .onChange(of: workspaceId) { _, _ in
             syncGitStoreIfNeeded()

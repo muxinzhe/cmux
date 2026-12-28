@@ -1728,10 +1728,18 @@ final class FileExplorerStore: ObservableObject {
     /// Whether hidden files are shown. Set from FileExplorerState externally.
     var showHiddenFiles: Bool = false
 
-    /// Watches the root directory for filesystem changes (local only).
-    private var directoryWatcher: FileWatcher?
+    /// Watches the root directory (and external git metadata dir if needed) recursively (local only).
+    private var directoryWatcher: RecursivePathWatcher?
     private var directoryWatchTask: Task<Void, Never>?
-    private var directoryWatchPath: String?
+    private var directoryWatchRegistrationTask: Task<Void, Never>?
+    private var directoryWatchKey: [String] = []
+    private var directoryWatchGeneration: UInt64 = 0
+    private var directoryWatchCanonicalRoot: String = ""
+    private var directoryWatchGitDirs: ResolvedLocalGitWatchDirs?
+    private var isAutoRefreshActive: Bool = true
+    private var isAppHidden: Bool = false
+    private var lastForegroundRemoteRefreshTime: Date = .distantPast
+    private var appLifecycleCancellables: Set<AnyCancellable> = []
 
     /// Paths that are logically expanded (persisted across provider changes)
     private(set) var expandedPaths: Set<String> = []
@@ -1766,9 +1774,75 @@ final class FileExplorerStore: ObservableObject {
     private let gitStatusProvider: GitStatusProvider
     private var gitStatusGeneration: UInt64 = 0
     private var gitStatusTask: Task<Void, Never>?
+    private var pendingGitStatusRefresh: Bool = false
 
     init(gitStatusProvider: GitStatusProvider = GitStatusProvider()) {
         self.gitStatusProvider = gitStatusProvider
+        observeAppLifecycle()
+    }
+
+    private func observeAppLifecycle() {
+        NotificationCenter.default.publisher(for: NSApplication.didHideNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.isAppHidden = true
+                self.stopDirectoryWatcher()
+            }
+            .store(in: &appLifecycleCancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.isAppHidden = false
+                self.updateDirectoryWatcher()
+                if self.isAutoRefreshActive, !self.rootPath.isEmpty {
+                    self.refreshAfterResume()
+                }
+            }
+            .store(in: &appLifecycleCancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                guard let self, self.isAutoRefreshActive, !self.isAppHidden, !self.rootPath.isEmpty else { return }
+                if self.provider is SSHFileExplorerProvider {
+                    self.refreshRemoteInForegroundIfStale()
+                } else if self.provider is LocalFileExplorerProvider,
+                          self.directoryWatcher == nil,
+                          self.directoryWatchRegistrationTask == nil {
+                    self.updateDirectoryWatcher()
+                    self.refreshInPlace(debouncedGitStatus: true)
+                }
+            }
+            .store(in: &appLifecycleCancellables)
+    }
+
+    func setAutoRefreshActive(_ active: Bool) {
+        guard isAutoRefreshActive != active else { return }
+        isAutoRefreshActive = active
+        if active {
+            updateDirectoryWatcher()
+            if !isAppHidden, !rootPath.isEmpty, !rootNodes.isEmpty {
+                refreshAfterResume()
+            }
+        } else {
+            stopDirectoryWatcher()
+        }
+    }
+
+    private func refreshAfterResume() {
+        if provider is LocalFileExplorerProvider {
+            refreshInPlace(debouncedGitStatus: true)
+        } else if provider is SSHFileExplorerProvider {
+            refreshRemoteInForegroundIfStale()
+        }
+    }
+
+    private func refreshRemoteInForegroundIfStale() {
+        guard provider is SSHFileExplorerProvider, provider?.isAvailable == true, !rootPath.isEmpty else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastForegroundRemoteRefreshTime) >= 3.0 else { return }
+        lastForegroundRemoteRefreshTime = now
+        refreshInPlace(debouncedGitStatus: false)
     }
 
     func node(forPath path: String) -> FileExplorerNode? {
@@ -1844,6 +1918,7 @@ final class FileExplorerStore: ObservableObject {
         cancelAllLoads()
         gitStatusTask?.cancel()
         gitStatusTask = nil
+        pendingGitStatusRefresh = false
         if !preservingNavigation {
             selectedPath = nil; selectedPaths = []; expandedPaths = []
         }
@@ -1878,19 +1953,31 @@ final class FileExplorerStore: ObservableObject {
     }
 
     func refreshGitStatus(debounced: Bool = false) {
-        gitStatusGeneration &+= 1
-        gitStatusTask?.cancel()
-        gitStatusTask = nil
-        let generation = gitStatusGeneration, path = rootPath
+        let path = rootPath
         let context = resourceContextID, source = gitStatusProvider
         guard !path.isEmpty, provider?.isAvailable == true,
               provider is LocalFileExplorerProvider || provider is SSHFileExplorerProvider else {
+            gitStatusGeneration &+= 1
+            gitStatusTask?.cancel()
+            gitStatusTask = nil
+            pendingGitStatusRefresh = false
             if !gitStatusByPath.isEmpty {
                 gitStatusByPath = [:]
                 gitStatusRevision &+= 1
             }
             return
         }
+        // Single-flight for watcher-driven refreshes: avoid spawning overlapping
+        // `git status` subprocesses while one is already running.
+        if debounced, gitStatusTask != nil {
+            pendingGitStatusRefresh = true
+            return
+        }
+        gitStatusGeneration &+= 1
+        gitStatusTask?.cancel()
+        gitStatusTask = nil
+        pendingGitStatusRefresh = false
+        let generation = gitStatusGeneration
         let connection = (provider as? SSHFileExplorerProvider)?.connection
         gitStatusTask = Task { [weak self] in
             if debounced {
@@ -1905,9 +1992,15 @@ final class FileExplorerStore: ObservableObject {
                 return source.fetchStatus(directory: path)
             }.value
             guard !Task.isCancelled, let self, self.gitStatusGeneration == generation, self.resourceContextID == context else { return }
-            guard self.gitStatusByPath != status else { return }
-            self.gitStatusByPath = status
-            self.gitStatusRevision &+= 1
+            self.gitStatusTask = nil
+            if self.gitStatusByPath != status {
+                self.gitStatusByPath = status
+                self.gitStatusRevision &+= 1
+            }
+            if self.pendingGitStatusRefresh {
+                self.pendingGitStatusRefresh = false
+                self.refreshGitStatus(debounced: true)
+            }
         }
     }
 
@@ -2113,23 +2206,169 @@ final class FileExplorerStore: ObservableObject {
     }
 
     private func updateDirectoryWatcher() {
-        if provider is LocalFileExplorerProvider, !rootPath.isEmpty {
-            guard directoryWatchPath != rootPath || directoryWatcher == nil else { return }
+        guard isAutoRefreshActive, !isAppHidden, provider is LocalFileExplorerProvider, !rootPath.isEmpty else {
             stopDirectoryWatcher()
-            // Preserve the previous 0.3s coalescing as a leading-edge throttle.
-            let watcher = FileWatcher(path: rootPath, throttle: .milliseconds(300))
-            directoryWatcher = watcher
-            directoryWatchPath = rootPath
-            let events = watcher.events
-            directoryWatchTask = Task { @MainActor [weak self] in
-                for await _ in events {
-                    guard let self else { break }
-                    self.refreshInPlace(debouncedGitStatus: true)
+            return
+        }
+        let watchedRoot = rootPath
+        let normalizedRoot = WorkspaceFileWatchSupport.trimTrailingSlashes(watchedRoot)
+        let canonicalRoot = WorkspaceFileWatchSupport.canonicalPath(watchedRoot)
+        let gitDirs = WorkspaceFileWatchSupport.resolveLocalGitDirs(for: watchedRoot)
+        let watchPaths = WorkspaceFileWatchSupport.watchPaths(forRoot: canonicalRoot, gitDirs: gitDirs)
+        guard !watchPaths.isEmpty else {
+            stopDirectoryWatcher()
+            return
+        }
+        if directoryWatchKey == watchPaths,
+           directoryWatchCanonicalRoot == canonicalRoot,
+           directoryWatchGitDirs == gitDirs,
+           directoryWatcher != nil || directoryWatchRegistrationTask != nil {
+            return
+        }
+
+        stopDirectoryWatcher()
+        directoryWatchGeneration &+= 1
+        let generation = directoryWatchGeneration
+        directoryWatchKey = watchPaths
+        directoryWatchCanonicalRoot = canonicalRoot
+        directoryWatchGitDirs = gitDirs
+
+        directoryWatchRegistrationTask = Task { @MainActor [weak self] in
+            let watcher = await RecursivePathWatcher(
+                paths: watchPaths,
+                throttleInterval: .milliseconds(500),
+                eventFilter: { change in
+                    WorkspaceFileWatchSupport.shouldAccept(
+                        change,
+                        watchedRoot: normalizedRoot,
+                        canonicalWatchedRoot: canonicalRoot,
+                        gitDirs: gitDirs
+                    )
+                }
+            )
+            guard let self else {
+                await watcher?.stop()
+                return
+            }
+            guard !Task.isCancelled,
+                  self.directoryWatchGeneration == generation,
+                  self.isAutoRefreshActive,
+                  !self.isAppHidden,
+                  self.provider is LocalFileExplorerProvider,
+                  self.rootPath == watchedRoot else {
+                await watcher?.stop()
+                return
+            }
+            self.directoryWatchRegistrationTask = nil
+            guard let watcher else {
+                self.directoryWatchKey = []
+                return
+            }
+            self.directoryWatcher = watcher
+            let pathEvents = watcher.pathEvents
+            self.directoryWatchTask = Task { @MainActor [weak self] in
+                for await change in pathEvents {
+                    guard let self, self.directoryWatchGeneration == generation else { break }
+                    self.handleWatchedFilesystemChange(change)
                 }
             }
-        } else {
-            stopDirectoryWatcher()
         }
+    }
+
+    func handleWatchedFilesystemChange(_ change: RecursivePathChange) {
+        guard !rootPath.isEmpty, provider is LocalFileExplorerProvider else { return }
+        if change.requiresFullRescan {
+            refreshInPlace(debouncedGitStatus: true)
+            return
+        }
+
+        let normalizedRoot = WorkspaceFileWatchSupport.trimTrailingSlashes(rootPath)
+        let canonicalRoot = directoryWatchCanonicalRoot.isEmpty
+            ? WorkspaceFileWatchSupport.canonicalPath(rootPath)
+            : directoryWatchCanonicalRoot
+        let gitDirs = directoryWatchGitDirs
+
+        var hasGitRelevantChange = false
+        var shouldReevaluateGitWatchDirs = false
+        var affectedDirectories: Set<String> = []
+
+        for rawPath in change.paths {
+            let kind = WorkspaceFileWatchSupport.classify(
+                path: rawPath,
+                watchedRoot: normalizedRoot,
+                canonicalWatchedRoot: canonicalRoot,
+                gitDirs: gitDirs
+            )
+            switch kind {
+            case .ignored:
+                continue
+            case .gitIndexOrStatus, .gitHistoryOrRefs:
+                hasGitRelevantChange = true
+                if gitDirs == nil {
+                    shouldReevaluateGitWatchDirs = true
+                    if showHiddenFiles {
+                        affectedDirectories.insert(normalizedRoot)
+                    }
+                }
+            case .workTree:
+                hasGitRelevantChange = true
+                guard let mapped = WorkspaceFileWatchSupport.mapWatchedPath(
+                    rawPath,
+                    canonicalRoot: canonicalRoot,
+                    explorerRoot: normalizedRoot
+                ) else {
+                    continue
+                }
+                if mapped == normalizedRoot {
+                    affectedDirectories.insert(normalizedRoot)
+                } else {
+                    let parent = WorkspaceFileWatchSupport.trimTrailingSlashes(
+                        (mapped as NSString).deletingLastPathComponent
+                    )
+                    if parent == normalizedRoot || expandedPaths.contains(parent) {
+                        affectedDirectories.insert(parent)
+                    }
+                    if expandedPaths.contains(mapped) {
+                        affectedDirectories.insert(mapped)
+                    }
+                }
+            }
+        }
+
+        if shouldReevaluateGitWatchDirs {
+            updateDirectoryWatcher()
+        }
+
+        if !affectedDirectories.isEmpty {
+            if rootNodes.isEmpty {
+                reload()
+            } else {
+                for dir in affectedDirectories.sorted() {
+                    if dir == normalizedRoot {
+                        scheduleDirectoryReconcile(for: nil, at: rootPath, recursive: false)
+                    } else if let node = nodesByPath[dir], node.isDirectory {
+                        scheduleDirectoryReconcile(for: node, at: node.path, recursive: false)
+                    }
+                }
+            }
+        }
+
+        if hasGitRelevantChange {
+            refreshGitStatus(debounced: true)
+        }
+    }
+
+    private func scheduleDirectoryReconcile(
+        for parentNode: FileExplorerNode?,
+        at path: String,
+        recursive: Bool
+    ) {
+        loadTasks[path]?.cancel()
+        let task = Task { [weak self] in
+            guard let self else { return }
+            await self.reconcileDirectory(for: parentNode, at: path, recursive: recursive)
+        }
+        loadTasks[path] = task
     }
 
     private static func childPath(directoryPath: String, name rawName: String) throws -> String {
@@ -2184,13 +2423,18 @@ final class FileExplorerStore: ObservableObject {
         return trimmed(lhs) == trimmed(rhs)
     }
 
-    /// Cancels the directory-watch consumer and drops the watcher; the watcher's
-    /// deinit cancels its `DispatchSource`s synchronously.
+    /// Cancels the directory-watch registration/consumer and drops the watcher;
+    /// the watcher's deinit tears down its `FSEventStream` on its I/O queue.
     private func stopDirectoryWatcher() {
+        directoryWatchGeneration &+= 1
+        directoryWatchRegistrationTask?.cancel()
+        directoryWatchRegistrationTask = nil
         directoryWatchTask?.cancel()
         directoryWatchTask = nil
         directoryWatcher = nil
-        directoryWatchPath = nil
+        directoryWatchKey = []
+        directoryWatchCanonicalRoot = ""
+        directoryWatchGitDirs = nil
     }
 
     func setProvider(_ newProvider: FileExplorerProvider?, reloadIfAvailable: Bool = true) {
@@ -2205,6 +2449,7 @@ final class FileExplorerStore: ObservableObject {
         }
         if providerChanged { resetResourceContext(preservingNavigation: true) }
         provider = newProvider
+        if providerChanged { updateDirectoryWatcher() }
         // Re-expand previously expanded nodes if provider becomes available
         if reloadIfAvailable, newProvider?.isAvailable == true {
             reload()
@@ -2246,13 +2491,7 @@ final class FileExplorerStore: ObservableObject {
             return
         }
         refreshGitStatus(debounced: debouncedGitStatus)
-        let path = rootPath
-        loadTasks[path]?.cancel()
-        let task = Task { [weak self] in
-            guard let self else { return }
-            await self.reconcileDirectory(for: nil, at: path)
-        }
-        loadTasks[path] = task
+        scheduleDirectoryReconcile(for: nil, at: rootPath, recursive: true)
     }
 
     /// Collapses every expanded directory without reloading from disk.
@@ -2280,6 +2519,11 @@ final class FileExplorerStore: ObservableObject {
             loadTasks[node.path] = task
         } else {
             dirtyDirectoryPaths.insert(node.path)
+            // Silently reconcile previously cached children so changes made
+            // while collapsed appear without flashing a loading spinner.
+            if node.children != nil, provider is LocalFileExplorerProvider {
+                scheduleDirectoryReconcile(for: node, at: node.path, recursive: false)
+            }
         }
     }
 
@@ -2505,7 +2749,11 @@ final class FileExplorerStore: ObservableObject {
     }
 
     @MainActor
-    private func reconcileDirectory(for parentNode: FileExplorerNode?, at path: String) async {
+    private func reconcileDirectory(
+        for parentNode: FileExplorerNode?,
+        at path: String,
+        recursive: Bool = true
+    ) async {
         let context = resourceContextID
         guard parentNode?.resourceContextID == nil || parentNode?.resourceContextID == context else { return }
         guard !Task.isCancelled, let provider else { return }
@@ -2524,7 +2772,8 @@ final class FileExplorerStore: ObservableObject {
             }
             guard resourceContextID == context, self.provider === provider else { return }
 
-            let existingNodes = parentNode?.children ?? rootNodes
+            let wasUnloaded = parentNode != nil && parentNode?.children == nil
+            let existingNodes = parentNode != nil ? (parentNode?.children ?? []) : rootNodes
             let existingByPath = Dictionary(uniqueKeysWithValues: existingNodes.map { ($0.path, $0) })
 
             var nextNodes: [FileExplorerNode] = []
@@ -2552,7 +2801,8 @@ final class FileExplorerStore: ObservableObject {
                 removeSubtreeFromIndex(removed)
             }
 
-            let didChangeStructure = existingNodes.count != nextNodes.count
+            let didChangeStructure = wasUnloaded
+                || existingNodes.count != nextNodes.count
                 || zip(existingNodes, nextNodes).contains { lhs, rhs in lhs !== rhs }
 
             if let parentNode {
@@ -2569,14 +2819,10 @@ final class FileExplorerStore: ObservableObject {
 
             loadTasks.removeValue(forKey: path)
 
-            for child in nextNodes where child.isDirectory && expandedPaths.contains(child.path) {
-                let childPath = child.path
-                loadTasks[childPath]?.cancel()
-                let childTask = Task { [weak self] in
-                    guard let self else { return }
-                    await self.reconcileDirectory(for: child, at: childPath)
+            if recursive {
+                for child in nextNodes where child.isDirectory && expandedPaths.contains(child.path) {
+                    scheduleDirectoryReconcile(for: child, at: child.path, recursive: true)
                 }
-                loadTasks[childPath] = childTask
             }
         } catch {
             if !Task.isCancelled {
@@ -2629,8 +2875,319 @@ final class FileExplorerStore: ObservableObject {
 
     deinit {
         remoteHomeResolutionTask?.cancel()
+        directoryWatchRegistrationTask?.cancel()
         directoryWatchTask?.cancel()
         gitStatusTask?.cancel()
+    }
+}
+
+// MARK: - Recursive Filesystem Watch Support
+
+struct ResolvedLocalGitWatchDirs: Equatable, Sendable {
+    let repoRoot: String
+    let gitDir: String
+    let commonDir: String
+    let canonicalRepoRoot: String
+    let canonicalGitDir: String
+    let canonicalCommonDir: String
+
+    func extraWatchPaths(beyond canonicalWatchedRoot: String) -> [String] {
+        let fileManager = FileManager.default
+        let normalizedRoot = WorkspaceFileWatchSupport.trimTrailingSlashes(canonicalWatchedRoot)
+        let candidates = [canonicalCommonDir, canonicalGitDir].filter { candidate in
+            !candidate.isEmpty
+                && !WorkspaceFileWatchSupport.path(candidate, isContainedIn: normalizedRoot)
+                && fileManager.fileExists(atPath: candidate)
+        }
+        var result: [String] = []
+        for candidate in candidates {
+            if result.contains(where: { WorkspaceFileWatchSupport.path(candidate, isContainedIn: $0) }) {
+                continue
+            }
+            result.removeAll { WorkspaceFileWatchSupport.path($0, isContainedIn: candidate) }
+            result.append(candidate)
+        }
+        return result.sorted()
+    }
+}
+
+enum WorkspaceWatchEventKind: Equatable, Sendable {
+    case ignored
+    case workTree
+    case gitIndexOrStatus
+    case gitHistoryOrRefs
+}
+
+enum WorkspaceFileWatchSupport {
+    private static let noisyCacheDirectories: Set<String> = [
+        "node_modules",
+        ".build",
+        "DerivedData",
+        ".swiftpm",
+        ".next",
+        ".nuxt",
+        ".turbo",
+        ".parcel-cache",
+        ".vite",
+        ".gradle",
+        ".pytest_cache",
+        ".mypy_cache",
+        ".ruff_cache",
+        "__pycache__",
+        ".venv",
+        "venv",
+    ]
+
+    private static let gitHistoryExactNames: Set<String> = [
+        "HEAD",
+        "ORIG_HEAD",
+        "FETCH_HEAD",
+        "MERGE_HEAD",
+        "CHERRY_PICK_HEAD",
+        "REVERT_HEAD",
+        "BISECT_START",
+        "MERGE_MSG",
+        "packed-refs",
+        "shallow",
+        "config",
+    ]
+
+    private static let gitHistoryPrefixDirectories: Set<String> = [
+        "refs",
+        "rebase-merge",
+        "rebase-apply",
+    ]
+
+    static func trimTrailingSlashes(_ path: String) -> String {
+        var result = path
+        while result.count > 1 && result.hasSuffix("/") {
+            result.removeLast()
+        }
+        return result
+    }
+
+    static func canonicalPath(_ path: String) -> String {
+        trimTrailingSlashes(URL(fileURLWithPath: path).resolvingSymlinksInPath().path)
+    }
+
+    static func path(_ candidate: String, isContainedIn root: String) -> Bool {
+        let normalizedCandidate = trimTrailingSlashes(candidate)
+        let normalizedRoot = trimTrailingSlashes(root)
+        if normalizedCandidate == normalizedRoot { return true }
+        if normalizedRoot == "/" { return normalizedCandidate.hasPrefix("/") }
+        return normalizedCandidate.hasPrefix(normalizedRoot + "/")
+    }
+
+    static func relativePath(of candidate: String, under root: String) -> String? {
+        let normalizedCandidate = trimTrailingSlashes(candidate)
+        let normalizedRoot = trimTrailingSlashes(root)
+        if normalizedCandidate == normalizedRoot { return "" }
+        if normalizedRoot == "/" {
+            guard normalizedCandidate.hasPrefix("/") else { return nil }
+            return String(normalizedCandidate.dropFirst())
+        }
+        guard normalizedCandidate.hasPrefix(normalizedRoot + "/") else { return nil }
+        return String(normalizedCandidate.dropFirst(normalizedRoot.count + 1))
+    }
+
+    static func watchPaths(
+        forRoot canonicalRoot: String,
+        gitDirs: ResolvedLocalGitWatchDirs?
+    ) -> [String] {
+        let normalizedRoot = trimTrailingSlashes(canonicalRoot)
+        guard !normalizedRoot.isEmpty else { return [] }
+        var paths = [normalizedRoot]
+        if let gitDirs {
+            paths.append(contentsOf: gitDirs.extraWatchPaths(beyond: normalizedRoot))
+        }
+        return Array(Set(paths)).sorted()
+    }
+
+    /// Walks up from `directory` to resolve the enclosing local git repository
+    /// without spawning a `git` subprocess. Supports regular repos, subdirectories,
+    /// linked worktrees, and submodules.
+    static func resolveLocalGitDirs(for directory: String) -> ResolvedLocalGitWatchDirs? {
+        let fileManager = FileManager.default
+        let start = trimTrailingSlashes(directory)
+        guard !start.isEmpty else { return nil }
+
+        var current = start
+        var visited = 0
+        while !current.isEmpty && visited < 64 {
+            visited += 1
+            let dotGit = (current as NSString).appendingPathComponent(".git")
+            var isDir: ObjCBool = false
+            if fileManager.fileExists(atPath: dotGit, isDirectory: &isDir) {
+                let resolvedGitDir: String?
+                if isDir.boolValue {
+                    resolvedGitDir = trimTrailingSlashes(dotGit)
+                } else {
+                    resolvedGitDir = parseGitDirPointerFile(at: dotGit, relativeTo: current)
+                }
+                guard let gitDir = resolvedGitDir, !gitDir.isEmpty else { return nil }
+                let commonDir = resolveCommonDir(forGitDir: gitDir)
+                return ResolvedLocalGitWatchDirs(
+                    repoRoot: current,
+                    gitDir: gitDir,
+                    commonDir: commonDir,
+                    canonicalRepoRoot: canonicalPath(current),
+                    canonicalGitDir: canonicalPath(gitDir),
+                    canonicalCommonDir: canonicalPath(commonDir)
+                )
+            }
+            let parent = trimTrailingSlashes((current as NSString).deletingLastPathComponent)
+            if parent == current { break }
+            current = parent
+        }
+        return nil
+    }
+
+    private static func parseGitDirPointerFile(at filePath: String, relativeTo repoDir: String) -> String? {
+        guard let content = try? String(contentsOfFile: filePath, encoding: .utf8) else { return nil }
+        for line in content.split(whereSeparator: \.isNewline) {
+            let trimmed = line.trimmingCharacters(in: .whitespacesAndNewlines)
+            if trimmed.lowercased().hasPrefix("gitdir:") {
+                let rawTarget = trimmed.dropFirst("gitdir:".count).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !rawTarget.isEmpty else { return nil }
+                if rawTarget.hasPrefix("/") {
+                    return trimTrailingSlashes((rawTarget as NSString).standardizingPath)
+                }
+                let joined = (repoDir as NSString).appendingPathComponent(rawTarget)
+                return trimTrailingSlashes((joined as NSString).standardizingPath)
+            }
+        }
+        return nil
+    }
+
+    private static func resolveCommonDir(forGitDir gitDir: String) -> String {
+        let commonDirFile = (gitDir as NSString).appendingPathComponent("commondir")
+        guard let content = try? String(contentsOfFile: commonDirFile, encoding: .utf8) else {
+            return gitDir
+        }
+        let raw = content.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !raw.isEmpty else { return gitDir }
+        if raw.hasPrefix("/") {
+            return trimTrailingSlashes((raw as NSString).standardizingPath)
+        }
+        let joined = (gitDir as NSString).appendingPathComponent(raw)
+        return trimTrailingSlashes((joined as NSString).standardizingPath)
+    }
+
+    static func shouldAccept(
+        _ change: RecursivePathChange,
+        watchedRoot: String,
+        canonicalWatchedRoot: String,
+        gitDirs: ResolvedLocalGitWatchDirs?
+    ) -> Bool {
+        if change.requiresFullRescan { return true }
+        return change.paths.contains { path in
+            classify(
+                path: path,
+                watchedRoot: watchedRoot,
+                canonicalWatchedRoot: canonicalWatchedRoot,
+                gitDirs: gitDirs
+            ) != .ignored
+        }
+    }
+
+    static func classify(
+        path rawPath: String,
+        watchedRoot: String,
+        canonicalWatchedRoot: String,
+        gitDirs: ResolvedLocalGitWatchDirs?
+    ) -> WorkspaceWatchEventKind {
+        let normalized = trimTrailingSlashes(rawPath)
+        guard !normalized.isEmpty else { return .ignored }
+
+        // 1. Check resolved gitDir / commonDir first (handles worktrees, submodules, subdir roots).
+        if let gitDirs {
+            if let rel = relativePath(of: normalized, under: gitDirs.canonicalGitDir)
+                ?? relativePath(of: normalized, under: gitDirs.gitDir) {
+                return classifyGitMetadataRelativePath(rel)
+            }
+            if gitDirs.canonicalCommonDir != gitDirs.canonicalGitDir,
+               let rel = relativePath(of: normalized, under: gitDirs.canonicalCommonDir)
+                ?? relativePath(of: normalized, under: gitDirs.commonDir) {
+                // Ignore other worktrees' private state inside shared commonDir/worktrees/<other>/...
+                if rel == "worktrees" || rel.hasPrefix("worktrees/") {
+                    return .ignored
+                }
+                return classifyGitMetadataRelativePath(rel)
+            }
+        }
+
+        // 2. Match against watchedRoot (either caller spelling or canonical spelling).
+        let relOpt = relativePath(of: normalized, under: canonicalWatchedRoot)
+            ?? relativePath(of: normalized, under: watchedRoot)
+        guard let rel = relOpt else { return .ignored }
+        if rel.isEmpty { return .workTree }
+
+        let components = rel.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard let first = components.first, let last = components.last else { return .workTree }
+
+        // Handle inline `.git` when gitDirs wasn't resolved yet (e.g. `git init`) or nested submodule `.git`.
+        if first == ".git" {
+            let gitRel = components.dropFirst().joined(separator: "/")
+            return classifyGitMetadataRelativePath(gitRel)
+        }
+
+        if last == ".DS_Store" { return .ignored }
+
+        // Ignore events strictly inside heavy build/dependency cache directories, while still
+        // allowing creation/deletion of the top-level directory itself (`node_modules` as final component).
+        for ancestor in components.dropLast() where noisyCacheDirectories.contains(ancestor) {
+            return .ignored
+        }
+
+        return .workTree
+    }
+
+    static func classifyGitMetadataRelativePath(_ relative: String) -> WorkspaceWatchEventKind {
+        if relative.isEmpty { return .gitHistoryOrRefs }
+        let components = relative.split(separator: "/", omittingEmptySubsequences: true).map(String.init)
+        guard let first = components.first, let last = components.last else { return .gitHistoryOrRefs }
+
+        // Drop transient lock files (index.lock, HEAD.lock, packed-refs.lock, etc.)
+        if last.hasSuffix(".lock") || components.contains(where: { $0.hasSuffix(".lock") }) {
+            return .ignored
+        }
+
+        if gitHistoryExactNames.contains(relative) || gitHistoryPrefixDirectories.contains(first) {
+            return .gitHistoryOrRefs
+        }
+
+        if relative == "index" || first.hasPrefix("sharedindex.") || relative == "info/exclude" {
+            return .gitIndexOrStatus
+        }
+
+        if first == "modules", components.count >= 3 {
+            // modules/<name>/<git-internal-path>
+            let tail = components.dropFirst(2).joined(separator: "/")
+            return classifyGitMetadataRelativePath(tail)
+        }
+
+        return .ignored
+    }
+
+    /// Maps an FSEvents path (typically canonical, e.g. `/private/var/...`) back to
+    /// the explorer's spelling (`explorerRoot`, e.g. `/var/...`).
+    static func mapWatchedPath(
+        _ rawPath: String,
+        canonicalRoot: String,
+        explorerRoot: String
+    ) -> String? {
+        let normalizedPath = trimTrailingSlashes(rawPath)
+        let normalizedCanonical = trimTrailingSlashes(canonicalRoot)
+        let normalizedExplorer = trimTrailingSlashes(explorerRoot)
+
+        if path(normalizedPath, isContainedIn: normalizedExplorer) {
+            return normalizedPath
+        }
+        if let rel = relativePath(of: normalizedPath, under: normalizedCanonical) {
+            if rel.isEmpty { return normalizedExplorer }
+            return normalizedExplorer == "/" ? "/" + rel : normalizedExplorer + "/" + rel
+        }
+        return nil
     }
 }
 

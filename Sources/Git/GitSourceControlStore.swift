@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation
 import Combine
 import Foundation
 
@@ -60,9 +61,24 @@ final class GitSourceControlStore: ObservableObject {
     private var bannerDismissTask: Task<Void, Never>?
     private var summaryGeneration: UInt64 = 0
     private var graphGeneration: UInt64 = 0
+    private var isAutoRefreshActive: Bool = false
+    private var isAppHidden: Bool = false
+    private var repoWatcher: RecursivePathWatcher?
+    private var repoWatchTask: Task<Void, Never>?
+    private var repoWatchRegistrationTask: Task<Void, Never>?
+    private var repoWatchKey: [String] = []
+    private var repoWatchGeneration: UInt64 = 0
+    private var repoWatchRoot: String = ""
+    private var repoWatchCanonicalRoot: String = ""
+    private var repoWatchGitDirs: ResolvedLocalGitWatchDirs?
+    private var pendingSummaryRerun: Bool = false
+    private var pendingSummaryRerunNeedsGraph: Bool = false
+    private var lastForegroundRemoteRefreshTime: Date = .distantPast
+    private var appLifecycleCancellables: Set<AnyCancellable> = []
 
     init(service: GitCommandService = GitCommandService()) {
         self.service = service
+        observeAppLifecycle()
     }
 
     deinit {
@@ -72,6 +88,226 @@ final class GitSourceControlStore: ObservableObject {
         workingDiffTask?.cancel()
         commitFileDiffTask?.cancel()
         bannerDismissTask?.cancel()
+        repoWatchRegistrationTask?.cancel()
+        repoWatchTask?.cancel()
+    }
+
+    private func observeAppLifecycle() {
+        NotificationCenter.default.publisher(for: NSApplication.didHideNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.isAppHidden = true
+                self.stopRepoWatcher()
+            }
+            .store(in: &appLifecycleCancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didUnhideNotification)
+            .sink { [weak self] _ in
+                guard let self else { return }
+                self.isAppHidden = false
+                self.updateRepoWatcher()
+                if self.isAutoRefreshActive, !self.isOperating, !self.directoryPath.isEmpty {
+                    self.refreshAfterResume()
+                }
+            }
+            .store(in: &appLifecycleCancellables)
+
+        NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                guard let self,
+                      self.isAutoRefreshActive,
+                      !self.isAppHidden,
+                      !self.isOperating,
+                      !self.directoryPath.isEmpty else { return }
+                if self.activeTarget.isRemote {
+                    self.refreshRemoteInForegroundIfStale()
+                } else if self.repoWatcher == nil, self.repoWatchRegistrationTask == nil {
+                    self.updateRepoWatcher()
+                    self.scheduleSingleFlightRefresh(alsoRefreshGraph: !self.graphRows.isEmpty)
+                }
+            }
+            .store(in: &appLifecycleCancellables)
+    }
+
+    func setAutoRefreshActive(_ active: Bool) {
+        guard isAutoRefreshActive != active else { return }
+        isAutoRefreshActive = active
+        if active {
+            updateRepoWatcher()
+            if !isAppHidden,
+               !isOperating,
+               !directoryPath.isEmpty,
+               summary != nil,
+               Date().timeIntervalSince(lastSummaryRefreshTime) >= 1.5 {
+                refreshAfterResume()
+            }
+        } else {
+            stopRepoWatcher()
+        }
+    }
+
+    private func refreshAfterResume() {
+        if activeTarget.isRemote {
+            refreshRemoteInForegroundIfStale()
+        } else {
+            scheduleSingleFlightRefresh(alsoRefreshGraph: !graphRows.isEmpty)
+        }
+    }
+
+    private func refreshRemoteInForegroundIfStale() {
+        guard activeTarget.isRemote, !directoryPath.isEmpty else { return }
+        let now = Date()
+        guard now.timeIntervalSince(lastForegroundRemoteRefreshTime) >= 3.0 else { return }
+        lastForegroundRemoteRefreshTime = now
+        scheduleSingleFlightRefresh(alsoRefreshGraph: !graphRows.isEmpty)
+    }
+
+    private func scheduleSingleFlightRefresh(alsoRefreshGraph: Bool) {
+        if isLoadingSummary {
+            pendingSummaryRerun = true
+            pendingSummaryRerunNeedsGraph = pendingSummaryRerunNeedsGraph || alsoRefreshGraph
+            return
+        }
+        refreshSummary(alsoRefreshGraph: alsoRefreshGraph)
+    }
+
+    private func updateRepoWatcher() {
+        guard isAutoRefreshActive, !isAppHidden, !activeTarget.isRemote, !directoryPath.isEmpty else {
+            stopRepoWatcher()
+            return
+        }
+        let targetDir = directoryPath
+        let gitDirs = WorkspaceFileWatchSupport.resolveLocalGitDirs(for: targetDir)
+        let watchedRoot = WorkspaceFileWatchSupport.trimTrailingSlashes(gitDirs?.repoRoot ?? targetDir)
+        let canonicalRoot = gitDirs?.canonicalRepoRoot ?? WorkspaceFileWatchSupport.canonicalPath(watchedRoot)
+        let watchPaths = WorkspaceFileWatchSupport.watchPaths(forRoot: canonicalRoot, gitDirs: gitDirs)
+        guard !watchPaths.isEmpty else {
+            stopRepoWatcher()
+            return
+        }
+        if repoWatchKey == watchPaths,
+           repoWatchRoot == watchedRoot,
+           repoWatchCanonicalRoot == canonicalRoot,
+           repoWatchGitDirs == gitDirs,
+           repoWatcher != nil || repoWatchRegistrationTask != nil {
+            return
+        }
+
+        stopRepoWatcher()
+        repoWatchGeneration &+= 1
+        let generation = repoWatchGeneration
+        repoWatchKey = watchPaths
+        repoWatchRoot = watchedRoot
+        repoWatchCanonicalRoot = canonicalRoot
+        repoWatchGitDirs = gitDirs
+
+        repoWatchRegistrationTask = Task { @MainActor [weak self] in
+            let watcher = await RecursivePathWatcher(
+                paths: watchPaths,
+                throttleInterval: .milliseconds(900),
+                eventFilter: { change in
+                    WorkspaceFileWatchSupport.shouldAccept(
+                        change,
+                        watchedRoot: watchedRoot,
+                        canonicalWatchedRoot: canonicalRoot,
+                        gitDirs: gitDirs
+                    )
+                }
+            )
+            guard let self else {
+                await watcher?.stop()
+                return
+            }
+            guard !Task.isCancelled,
+                  self.repoWatchGeneration == generation,
+                  self.isAutoRefreshActive,
+                  !self.isAppHidden,
+                  !self.activeTarget.isRemote,
+                  self.directoryPath == targetDir else {
+                await watcher?.stop()
+                return
+            }
+            self.repoWatchRegistrationTask = nil
+            guard let watcher else {
+                self.repoWatchKey = []
+                return
+            }
+            self.repoWatcher = watcher
+            let pathEvents = watcher.pathEvents
+            self.repoWatchTask = Task { @MainActor [weak self] in
+                for await change in pathEvents {
+                    guard let self, self.repoWatchGeneration == generation else { break }
+                    self.handleWatchedFilesystemChange(change)
+                }
+            }
+        }
+    }
+
+    private func stopRepoWatcher() {
+        repoWatchGeneration &+= 1
+        repoWatchRegistrationTask?.cancel()
+        repoWatchRegistrationTask = nil
+        repoWatchTask?.cancel()
+        repoWatchTask = nil
+        repoWatcher = nil
+        repoWatchKey = []
+        repoWatchRoot = ""
+        repoWatchCanonicalRoot = ""
+        repoWatchGitDirs = nil
+    }
+
+    func handleWatchedFilesystemChange(_ change: RecursivePathChange) {
+        guard isAutoRefreshActive, !isAppHidden, !isOperating, !activeTarget.isRemote, !directoryPath.isEmpty else {
+            return
+        }
+
+        let needsSummary: Bool
+        let needsGraph: Bool
+        var shouldReevaluateGitWatchDirs = false
+
+        if change.requiresFullRescan {
+            needsSummary = true
+            needsGraph = !graphRows.isEmpty
+        } else {
+            let watchedRoot = repoWatchRoot.isEmpty
+                ? WorkspaceFileWatchSupport.trimTrailingSlashes(directoryPath)
+                : repoWatchRoot
+            let canonicalRoot = repoWatchCanonicalRoot.isEmpty
+                ? WorkspaceFileWatchSupport.canonicalPath(watchedRoot)
+                : repoWatchCanonicalRoot
+            let gitDirs = repoWatchGitDirs
+
+            var sawSummaryChange = false
+            var sawHistoryChange = false
+            for rawPath in change.paths {
+                let kind = WorkspaceFileWatchSupport.classify(
+                    path: rawPath,
+                    watchedRoot: watchedRoot,
+                    canonicalWatchedRoot: canonicalRoot,
+                    gitDirs: gitDirs
+                )
+                switch kind {
+                case .ignored:
+                    continue
+                case .workTree, .gitIndexOrStatus:
+                    sawSummaryChange = true
+                case .gitHistoryOrRefs:
+                    sawSummaryChange = true
+                    sawHistoryChange = true
+                    if gitDirs == nil {
+                        shouldReevaluateGitWatchDirs = true
+                    }
+                }
+            }
+            needsSummary = sawSummaryChange
+            needsGraph = sawHistoryChange && !graphRows.isEmpty
+        }
+
+        if shouldReevaluateGitWatchDirs {
+            updateRepoWatcher()
+        }
+        guard needsSummary else { return }
+        scheduleSingleFlightRefresh(alsoRefreshGraph: needsGraph)
     }
 
     var isRemote: Bool {
@@ -99,6 +335,9 @@ final class GitSourceControlStore: ObservableObject {
             activeTarget = .local(directory: "")
             service = GitCommandService(sshConnection: nil)
             directoryPath = ""
+            pendingSummaryRerun = false
+            pendingSummaryRerunNeedsGraph = false
+            stopRepoWatcher()
             summary = nil
             workspaceRootRepoPath = ""
             workspaceRootRepoName = ""
@@ -165,6 +404,7 @@ final class GitSourceControlStore: ObservableObject {
         activeTarget = target
         service = GitCommandService(sshConnection: target.sshConnection)
         directoryPath = target.directory
+        updateRepoWatcher()
 
         if targetChanged {
             selectedChangeEntry = nil
@@ -190,6 +430,8 @@ final class GitSourceControlStore: ObservableObject {
         guard !dir.isEmpty else { return }
 
         lastSummaryRefreshTime = Date()
+        pendingSummaryRerun = false
+        pendingSummaryRerunNeedsGraph = false
         summaryGeneration &+= 1
         let gen = summaryGeneration
         refreshSummaryTask?.cancel()
@@ -216,6 +458,9 @@ final class GitSourceControlStore: ObservableObject {
                     self.workspaceRootUpstream = loaded.upstream
                     self.workspaceSubmodules = loaded.submodules
                 }
+                if self.repoWatchGitDirs == nil, !self.activeTarget.isRemote {
+                    self.updateRepoWatcher()
+                }
             }
             self.emitBadgeIfChanged(loaded?.totalChangeCount ?? 0)
 
@@ -237,6 +482,15 @@ final class GitSourceControlStore: ObservableObject {
                 self.commits = []
                 self.graphRows = []
                 self.hasMoreCommits = false
+            }
+
+            if self.pendingSummaryRerun {
+                let rerunGraph = self.pendingSummaryRerunNeedsGraph
+                self.pendingSummaryRerun = false
+                self.pendingSummaryRerunNeedsGraph = false
+                if self.isAutoRefreshActive, !self.isAppHidden, !self.isOperating, !self.directoryPath.isEmpty {
+                    self.refreshSummary(alsoRefreshGraph: rerunGraph)
+                }
             }
         }
     }

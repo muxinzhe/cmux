@@ -22,6 +22,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
     private var workspaceObservationCancellable: AnyCancellable?
     private var rootSyncTask: Task<Void, Never>?
     private var rootSyncGeneration: UInt64 = 0
+    private var isVisibleInUI: Bool = false
 
     init(workspace: Workspace, mode: RightSidebarMode) {
         self.id = UUID()
@@ -37,6 +38,7 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
         if let store = fileExplorerStoreStorage { return store }
         let store = FileExplorerStore()
         store.showHiddenFiles = true
+        store.setAutoRefreshActive(mode == .files && isVisibleInUI)
         fileExplorerStoreStorage = store
         if let workspace {
             syncFileExplorerRoot(from: workspace, store: store)
@@ -54,10 +56,12 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
     var gitStore: GitSourceControlStore {
         if let store = gitStoreStorage { return store }
         let store = GitSourceControlStore()
+        store.setAutoRefreshActive((mode == .git || mode == .gitGraph) && isVisibleInUI)
         gitStoreStorage = store
         // Ensure fileExplorerStore is also initialized & observed so SSH remote
         // connections and resolved remote `$HOME` / cwd stay synced for Git & Git Graph panes.
         let explorer = fileExplorerStore
+        explorer.setAutoRefreshActive(false)
         fileExplorerRootObservation = explorer.$rootPath
             .sink { [weak self] _ in
                 Task { @MainActor [weak self] in
@@ -69,6 +73,12 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
             syncGitTarget(from: workspace, store: store)
         }
         return store
+    }
+
+    func setVisibleInUI(_ visible: Bool) {
+        isVisibleInUI = visible
+        fileExplorerStoreStorage?.setAutoRefreshActive(mode == .files && visible)
+        gitStoreStorage?.setAutoRefreshActive((mode == .git || mode == .gitGraph) && visible)
     }
 
     var displayTitle: String {
@@ -226,11 +236,13 @@ final class RightSidebarToolPanel: Panel, ObservableObject {
     }
 
     func close() {
+        setVisibleInUI(false)
         rootSyncGeneration &+= 1
         rootSyncTask?.cancel(); rootSyncTask = nil
         fileExplorerContainerView = nil
         sessionIndexFocusAnchorView = nil
         fileExplorerStoreStorage?.applyWorkspaceRoot(.none)
+        gitStoreStorage?.updateTarget(.local(directory: ""))
         fileExplorerRootObservation = nil
         workspaceObservationCancellable = nil
     }
@@ -325,6 +337,15 @@ struct RightSidebarToolPanelView: View {
                 WorkspaceAttentionFlashRingView(opacity: focusFlashOpacity)
             }
             .simultaneousGesture(TapGesture().onEnded { requestPanelFocusIfNeeded() })
+            .onAppear {
+                panel.setVisibleInUI(isVisibleInUI)
+            }
+            .onChange(of: isVisibleInUI) { _, visible in
+                panel.setVisibleInUI(visible)
+            }
+            .onDisappear {
+                panel.setVisibleInUI(false)
+            }
             .onChange(of: panel.focusFlashToken) { _, _ in
                 triggerFocusFlashAnimation()
             }

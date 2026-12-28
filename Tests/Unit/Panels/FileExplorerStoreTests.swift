@@ -1,4 +1,5 @@
 import AppKit
+import CmuxFoundation
 import Testing
 
 #if canImport(cmux_DEV)
@@ -1313,6 +1314,239 @@ struct FileExplorerStoreTests {
         #expect(FileExplorerIconResolver.gitBadgeText(for: .modified, isDirectory: false) == "M")
         #expect(FileExplorerIconResolver.gitBadgeText(for: .untracked, isDirectory: false) == "U")
         #expect(FileExplorerIconResolver.gitBadgeText(for: .modified, isDirectory: true) == "●")
+    }
+
+    @Test
+    func testWorkspaceFileWatchSupportClassifiesNoiseWorkTreeAndGitPaths() {
+        let root = "/var/tmp/repo"
+        let canonicalRoot = "/private/var/tmp/repo"
+        let gitDirs = ResolvedLocalGitWatchDirs(
+            repoRoot: root,
+            gitDir: "\(root)/.git",
+            commonDir: "\(root)/.git",
+            canonicalRepoRoot: canonicalRoot,
+            canonicalGitDir: "\(canonicalRoot)/.git",
+            canonicalCommonDir: "\(canonicalRoot)/.git"
+        )
+
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/Sources/App.swift",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .workTree)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/node_modules",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .workTree)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/node_modules/pkg/index.js",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.build/debug/App.o",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/Sources/.DS_Store",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/objects/ab/cdef",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/logs/HEAD",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/index.lock",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/index",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .gitIndexOrStatus)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/HEAD",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .gitHistoryOrRefs)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/refs/heads/main",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .gitHistoryOrRefs)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalRoot)/.git/packed-refs",
+            watchedRoot: root, canonicalWatchedRoot: canonicalRoot, gitDirs: gitDirs
+        ) == .gitHistoryOrRefs)
+
+        #expect(WorkspaceFileWatchSupport.mapWatchedPath(
+            "\(canonicalRoot)/Sources/App.swift",
+            canonicalRoot: canonicalRoot,
+            explorerRoot: root
+        ) == "\(root)/Sources/App.swift")
+    }
+
+    @Test
+    func testWorkspaceFileWatchSupportResolvesLinkedWorktreeAndIgnoresSiblingWorktrees() throws {
+        let baseURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-watch-worktree-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: baseURL) }
+
+        let mainGitDir = baseURL.appendingPathComponent("main/.git", isDirectory: true)
+        let featGitDir = mainGitDir.appendingPathComponent("worktrees/feat", isDirectory: true)
+        let otherGitDir = mainGitDir.appendingPathComponent("worktrees/other", isDirectory: true)
+        let featWorktree = baseURL.appendingPathComponent("wt-feat", isDirectory: true)
+        let featSubdir = featWorktree.appendingPathComponent("Sources/Sub", isDirectory: true)
+
+        try FileManager.default.createDirectory(at: featGitDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: otherGitDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: featSubdir, withIntermediateDirectories: true)
+        try "gitdir: \(featGitDir.path)\n".write(
+            to: featWorktree.appendingPathComponent(".git"),
+            atomically: true,
+            encoding: .utf8
+        )
+        try "../..\n".write(
+            to: featGitDir.appendingPathComponent("commondir"),
+            atomically: true,
+            encoding: .utf8
+        )
+
+        let resolved = try #require(WorkspaceFileWatchSupport.resolveLocalGitDirs(for: featSubdir.path))
+        let canonicalWorktree = WorkspaceFileWatchSupport.canonicalPath(featWorktree.path)
+        let canonicalMainGit = WorkspaceFileWatchSupport.canonicalPath(mainGitDir.path)
+        let canonicalFeatGit = WorkspaceFileWatchSupport.canonicalPath(featGitDir.path)
+
+        #expect(resolved.canonicalRepoRoot == canonicalWorktree)
+        #expect(resolved.canonicalGitDir == canonicalFeatGit)
+        #expect(resolved.canonicalCommonDir == canonicalMainGit)
+        #expect(resolved.extraWatchPaths(beyond: canonicalWorktree) == [canonicalMainGit])
+
+        // Our own worktree index is relevant; sibling worktree index is ignored.
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalFeatGit)/index",
+            watchedRoot: featWorktree.path,
+            canonicalWatchedRoot: canonicalWorktree,
+            gitDirs: resolved
+        ) == .gitIndexOrStatus)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalMainGit)/worktrees/other/index",
+            watchedRoot: featWorktree.path,
+            canonicalWatchedRoot: canonicalWorktree,
+            gitDirs: resolved
+        ) == .ignored)
+        #expect(WorkspaceFileWatchSupport.classify(
+            path: "\(canonicalMainGit)/refs/heads/main",
+            watchedRoot: featWorktree.path,
+            canonicalWatchedRoot: canonicalWorktree,
+            gitDirs: resolved
+        ) == .gitHistoryOrRefs)
+    }
+
+    @Test
+    func testWatchedSubdirectoryChangeReconcilesExpandedAndRefreshesCollapsedOnReExpand() async throws {
+        let rootURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-watch-explorer-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: rootURL) }
+
+        let srcURL = rootURL.appendingPathComponent("src", isDirectory: true)
+        let collapsedURL = rootURL.appendingPathComponent("collapsed", isDirectory: true)
+        try FileManager.default.createDirectory(at: srcURL, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: collapsedURL, withIntermediateDirectories: true)
+        try "initial".write(to: srcURL.appendingPathComponent("A.swift"), atomically: true, encoding: .utf8)
+        try "initial".write(to: collapsedURL.appendingPathComponent("B.swift"), atomically: true, encoding: .utf8)
+
+        let store = FileExplorerStore()
+        store.setAutoRefreshActive(false)
+        store.setProviderForTesting(LocalFileExplorerProvider(), reloadIfAvailable: false)
+        store.setRootPath(rootURL.path)
+
+        try await waitFor("root loaded") { store.rootNodes.count == 2 }
+        let srcNode = try #require(store.node(forPath: srcURL.path))
+        let collapsedNode = try #require(store.node(forPath: collapsedURL.path))
+
+        store.expand(node: srcNode)
+        store.expand(node: collapsedNode)
+        try await waitFor("subdirectories loaded") {
+            srcNode.children?.count == 1 && collapsedNode.children?.count == 1
+        }
+        store.collapse(node: collapsedNode)
+
+        let newSrcFile = srcURL.appendingPathComponent("Added.swift")
+        let newCollapsedFile = collapsedURL.appendingPathComponent("HiddenAdded.swift")
+        try "new".write(to: newSrcFile, atomically: true, encoding: .utf8)
+        try "new".write(to: newCollapsedFile, atomically: true, encoding: .utf8)
+
+        let canonicalNewSrc = WorkspaceFileWatchSupport.canonicalPath(newSrcFile.path)
+        let canonicalNewCollapsed = WorkspaceFileWatchSupport.canonicalPath(newCollapsedFile.path)
+        store.handleWatchedFilesystemChange(
+            RecursivePathChange(paths: [canonicalNewSrc, canonicalNewCollapsed], requiresFullRescan: false)
+        )
+
+        try await waitFor("expanded subdirectory updated") {
+            srcNode.children?.map(\.name) == ["A.swift", "Added.swift"]
+        }
+        // Collapsed directory was not listed while collapsed.
+        #expect(collapsedNode.children?.map(\.name) == ["B.swift"])
+
+        // Re-expanding silently reconciles cached children so the new file appears.
+        store.expand(node: collapsedNode)
+        try await waitFor("re-expanded directory reconciled") {
+            collapsedNode.children?.map(\.name) == ["B.swift", "HiddenAdded.swift"]
+        }
+    }
+
+    @Test
+    func testGitSourceControlStoreWatchedChangeUpdatesSummaryWhenActive() async throws {
+        let repoURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent("cmux-watch-git-store-\(UUID().uuidString)", isDirectory: true)
+        defer { try? FileManager.default.removeItem(at: repoURL) }
+        try FileManager.default.createDirectory(at: repoURL, withIntermediateDirectories: true)
+
+        func runGit(_ args: [String]) throws {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/bin/git")
+            process.arguments = args
+            process.currentDirectoryURL = repoURL
+            process.standardOutput = FileHandle.nullDevice
+            process.standardError = FileHandle.nullDevice
+            try process.run()
+            process.waitUntilExit()
+            #expect(process.terminationStatus == 0)
+        }
+
+        let trackedFile = repoURL.appendingPathComponent("hello.txt")
+        try "v1\n".write(to: trackedFile, atomically: true, encoding: .utf8)
+        try runGit(["init"])
+        try runGit(["config", "user.email", "test@example.com"])
+        try runGit(["config", "user.name", "Test User"])
+        try runGit(["add", "hello.txt"])
+        try runGit(["commit", "-m", "initial"])
+
+        let store = GitSourceControlStore()
+        store.updateDirectory(repoURL.path, loadGraph: false, force: true)
+        try await waitFor("initial clean summary") {
+            store.summary != nil && store.summary?.totalChangeCount == 0
+        }
+
+        try "v2\n".write(to: trackedFile, atomically: true, encoding: .utf8)
+        let canonicalTracked = WorkspaceFileWatchSupport.canonicalPath(trackedFile.path)
+
+        // Inactive store ignores watched events.
+        store.setAutoRefreshActive(false)
+        store.handleWatchedFilesystemChange(
+            RecursivePathChange(paths: [canonicalTracked], requiresFullRescan: false)
+        )
+        #expect(store.summary?.totalChangeCount == 0)
+
+        // Active store refreshes summary on watched worktree change.
+        store.setAutoRefreshActive(true)
+        store.handleWatchedFilesystemChange(
+            RecursivePathChange(paths: [canonicalTracked], requiresFullRescan: false)
+        )
+        try await waitFor("summary refreshed with modified file") {
+            store.summary?.unstagedChanges.contains(where: { $0.path == "hello.txt" }) == true
+        }
+        store.setAutoRefreshActive(false)
     }
 }
 
