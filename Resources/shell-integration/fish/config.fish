@@ -21,6 +21,7 @@ if test "$_cmux_integration_enabled" != 0
     set -g _CMUX_TTY_NAME ""
     set -g _CMUX_TTY_REPORTED 0
     set -g _CMUX_PWD_LAST_PWD ""
+    set -g _CMUX_OSC7_LAST_PWD ""
     set -g _CMUX_TMUX_PULL_SIGNATURE ""
     set -g _CMUX_TMUX_PUSH_SIGNATURE ""
     # Keep CMUX_SOCKET_CAPABILITY inherited; tmux's global environment is
@@ -159,6 +160,7 @@ if test "$_cmux_integration_enabled" != 0
             set -g _CMUX_TTY_REPORTED 0
             set -g _CMUX_SHELL_ACTIVITY_LAST ""
             set -g _CMUX_PWD_LAST_PWD ""
+            set -g _CMUX_OSC7_LAST_PWD ""
         end
     end
 
@@ -333,6 +335,23 @@ if test "$_cmux_integration_enabled" != 0
         end
         set params "$params}"
         _cmux_relay_rpc_bg surface.report_pwd "$params"
+    end
+
+    function _cmux_emit_remote_osc7_pwd --argument-names pwd
+        test -n "$pwd"; or set pwd "$PWD"
+        string match -q '/*' -- "$pwd"; or return 0
+        if isatty stdout; or test "$CMUX_TEST_FORCE_OSC7" = "1"
+            if test "$pwd" != "$_CMUX_OSC7_LAST_PWD"
+                set -g _CMUX_OSC7_LAST_PWD "$pwd"
+                printf '\033]7;kitty-shell-cwd://localhost%s\007' "$pwd"
+            end
+        end
+    end
+
+    function _cmux_remote_pwd_changed --on-variable PWD
+        if not _cmux_socket_is_unix
+            _cmux_emit_remote_osc7_pwd "$PWD"
+        end
     end
 
     function _cmux_report_shell_activity_state_via_relay --argument-names state
@@ -666,6 +685,7 @@ if test "$_cmux_integration_enabled" != 0
         # re-report $PWD even though the shell never left it.
         if string match -qr -- '(^|[\s;&|(/])(claude|cmux-claude-wrapper)($|[\s;&|)])' $argv[1]
             set -g _CMUX_PWD_LAST_PWD ""
+            set -g _CMUX_OSC7_LAST_PWD ""
         end
         _cmux_tmux_sync_cmux_environment
         _cmux_report_tty_once
@@ -679,6 +699,9 @@ if test "$_cmux_integration_enabled" != 0
         _cmux_report_tty_once
         _cmux_report_shell_activity_state prompt
         set -l pwd "$PWD"
+        if not _cmux_socket_is_unix
+            _cmux_emit_remote_osc7_pwd "$pwd"
+        end
         if test "$pwd" != "$_CMUX_PWD_LAST_PWD"
             if _cmux_socket_is_unix
                 if test -n "$CMUX_TAB_ID"; and test -n "$CMUX_PANEL_ID"

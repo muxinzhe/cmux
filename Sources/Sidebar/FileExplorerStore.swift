@@ -2658,7 +2658,9 @@ final class FileExplorerStore: ObservableObject {
 
     @MainActor
     private func loadChildren(for parentNode: FileExplorerNode?, at path: String, silent: Bool = false) async {
-        guard parentNode?.resourceContextID == nil || parentNode?.resourceContextID == resourceContextID else { return }
+        let context = resourceContextID
+        let expectedRootPath = rootPath
+        guard parentNode?.resourceContextID == nil || parentNode?.resourceContextID == context else { return }
         // A load cancelled by cancelAllLoads (e.g. a root reload during an SSH provider swap) must not
         // reach provider.listDirectory: the provider may have been replaced, so a stale in-flight load
         // would list the old path through the new transport. Bail before any listing.
@@ -2683,6 +2685,11 @@ final class FileExplorerStore: ObservableObject {
             } else {
                 sortedEntries = entries.sorted(by: FileExplorerEntry.sortOrder)
             }
+            guard resourceContextID == context,
+                  self.provider === provider,
+                  parentNode != nil || self.rootPath == expectedRootPath else {
+                return
+            }
             let children = sortedEntries.map { entry in
                 let node = FileExplorerNode(
                     name: entry.name,
@@ -2690,7 +2697,7 @@ final class FileExplorerStore: ObservableObject {
                     isDirectory: entry.isDirectory,
                     isSymlink: entry.isSymlink
                 )
-                node.resourceContextID = resourceContextID
+                node.resourceContextID = context
                 nodesByPath[entry.path] = node
                 return node
             }
@@ -2732,7 +2739,10 @@ final class FileExplorerStore: ObservableObject {
                 loadTasks[child.path] = childTask
             }
         } catch {
-            if !Task.isCancelled {
+            if !Task.isCancelled,
+               resourceContextID == context,
+               self.provider === provider,
+               parentNode != nil || self.rootPath == expectedRootPath {
                 if let parentNode {
                     parentNode.isLoading = false
                     parentNode.error = error.localizedDescription

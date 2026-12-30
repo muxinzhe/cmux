@@ -220,6 +220,21 @@ _cmux_report_pwd_via_relay() {
     _cmux_relay_rpc_bg "surface.report_pwd" "$params"
 }
 
+typeset -g _CMUX_OSC7_LAST_PWD=""
+_cmux_emit_remote_osc7_pwd() {
+    local pwd="${1:-$PWD}"
+    [[ "$pwd" == /* ]] || return 0
+    # Ghostty's stream handler accepts raw UTF-8 paths under kitty-shell-cwd://
+    # when the host is localhost, delivering remote SSH cwd changes in-band
+    # through the PTY stream even if the TCP reverse relay rotated or dropped.
+    if [[ -t 1 || "${CMUX_TEST_FORCE_OSC7:-}" == "1" ]]; then
+        if [[ "$pwd" != "$_CMUX_OSC7_LAST_PWD" ]]; then
+            _CMUX_OSC7_LAST_PWD="$pwd"
+            builtin printf '\033]7;kitty-shell-cwd://localhost%s\007' "$pwd"
+        fi
+    fi
+}
+
 _cmux_report_git_branch_via_relay() {
     local branch="$1"
     _cmux_socket_uses_remote_relay || return 1
@@ -817,6 +832,7 @@ _cmux_tmux_refresh_cmux_environment() {
         _CMUX_TTY_REPORTED=0
         _CMUX_SHELL_ACTIVITY_LAST=""
         _CMUX_PWD_LAST_PWD=""
+        _CMUX_OSC7_LAST_PWD=""
         _CMUX_GIT_LAST_PWD=""
         _CMUX_GIT_HEAD_LAST_PWD=""
         _CMUX_GIT_HEAD_PATH=""
@@ -2148,6 +2164,7 @@ _cmux_preexec() {
     # $3 is the alias-expanded command line.
     if _cmux_command_runs_claude "$cmd" || _cmux_command_runs_claude "${3:-}"; then
         _CMUX_PWD_LAST_PWD=""
+        _CMUX_OSC7_LAST_PWD=""
     fi
     _cmux_halt_pr_poll_loop
     _cmux_stop_git_head_watch
@@ -2264,6 +2281,9 @@ _cmux_precmd() {
 
     local cmux_has_unix_socket=0
     _cmux_socket_is_unix && cmux_has_unix_socket=1
+    if (( ! cmux_has_unix_socket )); then
+        _cmux_emit_remote_osc7_pwd "$PWD"
+    fi
     (( cmux_has_unix_socket )) || _cmux_has_port_scan_transport || return 0
     [[ -n "$CMUX_TAB_ID" ]] || return 0
     if [[ -n "$CMUX_PANEL_ID" ]]; then
@@ -2464,6 +2484,11 @@ _cmux_fix_path() {
 }
 
 _cmux_chpwd() {
+    # Emit in-band OSC 7 on remote SSH shells immediately when cd runs so
+    # compound commands like `cd foo && long_cmd` update the sidebar right away.
+    if ! _cmux_socket_is_unix; then
+        _cmux_emit_remote_osc7_pwd "$PWD"
+    fi
     # Only refresh the active-cwd marker so async git reporters (the HEAD-watch
     # loop and deferred prompt probes) are scoped to the new cwd. Do NOT tear the
     # HEAD watch down here: chpwd fires mid-line for compound commands such as

@@ -189,6 +189,70 @@ struct RemoteShellCWDRelayTests {
         #expect(result.stdout.contains(expected), Comment(rawValue: result.stdout))
     }
 
+    @Test
+    func zshRemoteEmitsInBandOSC7EvenWithoutRelayCLI() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("cmux-zsh-osc7-\(UUID().uuidString)")
+        let firstDir = root.appendingPathComponent("first-dir", isDirectory: true)
+        let secondDir = root.appendingPathComponent("second dir", isDirectory: true)
+        try fileManager.createDirectory(at: firstDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: secondDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let resolvedFirst = firstDir.resolvingSymlinksInPath().path
+        let resolvedSecond = secondDir.resolvingSymlinksInPath().path
+
+        let output = try runInteractiveZsh(
+            command: """
+            cd "\(resolvedFirst)"
+            _cmux_precmd
+            cd "\(resolvedSecond)"
+            _cmux_precmd
+            """,
+            extraEnvironment: [
+                "PATH": "/usr/bin:/bin",
+                "CMUX_SOCKET_PATH": "127.0.0.1:64011",
+                "CMUX_TEST_FORCE_OSC7": "1",
+            ]
+        )
+
+        #expect(output.contains("\u{1b}]7;kitty-shell-cwd://localhost\(resolvedFirst)\u{07}"), Comment(rawValue: output))
+        #expect(output.contains("\u{1b}]7;kitty-shell-cwd://localhost\(resolvedSecond)\u{07}"), Comment(rawValue: output))
+    }
+
+    @Test
+    func bashRemoteEmitsInBandOSC7EvenWithoutRelayCLI() throws {
+        let fileManager = FileManager.default
+        let root = fileManager.temporaryDirectory
+            .appendingPathComponent("cmux-bash-osc7-\(UUID().uuidString)")
+        let firstDir = root.appendingPathComponent("first-dir", isDirectory: true)
+        let secondDir = root.appendingPathComponent("second dir", isDirectory: true)
+        try fileManager.createDirectory(at: firstDir, withIntermediateDirectories: true)
+        try fileManager.createDirectory(at: secondDir, withIntermediateDirectories: true)
+        defer { try? fileManager.removeItem(at: root) }
+
+        let resolvedFirst = firstDir.resolvingSymlinksInPath().path
+        let resolvedSecond = secondDir.resolvingSymlinksInPath().path
+
+        let result = try runInteractiveBash(
+            command: """
+            cd "\(resolvedFirst)"
+            _cmux_prompt_command
+            cd "\(resolvedSecond)"
+            _cmux_prompt_command
+            """,
+            extraEnvironment: [
+                "PATH": "/usr/bin:/bin",
+                "CMUX_SOCKET_PATH": "127.0.0.1:64011",
+                "CMUX_TEST_FORCE_OSC7": "1",
+            ]
+        )
+
+        #expect(result.stdout.contains("\u{1b}]7;kitty-shell-cwd://localhost\(resolvedFirst)\u{07}"), Comment(rawValue: result.stdout))
+        #expect(result.stdout.contains("\u{1b}]7;kitty-shell-cwd://localhost\(resolvedSecond)\u{07}"), Comment(rawValue: result.stdout))
+    }
+
     private func runInteractiveZsh(
         command: String,
         extraEnvironment: [String: String]

@@ -2612,6 +2612,7 @@ struct ContentView: View {
                 }
             }
             selectedWorkspaceDirectoryObserver.wire(tabManager: tabManager)
+            syncFileExplorerDirectory()
             tabManager.applyWindowBackgroundForSelectedTab()
             reconcileMountedWorkspaceIds()
             previousSelectedWorkspaceId = tabManager.selectedTabId
@@ -2720,6 +2721,7 @@ struct ContentView: View {
             if sidebarSelectionState.selection == .home {
                 sidebarSelectionState.selection = .tabs
             }
+            syncFileExplorerDirectory()
             guard let authoritativeSelection else { return }
             if selectedTabIds.count <= 1 {
                 selectedTabIds = [authoritativeSelection]

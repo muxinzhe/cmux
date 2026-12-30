@@ -106,6 +106,7 @@ struct FileExplorerPanelView: NSViewRepresentable {
         private var lastGitStatusRevision: UInt64 = 0
         private var lastCollapseAllRevision: UInt64 = 0
         private var lastRootPath: String = ""
+        private var lastResourceContextID: UUID?
         private var observationCancellable: AnyCancellable?
         private var styleObserver: Any?
         private var isUpdatingOutlineProgrammatically = false
@@ -223,15 +224,21 @@ struct FileExplorerPanelView: NSViewRepresentable {
             let newContentRevision = store.contentRevision
             let newGitStatusRevision = store.gitStatusRevision
             let newCollapseAllRevision = store.collapseAllRevision
+            let newRootPath = store.rootPath
+            let newResourceContextID = store.resourceContextID
             withProgrammaticOutlineUpdate {
-                if newCount != lastRootNodeCount || newContentRevision != lastContentRevision {
-                    let preservesScroll = !store.rootPath.isEmpty && store.rootPath == lastRootPath
+                if newCount != lastRootNodeCount
+                    || newContentRevision != lastContentRevision
+                    || newRootPath != lastRootPath
+                    || newResourceContextID != lastResourceContextID {
+                    let preservesScroll = !newRootPath.isEmpty && newRootPath == lastRootPath
                     let savedScrollOrigin = preservesScroll ? outlineView.enclosingScrollView?.contentView.bounds.origin : nil
                     lastRootNodeCount = newCount
                     lastContentRevision = newContentRevision
                     lastGitStatusRevision = newGitStatusRevision
                     lastCollapseAllRevision = newCollapseAllRevision
-                    lastRootPath = store.rootPath
+                    lastRootPath = newRootPath
+                    lastResourceContextID = newResourceContextID
                     _ = store.consumeDirtyDirectoryPaths()
                     let expandedPaths = store.expandedPaths
                     outlineView.reloadData()
